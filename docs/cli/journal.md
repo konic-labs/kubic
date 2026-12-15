@@ -221,6 +221,8 @@ read side:
   `--max-content-bytes 0` means **unlimited** (the unbounded pre behavior, for scripting). The bound applies to `--json` only — the human
   diff renders hunks, never whole files, and is never clipped.
 
+The numeric options `--max-content-bytes`, `git log --max`, and `journal prune --keep-days` accept decimal integers up to 9,007,199,254,740,991.
+
 ### End-of-run reconciliation
 
 Interception alone has holes: a file moved by `bash`

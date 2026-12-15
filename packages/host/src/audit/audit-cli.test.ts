@@ -369,6 +369,27 @@ describe('kubic audit time range and formats', () => {
     ).toEqual(['tool:old', 'tool:recent']);
   });
 
+  it.each(['2026-02-30', '10/21/2026', `${'9'.repeat(309)}w`])(
+    'refuses an impossible or ambiguous time filter (%s)',
+    async (since) => {
+      const result = await run({ since, json: true });
+      expect(result.code).toBe(2);
+      expect(result.errs.join('\n')).toContain('unknown time');
+      expect(result.lines).toEqual([]);
+    },
+  );
+
+  it('accepts an ISO date-time offset without changing the window', async () => {
+    const result = await run({
+      since: '2026-10-21T11:00:00+02:00',
+      format: 'jsonl',
+    });
+    expect(result.code).toBe(0);
+    expect(
+      result.lines.map((line) => (JSON.parse(line) as OrgAuditRecord).what),
+    ).toEqual(['=HYPERLINK("x")']);
+  });
+
   it('prints CSV with a header, quoting and defused formulas', async () => {
     const csv = await run({ format: 'csv' });
     const rows = (csv.lines[0] ?? '').split('\n');

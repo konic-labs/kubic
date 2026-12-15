@@ -120,7 +120,7 @@ const CELLS: TranscriptEntry[] = [
 
 interface Surface {
   readonly name: string;
-  readonly render: (ui: UiTheme, width: number) => string[];
+  readonly render: (ui: UiTheme, width: number) => readonly string[];
   /** Every line paints a background edge to edge (exactly the width). */
   readonly fullWidth?: boolean;
 }
@@ -364,7 +364,7 @@ describe('the render matrix', () => {
         for (const surface of SURFACES) {
           for (const width of WIDTHS) {
             const where = `${surface.name} · ${paletteName}/${level}/${width}`;
-            let lines: string[];
+            let lines: readonly string[];
             try {
               lines = surface.render(ui, width);
             } catch (error) {

@@ -44,6 +44,8 @@ export interface KubicSessionMeta {
   // the root), with where it came from.
   conversation?: number;
   forkedFrom?: { session: string; at: number };
+  // Requests in the copied history stay visible but are owned by the source.
+  inheritedThroughEntryId?: number;
   // The run's mode, recorded when the run names it
   // (absent ⇒ off by default, never assumed).
   mode?: RunMode;
@@ -65,6 +67,7 @@ export const KubicSessionDoc = defineDoc<{
   workspace?: string;
   conversation?: number;
   forkedFrom?: { session: string; at: number };
+  inheritedThroughEntryId?: number;
   mode?: RunMode;
   user?: string;
   team?: string;
@@ -180,6 +183,7 @@ function metaFrom(
   if (cwd === undefined || createdAt === undefined) return undefined;
   const conversation = value.conversation;
   const forkedFrom = value.forkedFrom as Record<string, unknown> | undefined;
+  const inheritedThroughEntryId = value.inheritedThroughEntryId;
   return {
     cwd,
     createdAt,
@@ -198,6 +202,11 @@ function metaFrom(
     typeof forkedFrom.session === 'string' &&
     typeof forkedFrom.at === 'number'
       ? { forkedFrom: { session: forkedFrom.session, at: forkedFrom.at } }
+      : {}),
+    ...(typeof inheritedThroughEntryId === 'number' &&
+    Number.isSafeInteger(inheritedThroughEntryId) &&
+    inheritedThroughEntryId >= 0
+      ? { inheritedThroughEntryId }
       : {}),
     ...(typeof value.user === 'string' && value.user !== ''
       ? { user: value.user }

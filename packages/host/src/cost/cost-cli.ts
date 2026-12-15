@@ -235,7 +235,9 @@ export async function loadSessionCostRows(
         const inheritedThrough =
           meta?.inheritedThroughEntryId ?? meta?.forkedFrom?.at;
         const items = entriesToTranscript(
-          await readSessionEntries(storage, BACKGROUND_CONTEXT),
+          await readSessionEntries(storage, BACKGROUND_CONTEXT, {
+            history: 'all',
+          }),
         );
         for (const item of items) {
           if (item.kind !== 'assistant' || item.usage === undefined) continue;

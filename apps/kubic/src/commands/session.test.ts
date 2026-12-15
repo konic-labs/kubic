@@ -465,6 +465,16 @@ describe('kubic tui', () => {
 });
 
 describe('kubic sessions', () => {
+  it.each([
+    [['attach', 'session', '--tail']],
+    [['fork', 'session', '--at']],
+    [['prune', '--keep-days']],
+  ])('refuses an inexact session number (%s)', async (args) => {
+    const result = await kubic(['sessions', ...args, '9007199254740993']);
+    expect(result.code).toBe(2);
+    expect(result.calls).toEqual([]);
+  });
+
   it('parses create', async () => {
     expect(
       (

@@ -113,6 +113,39 @@ describe('git guard + CLI + reconciliation', () => {
     expect(lines).toContain('branch (detached HEAD)');
   });
 
+  it('keeps the newest commit first when git log clips a long history', async () => {
+    const repo = createGitSandbox({
+      prefix: 'git-log-clipped-',
+      injectProcessEnv: true,
+    });
+    repo.git(['commit', '--allow-empty', '-m', 'oldest']);
+    repo.git([
+      'commit',
+      '--allow-empty',
+      '-m',
+      `long squash summary ${'x'.repeat(70 * 1024)}`,
+    ]);
+    repo.git(['commit', '--allow-empty', '-m', 'latest release fix']);
+    const latest = repo.git(['rev-parse', 'HEAD']).trim();
+    const lines: string[] = [];
+
+    await runGitCommand(
+      { command: 'log', max: 3, json: true },
+      { env: new NodeExecutionEnv(repo.path), out: (line) => lines.push(line) },
+    );
+
+    const entries = JSON.parse(lines.join('\n')) as {
+      sha: string;
+      message: string;
+    }[];
+    expect(entries[0]).toMatchObject({
+      sha: latest,
+      message: 'latest release fix',
+    });
+    expect(entries[1]?.message).toMatch(/^long squash summary /);
+    expect(entries.length).toBe(2);
+  });
+
   it('kubic git outside a repo explains itself and exits 1', async () => {
     const lines: string[] = [];
     const deps: Parameters<typeof runGitCommand>[1] = {

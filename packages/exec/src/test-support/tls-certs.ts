@@ -19,12 +19,20 @@ function openssl(dir: string, args: string[]): void {
   execFileSync('openssl', args, { cwd: dir, stdio: 'ignore' });
 }
 
-const EC_KEY = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1'];
+const EC_KEY = [
+  '-newkey',
+  'ec',
+  '-pkeyopt',
+  'ec_paramgen_curve:prime256v1',
+  '-pkeyopt',
+  'ec_param_enc:named_curve',
+];
 
 export function makeTestPki(dir: string): TestPki {
   openssl(dir, [
     'req',
     '-x509',
+    '-sha256',
     ...EC_KEY,
     '-nodes',
     '-keyout',
@@ -59,6 +67,8 @@ export function makeTestPki(dir: string): TestPki {
     openssl(dir, [
       'x509',
       '-req',
+      // Some openssl implementations default to SHA-1 for leaf signing.
+      '-sha256',
       '-in',
       `${name}.csr`,
       '-CA',

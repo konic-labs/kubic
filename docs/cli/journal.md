@@ -215,8 +215,8 @@ read side:
   emitting, so a consumer (the TUI view, a future patch applier) can trust
   them.
 - **`--json` is bounded.** `diff --json` clips each side of every change at
-  **64 KiB** (UTF-8 bytes) by default; a clipped side ends with the marker
-  line `[kubic: content truncated at 65536 bytes]` and that change carries
+  **64 KiB** (UTF-8 bytes) by default. The content ends on a full character
+  within the byte limit, followed by the marker line `[kubic: content truncated at 65536 bytes]` and that change carries
   `contentTruncated: true`. `--max-content-bytes <n>` sets the bound and
   `--max-content-bytes 0` means **unlimited** (the unbounded pre behavior, for scripting). The bound applies to `--json` only — the human
   diff renders hunks, never whole files, and is never clipped.

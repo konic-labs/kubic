@@ -9,7 +9,9 @@ code, docs, or CLI text.
 ## Getting set up
 
 Users install Kubic with `npm install -g kubic`; working on Kubic itself
-starts from a clone. Node >= 22.19 is the only requirement:
+starts from a clone. Use Node >= 22.19. The test suite also needs Git and
+`openssl` on your path. The loopback mutual-TLS tests generate temporary
+SHA-256-signed certificates with `openssl`.
 
 ```sh
 npm ci

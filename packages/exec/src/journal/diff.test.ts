@@ -212,14 +212,22 @@ describe('diff --json content clipping', () => {
     expect(clipContent(null, 10)).toEqual({ text: null, truncated: false });
   });
 
-  it('a cut inside a multibyte character stays valid UTF-8', () => {
-    const clipped = clipContent('é'.repeat(10), 5);
-    expect(clipped.truncated).toBe(true);
-    // 4 bytes of é plus half of the next one decode to a replacement char.
-    expect(clipped.text).toBe(
-      'éé\uFFFD\n[kubic: content truncated at 5 bytes]',
-    );
-  });
+  it.each([
+    ['éééé', 5, 'éé'],
+    ['火火火', 5, '火'],
+    ['x📄z', 4, 'x'],
+    ['x📄z', 5, 'x📄'],
+    ['📄z', 1, ''],
+  ])(
+    'clips %s to a whole-character prefix within %i bytes',
+    (input, limit, prefix) => {
+      const clipped = clipContent(input, limit);
+      expect(clipped).toEqual({
+        truncated: true,
+        text: `${prefix}\n[kubic: content truncated at ${limit} bytes]`,
+      });
+    },
+  );
 
   it('the projection clips both sides and flags the change', () => {
     const change: FileChange = {

@@ -13,11 +13,13 @@ import { join } from 'node:path';
 import {
   listSessions,
   openSessionStore,
+  readSessionMetadata,
   sessionLockIsLive,
 } from '@kubic/agent/lane/session-store';
 import { entriesToTranscript } from '@kubic/agent/lane/transcript';
 import {
   BACKGROUND_CONTEXT,
+  type EntryId,
   type EntryRecord,
   type Storage,
 } from '@kubic/agent/pi-boundary';
@@ -38,7 +40,14 @@ export function startOfUtcDay(now: number): number {
 }
 
 // Every entry of every conversation of one storage, each entry id once.
-async function allEntries(storage: Storage): Promise<EntryRecord[]> {
+async function allEntries(
+  storage: Storage,
+  inheritedThrough: number | undefined,
+): Promise<EntryRecord[]> {
+  const minEntryId =
+    inheritedThrough === undefined
+      ? undefined
+      : ((inheritedThrough + 1) as EntryId);
   const conversations: Array<
     Awaited<ReturnType<Storage['scanConversations']>>['items'][number]
   > = [];
@@ -59,7 +68,10 @@ async function allEntries(storage: Storage): Promise<EntryRecord[]> {
     let next: Awaited<ReturnType<Storage['scanEntries']>>['next'];
     for (;;) {
       const page = await storage.scanEntries(
-        { conversationId: conversation.id },
+        {
+          conversationId: conversation.id,
+          ...(minEntryId === undefined ? {} : { minEntryId }),
+        },
         PAGE,
         next,
         BACKGROUND_CONTEXT,
@@ -116,7 +128,11 @@ export async function spentToday(
       continue;
     }
     try {
-      total += spendSince(await allEntries(storage), since);
+      const meta = await readSessionMetadata(storage, BACKGROUND_CONTEXT);
+      total += spendSince(
+        await allEntries(storage, meta?.inheritedThroughEntryId),
+        since,
+      );
     } catch {
       // A session that cannot be read adds nothing it could not show.
     } finally {

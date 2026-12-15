@@ -19,7 +19,7 @@ import {
   parseSessionIdArg,
 } from '@kubic/host/run';
 import { parseSessionExportFormat } from '@kubic/host/sessions';
-import { collect, examples, rule } from '../cli/argv.js';
+import { collect, examples, isSafeDecimalInteger, rule } from '../cli/argv.js';
 import type { CommandContext, CommandRegistrar } from '../cli/context.js';
 
 // The `--model` help: one sentence per behaviour the
@@ -33,7 +33,11 @@ const THINKING_FLAG_HELP =
 
 function nonNegativeInt(what: string): (value: string) => number {
   return rule((value) => {
-    if (!/^\d+$/.test(value)) throw new Error(`need a non-negative ${what}`);
+    if (!isSafeDecimalInteger(value)) {
+      throw new Error(
+        `need a non-negative ${what} within the safe integer range`,
+      );
+    }
     return Number(value);
   });
 }

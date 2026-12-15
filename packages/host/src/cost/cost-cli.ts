@@ -231,7 +231,9 @@ export async function loadSessionCostRows(
       // a request row never invents their attribution.
       if (by === 'request' || by === 'day') {
         const items = entriesToTranscript(
-          await readSessionEntries(storage, BACKGROUND_CONTEXT),
+          await readSessionEntries(storage, BACKGROUND_CONTEXT, {
+            history: 'all',
+          }),
         );
         for (const item of items) {
           if (item.kind !== 'assistant' || item.usage === undefined) continue;

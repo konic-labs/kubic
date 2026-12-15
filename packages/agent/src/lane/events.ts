@@ -169,6 +169,13 @@ function resultIsError(entry: EntryRecord | undefined): boolean {
   );
 }
 
+// A parked call (`sleeping` on a timer or signals, `waiting` on other tasks)
+// is still in flight: it shows as running, and its wake is no second start.
+// Kubic's own tools never park; a gate or an external tool may.
+function inFlight(status: ToolSlot['status']): boolean {
+  return status === 'running' || status === 'sleeping' || status === 'waiting';
+}
+
 function toolOf(
   slot: ToolSlot,
   lists: readonly (readonly EntryRecord[])[],
@@ -177,7 +184,10 @@ function toolOf(
   return {
     toolCallId: slot.callId,
     toolName: slot.name,
-    status: slot.status,
+    status:
+      slot.status === 'pending' || slot.status === 'done'
+        ? slot.status
+        : 'running',
     isError: slot.status === 'done' && resultIsError(entry),
     ...(entry === undefined ? {} : { entry }),
   };
@@ -352,8 +362,9 @@ function progressEvents(
   const events: KubicLaneEvent[] = [];
   const before = new Map((was.tools ?? []).map((slot) => [slot.callId, slot]));
   for (const slot of now.tools ?? []) {
-    if (slot.status !== 'running') continue;
-    if (before.get(slot.callId)?.status === 'running') continue;
+    if (!inFlight(slot.status)) continue;
+    const previous = before.get(slot.callId)?.status;
+    if (previous !== undefined && inFlight(previous)) continue;
     events.push({
       type: 'tool-start',
       toolCallId: slot.callId,

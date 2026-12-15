@@ -37,6 +37,8 @@ export class TuiContext {
   readonly surface: ApprovalSurface;
   // The current boot: replaced by a session switch or a fork.
   boot: TuiLaneBoot;
+  // A boot or branch change is in progress. Prompts must wait for its lane.
+  switchingSession = false;
   // Set once, right after construction: the app's callbacks read this
   // context.
   app!: TuiApp;

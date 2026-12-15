@@ -115,6 +115,72 @@ describe('/new, /resume and /undo on the kubic tui path', () => {
     expect(doc).not.toContain('▌ first prompt');
   });
 
+  it('holds a submitted draft in the editor while /new boots', {
+    timeout: 20000,
+  }, async () => {
+    const workspace = tempDir('tui-session-switch-ws-');
+    const sessionsRoot = tempDir('tui-session-switch-sessions-');
+    const fake = fakeTerminal(120);
+    const models = providers([
+      fauxAssistantMessage('answered in the new session'),
+    ]);
+    let beginSwitch = () => {};
+    const switchStarted = new Promise<void>((resolve) => {
+      beginSwitch = resolve;
+    });
+    let finishSwitch = () => {};
+    const nextReady = new Promise<void>((resolve) => {
+      finishSwitch = resolve;
+    });
+    let bootCount = 0;
+    const bootLane: TuiRunDeps['bootLane'] = async (id, answer) => {
+      if (++bootCount === 2) {
+        beginSwitch();
+        await nextReady;
+      }
+      return bootTuiLane(id, {
+        sessionsRoot,
+        models,
+        env: new NodeExecutionEnv(workspace),
+        ...(answer === undefined ? {} : { answer }),
+      });
+    };
+    const lines: string[] = [];
+    const pending = runTuiCommand(
+      {},
+      {
+        out: (line) => lines.push(line),
+        createTerminal: () => fake.terminal,
+        bootLane,
+      },
+    );
+    await waitFor(() => fake.counts.started === 1);
+    try {
+      const [previous] = sessionIds(sessionsRoot);
+      if (previous === undefined) throw new Error('missing original session');
+      type(fake, '/new');
+      await switchStarted;
+      const mark = fake.mark();
+      type(fake, 'this draft belongs to the new session');
+      expect(fake.since(mark)).toContain('session switch in progress');
+      finishSwitch();
+      await waitFor(() => fake.frame.includes('(new)'));
+      fake.feed('\r');
+      await waitFor(() => fake.frame.includes('answered in the new session'));
+      expect(
+        readFileSync(join(sessionsRoot, previous, 'main.jsonl'), 'utf8'),
+      ).not.toContain('this draft belongs to the new session');
+    } finally {
+      finishSwitch();
+      fake.feed('\x03');
+      fake.feed('\x03');
+      await pending;
+    }
+    expect(lines.join('\n')).toContain(
+      '▌ this draft belongs to the new session',
+    );
+  });
+
   it('lists the store with /resume and loads the chosen transcript', {
     timeout: 20000,
   }, async () => {

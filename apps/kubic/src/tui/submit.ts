@@ -10,6 +10,7 @@ import {
 } from './commands/parse.js';
 import { TUI_COMMANDS } from './commands/registry.js';
 import type { TuiContext } from './context.js';
+import { refuseSessionSwitch } from './session-switch.js';
 import { startTurn } from './turns.js';
 import type { TuiTurnDriver, TuiTurnOptions } from './types.js';
 
@@ -21,6 +22,7 @@ export function submitPrompt(
   steer: boolean,
 ): TuiSubmitOutcome {
   if (ctx.stopped) return 'refused';
+  if (ctx.switchingSession) return refuseSessionSwitch(ctx);
   const busy = ctx.busy();
   // `/skill:<name> [instructions]` expands to
   // the skill content plus instructions and submits AS the prompt —

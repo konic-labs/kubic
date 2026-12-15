@@ -12,6 +12,7 @@ import { OPERATIONS } from './registry.js';
 // built from the same constants as the descriptions so the bound cannot
 // drift from the contract.
 const GIT_CLIP = `Output clips to the shared model cap (last ${BASH_RESULT_MAX_LINES} lines, at most ${BASH_RESULT_MAX_CHARS} chars, tail-kept; truncated reports the cut and the full text is spilled when the lane provides a sink)`;
+const GIT_LOG_CLIP = `Output clips to the shared model cap (first ${BASH_RESULT_MAX_LINES} lines, at most ${BASH_RESULT_MAX_CHARS} chars, newest-kept; truncated reports the cut and the full text is spilled when the lane provides a sink)`;
 
 const EXPECTED: Record<string, { description: string; replay: string }> = {
   read: {
@@ -59,7 +60,7 @@ const EXPECTED: Record<string, { description: string; replay: string }> = {
     replay: 'safe',
   },
   git_log: {
-    description: `Recent commits (sha, author, date, message), optionally only those touching path; max defaults to 20 and is capped at 100. ${GIT_CLIP}`,
+    description: `Recent commits (sha, author, date, message), optionally only those touching path; max defaults to 20 and is capped at 100. ${GIT_LOG_CLIP}`,
     replay: 'safe',
   },
   git_show: {

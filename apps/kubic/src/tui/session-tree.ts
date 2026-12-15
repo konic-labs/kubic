@@ -16,7 +16,11 @@ import {
   type TuiCommandTable,
 } from './commands/handler.js';
 import type { TuiContext } from './context.js';
-import { rebootSession } from './session-switch.js';
+import {
+  rebootSession,
+  refuseSessionSwitch,
+  whileSwitchingSession,
+} from './session-switch.js';
 
 // The longest command a tool row shows before it is cut.
 const BASH_CHARS = 50;
@@ -280,12 +284,16 @@ function openSessionTree(ctx: TuiContext, busy: boolean): TuiSubmitOutcome {
         entries: shown.entries,
         currentId: shown.currentId,
         onSelect: (entry) => {
+          if (ctx.switchingSession) {
+            refuseSessionSwitch(ctx);
+            return;
+          }
           if (entry.id === shown.currentId) {
             ctx.app.setEditorFooter('tree: already here');
             ctx.render();
             return;
           }
-          void moveTo(ctx, shown, entry)
+          void whileSwitchingSession(ctx, () => moveTo(ctx, shown, entry))
             .catch((error: unknown) => {
               if (ctx.stopped) return;
               ctx.app.setEditorFooter(

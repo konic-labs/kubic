@@ -4,7 +4,7 @@
 // submit path dispatches it through the command registry), a model row
 // switches like the picker, a session row resumes like `/resume`.
 import type { TuiContext } from '../context.js';
-import { resumeSession } from '../session-switch.js';
+import { refuseSessionSwitch, resumeSession } from '../session-switch.js';
 import { submitPrompt } from '../submit.js';
 import { switchModelTo } from './model.js';
 
@@ -22,6 +22,11 @@ export function openPalette(ctx: TuiContext): void {
       : {
           models: async () => runner.listModels(),
           switchModel: (provider: string, id: string) => {
+            // Mid-switch, the turn is still the lane being replaced.
+            if (ctx.switchingSession) {
+              refuseSessionSwitch(ctx);
+              return;
+            }
             if (ctx.busy()) {
               ctx.say('model: finish the current turn before switching');
               return;

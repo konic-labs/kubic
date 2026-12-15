@@ -73,8 +73,32 @@ async function rebindSession(
   await adoptBoot(ctx, next);
 }
 
+export function refuseSessionSwitch(ctx: TuiContext): TuiSubmitOutcome {
+  return refuse(
+    ctx,
+    'session switch in progress — press Enter when it finishes',
+  );
+}
+
+export async function whileSwitchingSession(
+  ctx: TuiContext,
+  swap: () => Promise<void>,
+): Promise<void> {
+  ctx.switchingSession = true;
+  try {
+    await swap();
+  } finally {
+    ctx.switchingSession = false;
+  }
+}
+
 // Every lane-bound object and session-scoped surface follows the boot.
 async function adoptBoot(ctx: TuiContext, next: TuiLaneBoot): Promise<void> {
+  if (ctx.stopped) {
+    await next.close?.();
+    return;
+  }
+  const draft = ctx.app.editor.getText();
   ctx.boot = next;
   // Every re-boot (session switch, fork) gets the live
   // counter too — a fresh boot's cell starts unwired.
@@ -93,6 +117,7 @@ async function adoptBoot(ctx: TuiContext, next: TuiLaneBoot): Promise<void> {
     model: next.model,
     usage: next.usageRows ?? [],
   });
+  if (draft !== '') ctx.app.restoreDraft(draft);
   ctx.syncPosture();
   ctx.app.setEditorFooter(
     [next.pendingNotice, next.modelNotice]
@@ -116,7 +141,7 @@ async function adoptBoot(ctx: TuiContext, next: TuiLaneBoot): Promise<void> {
 
 function openNewSession(ctx: TuiContext): TuiSubmitOutcome {
   ctx.say('session: booting a fresh session…');
-  void rebindSession(ctx, undefined)
+  void whileSwitchingSession(ctx, () => rebindSession(ctx, undefined))
     .then(() => {
       if (ctx.stopped) return;
       ctx.app.setEditorFooter(`session: ${ctx.boot.sessionId} (new)`);
@@ -134,13 +159,17 @@ function openNewSession(ctx: TuiContext): TuiSubmitOutcome {
 
 // `/resume`'s choice, and the palette's SESSIONS rows.
 export function resumeSession(ctx: TuiContext, id: string): void {
+  if (ctx.switchingSession) {
+    refuseSessionSwitch(ctx);
+    return;
+  }
   if (ctx.busy()) {
     busyRefusal(ctx, 'session');
     return;
   }
   ctx.app.setEditorFooter(`session: attaching ${id}…`);
   ctx.screen?.render();
-  void rebindSession(ctx, id)
+  void whileSwitchingSession(ctx, () => rebindSession(ctx, id))
     .then(() => {
       if (ctx.stopped) return;
       ctx.app.setEditorFooter(`session: ${ctx.boot.sessionId} (resumed)`);
@@ -310,7 +339,7 @@ function runFork(
   prefill?: string,
 ): TuiSubmitOutcome {
   ctx.say(`fork: forking at #${at}…`);
-  void forkInto(ctx, at, prefill)
+  void whileSwitchingSession(ctx, () => forkInto(ctx, at, prefill))
     .catch((error: unknown) => {
       if (ctx.stopped) return;
       ctx.app.setEditorFooter(

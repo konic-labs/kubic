@@ -494,6 +494,11 @@ session override as `--model`: a switch to any other model is refused with
 screen**: the transcript, tree, usage and panels clear, and the next prompt
 runs in the new session. The old one stays on disk (`kubic sessions list`).
 
+While Kubic changes sessions, a prompt stays in the editor. Press Enter
+again after the switch finishes to submit it to the active session.
+`/quit` and `/help` work during the switch; every other command waits
+like a prompt.
+
 `/resume` picks one of this project's other sessions, newest first, at most
 30: each row is its first prompt with its age, turns and cost (`2m ago · 4
 turns · $0.03`), read without a lock the way `kubic cost` reads. A session

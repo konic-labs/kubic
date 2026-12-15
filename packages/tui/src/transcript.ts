@@ -49,7 +49,7 @@ export interface TranscriptView {
   updateLayout(contentHeight: number, viewportHeight: number): void;
   scrollUp(lines: number): void;
   rePin(): void;
-  render(width: number): string[];
+  render(width: number): readonly string[];
   // The welcome block at the top of the document, the prompt echoed before
   // the lane commits it, and the expand-all toggle.
   setWelcome(
@@ -244,7 +244,7 @@ export function createTranscriptView(
       }
       paint();
     },
-    render(width: number): string[] {
+    render(width: number): readonly string[] {
       return scroll.render(width);
     },
     markdownCacheSize(): number {

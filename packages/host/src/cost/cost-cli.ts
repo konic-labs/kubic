@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import {
   listSessions,
   openSessionStore,
+  readSessionMetadata,
   SESSION_ID_PATTERN,
   SessionAttachError,
   SessionLockError,
@@ -230,6 +231,9 @@ export async function loadSessionCostRows(
       // Tools that report their own spend aggregate at the higher levels;
       // a request row never invents their attribution.
       if (by === 'request' || by === 'day') {
+        const meta = await readSessionMetadata(storage, BACKGROUND_CONTEXT);
+        const inheritedThrough =
+          meta?.inheritedThroughEntryId ?? meta?.forkedFrom?.at;
         const items = entriesToTranscript(
           await readSessionEntries(storage, BACKGROUND_CONTEXT, {
             history: 'all',
@@ -237,6 +241,12 @@ export async function loadSessionCostRows(
         );
         for (const item of items) {
           if (item.kind !== 'assistant' || item.usage === undefined) continue;
+          if (
+            inheritedThrough !== undefined &&
+            Number(item.entryId) <= inheritedThrough
+          ) {
+            continue;
+          }
           rows.push({
             ...identity,
             request: item.entryId,

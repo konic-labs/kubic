@@ -337,7 +337,7 @@ describe('markdown on the tokens', () => {
     '> quoted',
   ].join('\n');
 
-  const render = (width: number): string[] => {
+  const render = (width: number): readonly string[] => {
     const view = createTranscriptView();
     view.applyLaneSnapshot(
       { laneId: 'l' },

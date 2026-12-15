@@ -22,6 +22,7 @@ import {
   fauxProvider,
   fauxToolCall,
   Harness,
+  ResetEntry,
   type Storage,
 } from '@kubic/agent/pi-boundary';
 import { EXIT_OK, EXIT_USAGE } from '@kubic/core/cli/exit-codes';
@@ -463,6 +464,66 @@ describe('kubic cost project scope and grouping', () => {
     expect(sessionRow?.model).toBe(MODEL_REF);
     expect(rows.reduce((acc, row) => acc + row.costUsd, 0)).toBeCloseTo(
       sessionRow?.costUsd ?? NaN,
+    );
+  });
+
+  it('accounts for requests on both sides of a context reset', async () => {
+    const root = tmpRoot();
+    const store = openSessionStore(root, createNodeFileBridge(root));
+    const session = await createSession(
+      store,
+      { cwd: '/w' },
+      BACKGROUND_CONTEXT,
+    );
+    const faux = fauxProvider();
+    const models = createModels();
+    models.setProvider(faux.provider);
+    const harness = await Harness.open(
+      session.adopt(),
+      { models, registry: createRegistry() },
+      BACKGROUND_CONTEXT,
+    );
+    open.push(harness);
+    const conversation = await harness.root(BACKGROUND_CONTEXT, {
+      agent: { model: { provider: 'faux', modelId: 'faux-1' } },
+    });
+    faux.setResponses([
+      fauxAssistantMessage('first answer', { timestamp: Date.UTC(2026, 0, 1) }),
+      fauxAssistantMessage('second answer', {
+        timestamp: Date.UTC(2026, 0, 2),
+      }),
+    ]);
+    await (
+      await conversation.submit(
+        { type: 'input', content: 'first request' },
+        BACKGROUND_CONTEXT,
+      )
+    ).wait(BACKGROUND_CONTEXT);
+    await conversation.commit(
+      (tx) =>
+        tx.appendEntry(ResetEntry, conversation.id, {
+          head: 'self',
+          model: [],
+        }),
+      BACKGROUND_CONTEXT,
+    );
+    await (
+      await conversation.submit(
+        { type: 'input', content: 'second request' },
+        BACKGROUND_CONTEXT,
+      )
+    ).wait(BACKGROUND_CONTEXT);
+    await session.release(BACKGROUND_CONTEXT);
+
+    const requests = await loadSessionCostRows(root, session.id, {
+      by: 'request',
+    });
+    const days = await loadSessionCostRows(root, session.id, { by: 'day' });
+    expect(requests).toHaveLength(2);
+    expect(days.map((row) => row.day)).toEqual(['2026-01-01', '2026-01-02']);
+    const [total] = await loadSessionCostRows(root, session.id);
+    expect(requests.reduce((sum, row) => sum + row.costUsd, 0)).toBeCloseTo(
+      total?.costUsd ?? NaN,
     );
   });
 

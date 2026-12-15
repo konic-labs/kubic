@@ -3,7 +3,7 @@
 // path with a temp sessions root and a temp workspace, so `/new` really
 // boots a second session, `/resume` really lists the store, and `/undo`
 // really restores a journaled file. Zero network, zero paid tokens.
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   createModels,
@@ -58,6 +58,60 @@ function providers(responses: ReturnType<typeof fauxAssistantMessage>[]) {
 
 function sessionIds(root: string): string[] {
   return readdirSync(root).filter((entry) => entry.startsWith('0'));
+}
+
+// A TUI whose `/new` boot waits for `release()`, so the switch stays in
+// progress while a test acts.
+function heldSwitch(prefix: string) {
+  const workspace = tempDir(`${prefix}-ws-`);
+  const sessionsRoot = tempDir(`${prefix}-sessions-`);
+  const fake = fakeTerminal(120);
+  const models = providers([fauxAssistantMessage('unused')]);
+  let began = () => {};
+  const started = new Promise<void>((resolve) => {
+    began = resolve;
+  });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let boots = 0;
+  const bootLane: TuiRunDeps['bootLane'] = async (id, answer) => {
+    if (++boots === 2) {
+      began();
+      await held;
+    }
+    return bootTuiLane(id, {
+      sessionsRoot,
+      models,
+      env: new NodeExecutionEnv(workspace),
+      ...(answer === undefined ? {} : { answer }),
+    });
+  };
+  let done = false;
+  const pending = runTuiCommand(
+    {},
+    { out: () => {}, createTerminal: () => fake.terminal, bootLane },
+  ).finally(() => {
+    done = true;
+  });
+  return { fake, sessionsRoot, started, release, pending, done: () => done };
+}
+
+// Lets a held boot finish and ends the TUI if the test left it running, so a
+// failed assertion never leaves the switch hanging.
+async function stopRun(run: ReturnType<typeof heldSwitch>): Promise<void> {
+  run.release();
+  for (let i = 0; i < 40 && !run.done(); i += 1) {
+    run.fake.feed('\x03');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+function noSessionLocked(root: string): boolean {
+  return sessionIds(root).every(
+    (id) => !existsSync(join(root, id, 'lock.json')),
+  );
 }
 
 describe('/new, /resume and /undo on the kubic tui path', () => {
@@ -179,6 +233,62 @@ describe('/new, /resume and /undo on the kubic tui path', () => {
     expect(lines.join('\n')).toContain(
       '▌ this draft belongs to the new session',
     );
+  });
+
+  it('quits with /quit while /new boots, leaving no session locked', {
+    timeout: 20000,
+  }, async () => {
+    const run = heldSwitch('tui-switch-quit');
+    try {
+      await waitFor(() => run.fake.counts.started === 1);
+      type(run.fake, '/new');
+      await run.started;
+      type(run.fake, '/quit');
+      await waitFor(run.done);
+    } finally {
+      await stopRun(run);
+    }
+    expect((await run.pending).exitCode).toBe(0);
+    await waitFor(() => noSessionLocked(run.sessionsRoot));
+  });
+
+  it('answers /help while /new boots', { timeout: 20000 }, async () => {
+    const run = heldSwitch('tui-switch-help');
+    try {
+      await waitFor(() => run.fake.counts.started === 1);
+      type(run.fake, '/new');
+      await run.started;
+      const mark = run.fake.mark();
+      type(run.fake, '/help');
+      await waitFor(() =>
+        run.fake.since(mark).includes('the list is in the transcript'),
+      );
+      expect(run.fake.since(mark)).not.toContain('session switch in progress');
+    } finally {
+      await stopRun(run);
+    }
+    await run.pending;
+  });
+
+  it('closes a session that finishes booting after a quit', {
+    timeout: 20000,
+  }, async () => {
+    const run = heldSwitch('tui-switch-late');
+    try {
+      await waitFor(() => run.fake.counts.started === 1);
+      type(run.fake, '/new');
+      await run.started;
+      run.fake.feed('\x03');
+      run.fake.feed('\x03');
+      await waitFor(run.done);
+    } finally {
+      await stopRun(run);
+    }
+    await run.pending;
+    // The boot that ended after the quit is closed, never adopted: no
+    // session is left holding its lock.
+    await waitFor(() => sessionIds(run.sessionsRoot).length === 2);
+    await waitFor(() => noSessionLocked(run.sessionsRoot));
   });
 
   it('lists the store with /resume and loads the chosen transcript', {

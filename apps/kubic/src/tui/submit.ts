@@ -14,6 +14,9 @@ import { refuseSessionSwitch } from './session-switch.js';
 import { startTurn } from './turns.js';
 import type { TuiTurnDriver, TuiTurnOptions } from './types.js';
 
+// The commands a session switch lets through.
+const DURING_SWITCH: ReadonlySet<string> = new Set(['help', 'quit']);
+
 // `steer` marks the Alt+Enter form, which becomes a harness steer
 // while a turn runs instead of a queued follow-up.
 export function submitPrompt(
@@ -22,7 +25,14 @@ export function submitPrompt(
   steer: boolean,
 ): TuiSubmitOutcome {
   if (ctx.stopped) return 'refused';
-  if (ctx.switchingSession) return refuseSessionSwitch(ctx);
+  // A session switch holds every prompt and every command that acts on a
+  // session until the next lane is adopted; `/quit` and `/help` act on none.
+  if (
+    ctx.switchingSession &&
+    !DURING_SWITCH.has(parseSlashCommand(draft)?.name ?? '')
+  ) {
+    return refuseSessionSwitch(ctx);
+  }
   const busy = ctx.busy();
   // `/skill:<name> [instructions]` expands to
   // the skill content plus instructions and submits AS the prompt —

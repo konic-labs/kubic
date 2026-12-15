@@ -209,9 +209,14 @@ export function clipContent(
   ) {
     return { text, truncated: false };
   }
-  const clipped = Buffer.from(text, 'utf8')
-    .subarray(0, maxBytes)
-    .toString('utf8');
+  const encoded = Buffer.from(text, 'utf8');
+  let boundary = maxBytes;
+  // The first omitted byte must start a character. Back up over any
+  // continuation bytes so decoding never replaces a partial character.
+  while (boundary > 0 && ((encoded[boundary] ?? 0) & 0xc0) === 0x80) {
+    boundary -= 1;
+  }
+  const clipped = encoded.toString('utf8', 0, boundary);
   return {
     text: `${clipped}\n[kubic: content truncated at ${maxBytes} bytes]`,
     truncated: true,

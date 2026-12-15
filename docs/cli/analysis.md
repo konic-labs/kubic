@@ -425,8 +425,10 @@ The managed policy has three subcommands, described on the
 
 Queries the audit trail, matching each supplied filter exactly. `--session`
 reads one session's rows (`agent.session` is the session). `--since` and
-`--until` keep the records at or after, and before, a time: ISO 8601
-(`2026-10-01`, `2026-10-21T09:00:00Z`) or an age (`30m`, `24h`, `7d`, `2w`).
+`--until` keep the records at or after, and before, a time: a complete
+ISO 8601 calendar date or date-time (`2026-10-01`, `2026-10-21T09:00:00Z`),
+or an age (`30m`, `24h`, `7d`, `2w`). Impossible dates and ages outside
+the supported time range exit 2.
 `--format` picks the output: `table` (the default), `json` (as `--json`),
 `jsonl` (one record per line) or `csv` (a header and one row per record:
 `when`, `who`, `what`, `session`, `role`, `provider`, `model`, `posture`,

@@ -366,7 +366,7 @@ export class TreeView implements Component {
     return this.region.handleMouse(event);
   }
 
-  render(width: number): string[] {
+  render(width: number): readonly string[] {
     return this.region.render(width);
   }
 

@@ -93,7 +93,7 @@ const LOG_FORMAT = '%H%x1f%an%x1f%ad%x1f%s';
 
 export const gitLogOperation: Operation<GitLogArgs, GitLogResult> = {
   name: 'git_log',
-  description: `Recent commits (sha, author, date, message), optionally only those touching path; max defaults to 20 and is capped at 100. Output clips to the shared model cap (last ${BASH_RESULT_MAX_LINES} lines, at most ${BASH_RESULT_MAX_CHARS} chars, tail-kept; truncated reports the cut and the full text is spilled when the lane provides a sink)`,
+  description: `Recent commits (sha, author, date, message), optionally only those touching path; max defaults to 20 and is capped at 100. Output clips to the shared model cap (first ${BASH_RESULT_MAX_LINES} lines, at most ${BASH_RESULT_MAX_CHARS} chars, newest-kept; truncated reports the cut and the full text is spilled when the lane provides a sink)`,
   replay: 'safe',
   validateArgs: (raw: unknown): GitLogArgs => {
     if (typeof raw !== 'object' || raw === null)
@@ -145,10 +145,9 @@ export const gitLogOperation: Operation<GitLogArgs, GitLogResult> = {
         `git_log failed (exit ${run.exitCode}): ${run.stderr.trim().slice(0, 200)}`,
       );
     }
-    // Clip the raw log before parsing: a cut first line
-    // carries fewer than four fields and is skipped below, so a clipped
-    // tail still parses cleanly.
-    const clipped = clipStream('stdout', run.stdout, ctx);
+    // git emits newest first. Keep the start so a long older subject
+    // cannot push recent commits out of the report.
+    const clipped = clipStream('stdout', run.stdout, ctx, 'head');
     const entries: GitLogEntry[] = [];
     for (const line of clipped.text.split('\n')) {
       if (line.trim() === '') continue;

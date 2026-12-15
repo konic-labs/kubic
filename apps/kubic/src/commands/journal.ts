@@ -12,6 +12,7 @@ import { InvalidArgumentError, Option } from '@commander-js/extra-typings';
 import { CliUsageError, EXIT_FAILED } from '@kubic/core/cli/exit-codes';
 import type { GitRequest } from '@kubic/host/git';
 import type { JournalRequest } from '@kubic/host/journal';
+import { isSafeDecimalInteger } from '../cli/argv.js';
 import type {
   CommandContext,
   CommandRegistrar,
@@ -20,7 +21,7 @@ import type {
 
 // `--max-content-bytes <n>`: 0 means unlimited.
 function parseNonNegativeInt(value: string): number {
-  if (!/^\d+$/.test(value)) {
+  if (!isSafeDecimalInteger(value)) {
     throw new InvalidArgumentError(
       'needs a non-negative integer (0 = unlimited)',
     );
@@ -30,7 +31,7 @@ function parseNonNegativeInt(value: string): number {
 
 // `git log --max <n>`.
 function parsePositiveInt(value: string): number {
-  if (!/^\d+$/.test(value) || Number(value) < 1) {
+  if (!isSafeDecimalInteger(value) || Number(value) < 1) {
     throw new InvalidArgumentError('--max needs a positive integer');
   }
   return Number(value);
@@ -38,7 +39,7 @@ function parsePositiveInt(value: string): number {
 
 // `journal prune --keep-days <n>`: a non-negative integer of days (0 = off).
 function parseKeepDays(value: string): number {
-  if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+  if (!isSafeDecimalInteger(value)) {
     throw new InvalidArgumentError('needs a non-negative integer of days');
   }
   return Number(value);

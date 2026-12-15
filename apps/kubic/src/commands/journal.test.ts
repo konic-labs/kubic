@@ -162,6 +162,11 @@ describe('journal commands: usage errors exit 2 on stderr, no runner', () => {
     [['diff', '--max-content-bytes', 'abc'], /non-negative integer/],
     [['diff', '--max-content-bytes', '-1'], /non-negative integer/],
     [['diff', '--max-content-bytes', '1.5'], /non-negative integer/],
+    [
+      ['diff', '--max-content-bytes', '9007199254740993'],
+      /non-negative integer/,
+    ],
+    [['git', 'log', '--max', '9007199254740993'], /positive integer/],
     [['diff', 'a.txt', 'b.txt'], /too many arguments/],
     [
       ['diff', '--path', 'a.txt', 'b.txt'],

@@ -145,8 +145,11 @@ export function unifiedHunks(
   after: string,
   context = 3,
 ): string[] {
-  const a = before.split('\n');
-  const b = after.split('\n');
+  // Include each line terminator in comparison, without inventing an
+  // empty last line or missing a final-newline-only change.
+  const lines = /[^\n]*\n|[^\n]+$/g;
+  const a = before.match(lines) ?? [];
+  const b = after.match(lines) ?? [];
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) {
     start++;
@@ -164,28 +167,26 @@ export function unifiedHunks(
   const body: string[] = [];
   let aCount = 0;
   let bCount = 0;
-  const pushCtx = (line: string): void => {
-    body.push(` ${line}`);
-    aCount++;
-    bCount++;
+  const push = (prefix: ' ' | '-' | '+', line: string): void => {
+    if (line.endsWith('\n')) {
+      body.push(prefix + line.slice(0, -1));
+    } else {
+      body.push(prefix + line, '\\ No newline at end of file');
+    }
+    if (prefix !== '+') aCount++;
+    if (prefix !== '-') bCount++;
   };
-  const pushDel = (line: string): void => {
-    body.push(`-${line}`);
-    aCount++;
-  };
-  const pushIns = (line: string): void => {
-    body.push(`+${line}`);
-    bCount++;
-  };
-  for (let i = from; i < start; i++) pushCtx(a[i]);
-  for (let i = start; i < endA; i++) pushDel(a[i]);
-  for (let i = start; i < endB; i++) pushIns(b[i]);
+  for (let i = from; i < start; i++) push(' ', a[i]);
+  for (let i = start; i < endA; i++) push('-', a[i]);
+  for (let i = start; i < endB; i++) push('+', b[i]);
   // The trailing-context min() stays — it is what keeps the hunk honest
   // visually; only the header stops claiming more than was printed.
   for (let i = 0; i < toA - endA && i < toB - endB; i++) {
-    pushCtx(a[endA + i]);
+    push(' ', a[endA + i]);
   }
-  return [`@@ -${from + 1},${aCount} +${from + 1},${bCount} @@`, ...body];
+  const aStart = aCount === 0 ? from : from + 1;
+  const bStart = bCount === 0 ? from : from + 1;
+  return [`@@ -${aStart},${aCount} +${bStart},${bCount} @@`, ...body];
 }
 
 // `kubic diff --json` content bound: one change's before/after
@@ -209,9 +210,14 @@ export function clipContent(
   ) {
     return { text, truncated: false };
   }
-  const clipped = Buffer.from(text, 'utf8')
-    .subarray(0, maxBytes)
-    .toString('utf8');
+  const encoded = Buffer.from(text, 'utf8');
+  let boundary = maxBytes;
+  // The first omitted byte must start a character. Back up over any
+  // continuation bytes so decoding never replaces a partial character.
+  while (boundary > 0 && ((encoded[boundary] ?? 0) & 0xc0) === 0x80) {
+    boundary -= 1;
+  }
+  const clipped = encoded.toString('utf8', 0, boundary);
   return {
     text: `${clipped}\n[kubic: content truncated at ${maxBytes} bytes]`,
     truncated: true,

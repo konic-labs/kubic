@@ -5,7 +5,8 @@
 // missing paths and maps other failures to FileError, per the contract.
 //
 // The 1.0 interface adds `id` (the file namespace), `truncateFile` (the JSONL
-// core's torn-line recovery) and `flushFile` (its fsync seam); the binary and
+// core's torn-line recovery) and `flushFile` (its fsync seam), and 1.8 adds
+// `flushDir` (the same seam for a directory's names); the binary and
 // directory readers and `watch` are refused as not supported. The adapter
 // stays the only path between pi-durable's storage and the disk, so every
 // session byte crosses the exec seam — I/O confinement, the
@@ -156,6 +157,21 @@ export function bridgeToPiFileSystem(bridge: FileBridge): FileSystem {
     flushFile: async (path: string, _context: Context) => {
       const flush = bridge.flushFile?.bind(bridge);
       if (flush === undefined) return err(notSupported(path, 'flushFile'));
+      return attempt(path, () => flush(path));
+    },
+    // The fsync seam's other half: the names a new file or a rename put in a
+    // directory. A path that is no directory fails `not_directory`, as the
+    // contract asks, instead of flushing a file's data under the name.
+    flushDir: async (path: string, _context: Context) => {
+      const flush = bridge.flushDir?.bind(bridge);
+      if (flush === undefined) return err(notSupported(path, 'flushDir'));
+      const info = await attempt(path, () => bridge.fileInfo(path));
+      if (!info.ok) return info;
+      if (!info.value.isDirectory || info.value.isSymbolicLink) {
+        return err(
+          new FileError('not_directory', `not a directory: ${path}`, path),
+        );
+      }
       return attempt(path, () => flush(path));
     },
     // A rewrite lands through a rename, which carries the tmp's mode: a tmp

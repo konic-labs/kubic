@@ -123,12 +123,20 @@ export async function forkSession(
         if (meta.workspace !== undefined) doc.workspace = meta.workspace;
         delete doc.conversation;
         delete doc.forkedFrom;
-        // A fork starts with no usage of its own — the copied
-        // conversations' `pi.usage` documents are emptied in the creating
-        // commit, so `kubic cost` never counts the source's spend twice.
+        // Mark every copied entry before creating the new lane. The
+        // transcript keeps that history, but only later entries contribute
+        // request-level usage. The rollup documents start empty as well.
+        let inheritedThroughEntryId = 0;
         let page = await tx.scanConversations({}, 256);
         for (;;) {
           for (const record of page.items) {
+            const [latest] = (
+              await tx.scanEntries({ conversationId: record.id }, 1)
+            ).items;
+            inheritedThroughEntryId = Math.max(
+              inheritedThroughEntryId,
+              latest?.id ?? 0,
+            );
             const usage = await tx.doc(UsageDoc, record.id);
             usage.models = {};
             usage.tools = {};
@@ -136,6 +144,7 @@ export async function forkSession(
           if (page.next === undefined) break;
           page = await tx.scanConversations({}, 256, page.next);
         }
+        doc.inheritedThroughEntryId = inheritedThroughEntryId;
         if (options.tree === true) {
           if (sourceMeta?.conversation !== undefined)
             doc.conversation = sourceMeta.conversation;

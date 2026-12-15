@@ -211,15 +211,17 @@ read side:
   is unchanged (`git status --porcelain`).
 - **Hunk counts are truthful.** Every `@@ -a,b +c,d @@` header in `diff`
   output counts exactly the lines the hunk prints for its side (`-` and
-  context for `a`, `+` and context for `b`); the counts accumulate while
-  emitting, so a consumer (the TUI view, a future patch applier) can trust
-  them.
+  context for `a`, `+` and context for `b`). Empty files contribute no
+  lines. An unterminated last line is followed by a
+  `\ No newline at end of file` marker, which is not counted.
 - **`--json` is bounded.** `diff --json` clips each side of every change at
-  **64 KiB** (UTF-8 bytes) by default; a clipped side ends with the marker
-  line `[kubic: content truncated at 65536 bytes]` and that change carries
+  **64 KiB** (UTF-8 bytes) by default. The content ends on a full character
+  within the byte limit, followed by the marker line `[kubic: content truncated at 65536 bytes]` and that change carries
   `contentTruncated: true`. `--max-content-bytes <n>` sets the bound and
   `--max-content-bytes 0` means **unlimited** (the unbounded pre behavior, for scripting). The bound applies to `--json` only — the human
   diff renders hunks, never whole files, and is never clipped.
+
+The numeric options `--max-content-bytes`, `git log --max`, and `journal prune --keep-days` accept decimal integers up to 9,007,199,254,740,991.
 
 ### End-of-run reconciliation
 
@@ -349,7 +351,7 @@ value, `--max` that is not a positive integer, `stage` with no path,
 | Subcommand | Meaning |
 | --- | --- |
 | `status [--json]` | The branch (with ahead and behind when non-zero), `staged:`, `modified:` and `untracked:` lines, a `conflicts:` line when merges are unresolved, or `clean`. |
-| `log [--max <n>] [--json]` | A `SHA DATE AUTHOR MESSAGE` table (short sha), or `no commits` — also on a fresh repo with no commits yet (exit 0). `--json` prints the entries array (`[]` when empty). |
+| `log [--max <n>] [--json]` | A `SHA DATE AUTHOR MESSAGE` table (short sha), or `no commits` — also on a fresh repo with no commits yet (exit 0). `--json` prints the entries array (`[]` when empty). Long output keeps newest entries first and may shorten the final displayed subject. |
 | `stage [--] <paths...>` | Stage paths, print `staged <p>` per path. `--json` prints `{staged: [paths]}`. Put `--` before a path that starts with `-`. |
 | `commit -m <message>` | Commit, print `committed <sha8> (<n> file(s))`. `--json` prints `{sha, files}` with each path verbatim (never C-quoted, even non-ASCII or newline names). `-m`/`--message` takes the next token verbatim, even one starting with `-` (`-m --amend` commits the message `--amend`). |
 

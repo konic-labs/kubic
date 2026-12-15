@@ -53,11 +53,28 @@ const UNITS: Readonly<Record<string, number>> = {
 
 // An instant from ISO 8601 or a `<n><m|h|d|w>` age; undefined when neither.
 function parseAuditTime(value: string, now: number): number | undefined {
-  const age = /^(\d+)([mhdw])$/.exec(value.trim());
+  const input = value.trim();
+  const age = /^(\d+)([mhdw])$/.exec(input);
   if (age !== null) {
-    return now - Number(age[1]) * (UNITS[age[2] as string] as number);
+    const at = now - Number(age[1]) * (UNITS[age[2] as string] as number);
+    return Number.isFinite(new Date(at).getTime()) ? at : undefined;
   }
-  const at = Date.parse(value);
+
+  // Date.parse accepts non-ISO strings and normalizes impossible dates.
+  const iso =
+    /^((?:[+-]\d{6}|\d{4})-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i.exec(
+      input,
+    );
+  const date = iso?.[1];
+  if (date === undefined) return undefined;
+  const utcDay = new Date(date);
+  if (
+    Number.isNaN(utcDay.getTime()) ||
+    !utcDay.toISOString().startsWith(`${date}T`)
+  ) {
+    return undefined;
+  }
+  const at = Date.parse(input);
   return Number.isNaN(at) ? undefined : at;
 }
 

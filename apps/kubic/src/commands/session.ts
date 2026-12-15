@@ -33,11 +33,8 @@ const THINKING_FLAG_HELP =
 
 function nonNegativeInt(what: string): (value: string) => number {
   return rule((value) => {
-    if (!isSafeDecimalInteger(value)) {
-      throw new Error(
-        `need a non-negative ${what} within the safe integer range`,
-      );
-    }
+    if (!isSafeDecimalInteger(value))
+      throw new Error(`need a non-negative ${what}`);
     return Number(value);
   });
 }

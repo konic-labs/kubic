@@ -46,7 +46,9 @@ storage, and the branch it leaves stays in the session. `attach`, `run
 into a new one.
 
 Usage errors exit 2 on stderr: an unknown option, a missing value, `attach` without an
-id or with an id outside `[A-Za-z0-9_-]`, an inexact integer above 9,007,199,254,740,991 for a transcript count, fork entry id, or retention window, a malformed `--tail`,
+id or with an id outside `[A-Za-z0-9_-]`, an integer above
+9,007,199,254,740,991 for a transcript count, fork entry id, or retention
+window, a malformed `--tail`,
 `--keep-days` or `--keep-session`, and `--yes` with `--dry-run`. An
 unknown subcommand exits 2 (`error: unknown command '<name>'`), like an
 unknown top-level command. Attaching a missing session exits 1; attaching

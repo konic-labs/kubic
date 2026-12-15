@@ -146,6 +146,24 @@ describe('/fork and /tree in the TUI', () => {
     ]);
   });
 
+  it('/fork refuses an entry id past the exact integer range', {
+    timeout: 30000,
+  }, async () => {
+    const sessionsRoot = tempDir('tui-fork-unsafe-sessions-');
+    const workspace = tempDir('tui-fork-unsafe-ws-');
+    const source = await twoTurnSource(sessionsRoot, workspace);
+    const tui = openTui(sessionsRoot, workspace, source.id, []);
+    await waitFor(() => tui.fake.counts.started === 1);
+    const before = sessionDirs(sessionsRoot).length;
+    tui.type('/fork 9007199254740993');
+    await waitFor(() => plain(tui.fake.frame).includes('usage: /fork <entry>'));
+    expect(sessionDirs(sessionsRoot)).toHaveLength(before);
+    // The refused draft stays in the editor: clear it, then exit.
+    tui.fake.feed('\x03');
+    tui.fake.feed('\x04');
+    expect((await tui.exit).exitCode).toBe(0);
+  });
+
   it('/tree branches the session in place before the picked prompt, and shows both branches', {
     timeout: 30000,
   }, async () => {

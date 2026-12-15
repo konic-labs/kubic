@@ -149,7 +149,11 @@ export const gitLogOperation: Operation<GitLogArgs, GitLogResult> = {
     // cannot push recent commits out of the report.
     const clipped = clipStream('stdout', run.stdout, ctx, 'head');
     const entries: GitLogEntry[] = [];
-    for (const line of clipped.text.split('\n')) {
+    const lines = clipped.text.split('\n');
+    // A clip that ends mid-line cut the last subject short: mark it, so the
+    // shortened subject is never read as the whole one.
+    const lastCut = clipped.truncated && !clipped.text.endsWith('\n');
+    for (const [index, line] of lines.entries()) {
       if (line.trim() === '') continue;
       const [sha, author, date, message] = line.split('');
       if (
@@ -159,7 +163,13 @@ export const gitLogOperation: Operation<GitLogArgs, GitLogResult> = {
         message === undefined
       )
         continue;
-      entries.push({ sha, author, date, message });
+      const cut = lastCut && index === lines.length - 1;
+      entries.push({
+        sha,
+        author,
+        date,
+        message: cut ? `${message}…` : message,
+      });
     }
     const stat = clipped.truncated
       ? await gitStatSummary(ctx, inv, 'git_log', [

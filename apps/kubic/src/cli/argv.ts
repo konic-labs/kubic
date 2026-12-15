@@ -17,6 +17,11 @@ export function rule<T>(parse: (value: string) => T): (value: string) => T {
   };
 }
 
+// Counts and entry ids use exactly representable decimal integers.
+export function isSafeDecimalInteger(value: string): boolean {
+  return /^\d+$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
 // Repeatable value flags collect into an array, in argv order.
 export function collect<T>(
   parse: (value: string) => T,

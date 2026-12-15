@@ -361,7 +361,8 @@ rolls each workspace to a single row. `--by user` and `--by team` group on
 the OS user who ran each session and the team it is billed to
 (`[cost] team`, recorded when the session is created; older sessions read
 `(unknown)`), `--by model` sums each model across sessions, and `--by day`
-sums each request on the UTC day its response arrived. `--format csv` prints
+sums each request on the UTC day its response arrived. Both include
+requests before a context reset or compaction. `--format csv` prints
 the same rows for a spreadsheet — the level, `model`, `input`, `output`,
 `cacheRead`, `cacheWrite` and `costUsd` (six decimals) — with a value a
 spreadsheet would run as a formula defused by a leading `'`; `--format json`

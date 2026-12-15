@@ -187,6 +187,40 @@ describe('laneEventsBetween', () => {
     expect(laneEventsBetween(running, running)).toEqual([]);
   });
 
+  it('starts a parked call once and shows it running while it waits', () => {
+    const call = assistantEntry(2, [
+      { type: 'toolCall', id: 'c-1', name: 'echo', arguments: { text: 'hi' } },
+    ]);
+    const at = (status: 'pending' | 'running' | 'sleeping' | 'waiting') =>
+      view([call], {
+        live: { run: RUN, tools: [{ callId: 'c-1', name: 'echo', status }] },
+      });
+    const start = {
+      type: 'tool-start',
+      toolCallId: 'c-1',
+      toolName: 'echo',
+      args: { text: 'hi' },
+    };
+    // A gate parks the call before it runs: it is in flight from then on.
+    expect(laneEventsBetween(at('pending'), at('sleeping'))).toEqual([start]);
+    expect(laneEventsBetween(at('sleeping'), at('running'))).toEqual([]);
+    // A running call that parks and wakes never starts twice.
+    expect(laneEventsBetween(at('running'), at('waiting'))).toEqual([]);
+    expect(laneEventsBetween(at('waiting'), at('running'))).toEqual([]);
+    for (const status of ['sleeping', 'waiting'] as const) {
+      expect(snapshotOf(at(status), [call])).toMatchObject({
+        tools: [
+          {
+            toolCallId: 'c-1',
+            toolName: 'echo',
+            status: 'running',
+            isError: false,
+          },
+        ],
+      });
+    }
+  });
+
   it('ends a tool directly before its result entry', () => {
     const call = assistantEntry(2, [
       { type: 'toolCall', id: 'c-1', name: 'echo', arguments: {} },

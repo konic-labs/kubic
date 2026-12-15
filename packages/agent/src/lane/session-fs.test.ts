@@ -91,16 +91,47 @@ describe('bridgeToPiFileSystem 1.0 surface', () => {
     expect(flushes).toBe(1);
   });
 
+  it('flushes a directory through the bridge and refuses a file', async () => {
+    const root = scratch('session-fs-');
+    const inner = createNodeFileBridge(root);
+    inner.createDir('d', true);
+    inner.writeFile('a.txt', 'content');
+    const flushed: string[] = [];
+    const fs = bridgeToPiFileSystem({
+      ...inner,
+      flushDir: (path: string): void => {
+        flushed.push(path);
+        inner.flushDir?.(path);
+      },
+    } as FileBridge);
+    expect((await fs.flushDir('d', BACKGROUND_CONTEXT)).ok).toBe(true);
+    const file = await fs.flushDir('a.txt', BACKGROUND_CONTEXT);
+    if (file.ok) throw new Error('expected failure');
+    expect(file.error.code).toBe('not_directory');
+    const missing = await fs.flushDir('nope', BACKGROUND_CONTEXT);
+    if (missing.ok) throw new Error('expected failure');
+    expect(missing.error.code).toBe('not_found');
+    expect(flushed).toEqual(['d']);
+  });
+
   it('maps a bridge without the new primitives to not_supported', async () => {
     const root = scratch('session-fs-');
     const inner = createNodeFileBridge(root);
     inner.writeFile('a.txt', 'content');
-    const { flushFile: _flush, truncateFile: _truncate, ...rest } = inner;
+    const {
+      flushFile: _flush,
+      flushDir: _flushDir,
+      truncateFile: _truncate,
+      ...rest
+    } = inner;
     const fs = bridgeToPiFileSystem(rest as FileBridge);
     const flushed = await fs.flushFile('a.txt', BACKGROUND_CONTEXT);
     expect(flushed.ok).toBe(false);
     if (flushed.ok) throw new Error('expected failure');
     expect(flushed.error.code).toBe('not_supported');
+    const flushedDir = await fs.flushDir('.', BACKGROUND_CONTEXT);
+    if (flushedDir.ok) throw new Error('expected failure');
+    expect(flushedDir.error.code).toBe('not_supported');
     const truncated = await fs.truncateFile('a.txt', 1, BACKGROUND_CONTEXT);
     expect(truncated.ok).toBe(false);
     if (truncated.ok) throw new Error('expected failure');

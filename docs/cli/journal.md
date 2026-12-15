@@ -211,9 +211,9 @@ read side:
   is unchanged (`git status --porcelain`).
 - **Hunk counts are truthful.** Every `@@ -a,b +c,d @@` header in `diff`
   output counts exactly the lines the hunk prints for its side (`-` and
-  context for `a`, `+` and context for `b`); the counts accumulate while
-  emitting, so a consumer (the TUI view, a future patch applier) can trust
-  them.
+  context for `a`, `+` and context for `b`). Empty files contribute no
+  lines. An unterminated last line is followed by a
+  `\\ No newline at end of file` marker, which is not counted.
 - **`--json` is bounded.** `diff --json` clips each side of every change at
   **64 KiB** (UTF-8 bytes) by default; a clipped side ends with the marker
   line `[kubic: content truncated at 65536 bytes]` and that change carries

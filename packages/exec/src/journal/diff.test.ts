@@ -130,6 +130,32 @@ function hunkCountMismatches(
 }
 
 describe('truthful hunk header counts', () => {
+  it('uses a zero-line range when a created file has no final newline', () => {
+    expect(unifiedHunks('', 'new')).toEqual([
+      '@@ -0,0 +1,1 @@',
+      '+new',
+      `\\ No newline at end of file`,
+    ]);
+  });
+
+  it('reports adding a final newline as changing the final physical line', () => {
+    expect(unifiedHunks('same', 'same\n')).toEqual([
+      '@@ -1,1 +1,1 @@',
+      '-same',
+      `\\ No newline at end of file`,
+      '+same',
+    ]);
+  });
+
+  it('does not include a phantom context line after the final newline', () => {
+    expect(unifiedHunks('one\ntwo\n', 'ONE\ntwo\n')).toEqual([
+      '@@ -1,2 +1,2 @@',
+      '-one',
+      '+ONE',
+      ' two',
+    ]);
+  });
+
   it('counts the lines emitted, not the pre-loop window', () => {
     const lines = unifiedHunks('1\n2\n3\n4\n5', '1\n5');
     expect(lines[0]).toBe('@@ -1,5 +1,2 @@');

@@ -213,7 +213,7 @@ read side:
   output counts exactly the lines the hunk prints for its side (`-` and
   context for `a`, `+` and context for `b`). Empty files contribute no
   lines. An unterminated last line is followed by a
-  `\\ No newline at end of file` marker, which is not counted.
+  `\ No newline at end of file` marker, which is not counted.
 - **`--json` is bounded.** `diff --json` clips each side of every change at
   **64 KiB** (UTF-8 bytes) by default; a clipped side ends with the marker
   line `[kubic: content truncated at 65536 bytes]` and that change carries

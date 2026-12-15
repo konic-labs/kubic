@@ -185,6 +185,26 @@ describe('change rows', () => {
     );
   });
 
+  it('shows no row after the final newline', () => {
+    expect(
+      changeRows({ ...WRITE_EDIT, before: 'one\ntwo\n', after: 'ONE\ntwo\n' })
+        .rows,
+    ).toEqual([
+      { kind: 'del', number: '1', text: 'one' },
+      { kind: 'add', number: '1', text: 'ONE' },
+      { kind: 'context', number: '2', text: 'two' },
+    ]);
+    // A final newline added beside a new line leaves the old last line as
+    // context, where kubic diff removes and re-adds it around its marker.
+    expect(
+      changeRows({ ...WRITE_EDIT, before: 'a\nb', after: 'a\nb\nc\n' }).rows,
+    ).toEqual([
+      { kind: 'context', number: '1', text: 'a' },
+      { kind: 'context', number: '2', text: 'b' },
+      { kind: 'add', number: '3', text: 'c' },
+    ]);
+  });
+
   it('counts the added and removed rows', () => {
     expect(countRows(changeRows(WRITE_EDIT).rows)).toEqual({
       added: 1,

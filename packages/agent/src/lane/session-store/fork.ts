@@ -130,12 +130,9 @@ export async function forkSession(
         let page = await tx.scanConversations({}, 256);
         for (;;) {
           for (const record of page.items) {
-            const [latest] = (
-              await tx.scanEntries({ conversationId: record.id }, 1)
-            ).items;
             inheritedThroughEntryId = Math.max(
               inheritedThroughEntryId,
-              latest?.id ?? 0,
+              (await tx.latestEntryId(record.id)) ?? 0,
             );
             const usage = await tx.doc(UsageDoc, record.id);
             usage.models = {};

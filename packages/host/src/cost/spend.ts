@@ -128,6 +128,10 @@ export async function spentToday(
       continue;
     }
     try {
+      // A fork made before `inheritedThroughEntryId` existed counts its copied
+      // history again: an over-count, the safe side for a spend cap. Its
+      // `forkedFrom.at` is no cutoff here, as `kubic cost` uses it: the
+      // copied storage also holds the source's later entries, above that id.
       const meta = await readSessionMetadata(storage, BACKGROUND_CONTEXT);
       total += spendSince(
         await allEntries(storage, meta?.inheritedThroughEntryId),

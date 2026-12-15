@@ -369,7 +369,7 @@ describe('kubic audit time range and formats', () => {
     ).toEqual(['tool:old', 'tool:recent']);
   });
 
-  it.each(['2026-02-30', '10/21/2026', `${'9'.repeat(309)}w`])(
+  it.each(['2026-02-30', '10/21/2026', '+012026-10-01', `${'9'.repeat(309)}w`])(
     'refuses an impossible or ambiguous time filter (%s)',
     async (since) => {
       const result = await run({ since, json: true });

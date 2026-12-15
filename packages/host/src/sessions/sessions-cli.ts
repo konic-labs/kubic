@@ -340,25 +340,27 @@ export async function runSessionsCommand(
   try {
     const session = await attachSession(store, id, BACKGROUND_CONTEXT);
     try {
-      deps.out(`session ${session.id}  cwd=${session.meta.cwd ?? '(none)'}`);
-      const posture = new FileApprovalStore(join(root, id)).loadPosture();
-      deps.out(
-        posture.fullAccess
-          ? `posture: full-access (enabled ${posture.enabledAt ?? 'unknown'} by ${posture.enabledBy ?? 'unknown'})`
-          : 'posture: approvals enforced',
-      );
-      // Unfinished durable work a crashed process left
-      // behind is named, so the operator knows the next `kubic run --session`
-      // / `kubic tui --session` settles it before taking a new prompt. The
-      // storage-level probe owns the format, so
-      // this line and the run path's settlement line are the same string;
-      // attach must not boot a harness.
-      const pending = await inspectStoredWork(
-        session.storage,
-        BACKGROUND_CONTEXT,
-      );
-      if (pending.pending && pending.summary !== undefined) {
-        deps.out(pending.summary);
+      if (invocation.json !== true) {
+        deps.out(`session ${session.id}  cwd=${session.meta.cwd ?? '(none)'}`);
+        const posture = new FileApprovalStore(join(root, id)).loadPosture();
+        deps.out(
+          posture.fullAccess
+            ? `posture: full-access (enabled ${posture.enabledAt ?? 'unknown'} by ${posture.enabledBy ?? 'unknown'})`
+            : 'posture: approvals enforced',
+        );
+        // Unfinished durable work a crashed process left
+        // behind is named, so the operator knows the next `kubic run --session`
+        // / `kubic tui --session` settles it before taking a new prompt. The
+        // storage-level probe owns the format, so
+        // this line and the run path's settlement line are the same string;
+        // attach must not boot a harness.
+        const pending = await inspectStoredWork(
+          session.storage,
+          BACKGROUND_CONTEXT,
+        );
+        if (pending.pending && pending.summary !== undefined) {
+          deps.out(pending.summary);
+        }
       }
       // The transcript through the shared adapter: one readable line
       // per turn instead of a truncated JSON entry. `--ids` prefixes each

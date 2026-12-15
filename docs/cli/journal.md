@@ -349,7 +349,7 @@ value, `--max` that is not a positive integer, `stage` with no path,
 | Subcommand | Meaning |
 | --- | --- |
 | `status [--json]` | The branch (with ahead and behind when non-zero), `staged:`, `modified:` and `untracked:` lines, a `conflicts:` line when merges are unresolved, or `clean`. |
-| `log [--max <n>] [--json]` | A `SHA DATE AUTHOR MESSAGE` table (short sha), or `no commits` — also on a fresh repo with no commits yet (exit 0). `--json` prints the entries array (`[]` when empty). |
+| `log [--max <n>] [--json]` | A `SHA DATE AUTHOR MESSAGE` table (short sha), or `no commits` — also on a fresh repo with no commits yet (exit 0). `--json` prints the entries array (`[]` when empty). Long output keeps newest entries first and may shorten the final displayed subject. |
 | `stage [--] <paths...>` | Stage paths, print `staged <p>` per path. `--json` prints `{staged: [paths]}`. Put `--` before a path that starts with `-`. |
 | `commit -m <message>` | Commit, print `committed <sha8> (<n> file(s))`. `--json` prints `{sha, files}` with each path verbatim (never C-quoted, even non-ASCII or newline names). `-m`/`--message` takes the next token verbatim, even one starting with `-` (`-m --amend` commits the message `--amend`). |
 

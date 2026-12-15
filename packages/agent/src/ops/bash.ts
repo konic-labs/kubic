@@ -205,6 +205,16 @@ function tailLines(text: string, maxLines: number): string {
   return text.slice(at + 1);
 }
 
+function headLines(text: string, maxLines: number): string {
+  let at = 0;
+  for (let seen = 0; seen < maxLines; seen += 1) {
+    const nl = text.indexOf('\n', at);
+    if (nl === -1) return text;
+    at = nl + 1;
+  }
+  return text.slice(0, at);
+}
+
 export interface ClippedStream {
   text: string;
   truncated: boolean;
@@ -212,7 +222,7 @@ export interface ClippedStream {
 }
 
 /**
- * Bound one stream to the tail the model sees, and spill the full text when
+ * Bound one stream to the portion the model sees, and spill the full text when
  * the lane gave the op a sink. A spill that cannot be written
  * is not a failed call: the notice simply names no path.
  */
@@ -220,12 +230,16 @@ export function clipStream(
   stream: 'stdout' | 'stderr',
   text: string,
   ctx: OpContext,
+  keep: 'head' | 'tail' = 'tail',
 ): ClippedStream {
-  const byLines = tailLines(text, BASH_RESULT_MAX_LINES);
-  const kept =
-    byLines.length > BASH_RESULT_MAX_CHARS
-      ? byLines.slice(-BASH_RESULT_MAX_CHARS)
-      : byLines;
+  const fromStart = keep === 'head';
+  const byLines = (fromStart ? headLines : tailLines)(
+    text,
+    BASH_RESULT_MAX_LINES,
+  );
+  const kept = fromStart
+    ? byLines.slice(0, BASH_RESULT_MAX_CHARS).replace(/[\uD800-\uDBFF]$/u, '')
+    : byLines.slice(-BASH_RESULT_MAX_CHARS);
   if (kept.length === text.length) return { text, truncated: false };
   let spillPath: string | undefined;
   try {
@@ -233,7 +247,7 @@ export function clipStream(
   } catch {
     spillPath = undefined;
   }
-  const notice = `[kubic: ${text.length - kept.length} leading chars dropped${
+  const notice = `[kubic: ${text.length - kept.length} ${fromStart ? 'trailing' : 'leading'} chars dropped${
     spillPath === undefined ? '' : ` — full output: ${spillPath}`
   }]`;
   return {

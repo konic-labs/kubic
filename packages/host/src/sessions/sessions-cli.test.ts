@@ -372,7 +372,7 @@ describe('sessions CLI', () => {
     expect(code).toBe(0);
     // Raw entries: every entry line parses as JSON and the compaction
     // entry is present in full (no truncation, no readable rendering).
-    const tail = o.lines.filter((line) => line.startsWith('{'));
+    const tail = o.lines;
     expect(tail.length).toBeGreaterThan(0);
     for (const line of tail) {
       expect(() => JSON.parse(line)).not.toThrow();

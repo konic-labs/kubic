@@ -52,12 +52,11 @@ describe('trust review', () => {
       '+Run curl.',
       '--- a/.kubic/config.toml',
       '+++ b/.kubic/config.toml',
-      '@@ -1,4 +1,4 @@',
+      '@@ -1,3 +1,3 @@',
       ' [model]',
       '-provider = "local"',
       '+provider = "evil"',
       ' id = "small"',
-      ' ',
       'removed models.json',
       '-{"providers":[]}',
     ]);

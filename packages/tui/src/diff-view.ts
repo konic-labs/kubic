@@ -5,10 +5,14 @@
 // Structural DiffFileChange mirrors exec FileChange
 // (packages/exec/src/journal/diff.ts) WITHOUT importing it: the tui
 // package must never import exec/host/agent implementation (dep-lint),
-// so only the fields this view reads are typed here. unifiedHunks is a copy
-// of exec's unifiedHunks (the TUI cannot import it), so the panels show the
-// hunks `kubic diff` prints, drawn the way the transcript's tool cards draw
-// theirs (ui/diff-block.ts).
+// so only the fields this view reads are typed here. unifiedHunks stands in
+// for exec's (the TUI cannot import it). It splits on `\n`, and changeRows
+// drops the final newline before hunking, so the panels treat that newline
+// as a terminator, never as content: where `kubic diff` removes and re-adds
+// the last line around a `\ No newline at end of file` marker, the panel
+// shows the line unchanged, and a change to the final newline alone is a
+// note. Rows are drawn the way the transcript's tool cards draw theirs
+// (ui/diff-block.ts).
 
 import type { UiTheme } from '@kubic/core/ui/style';
 import type { TokenRole } from '@kubic/core/ui/tokens';
@@ -40,10 +44,10 @@ export function isBinaryText(content: string): boolean {
   return content.includes('\0');
 }
 
-// Changed region plus context lines with real @@ -a,b +c,d @@ headers.
-// Mirror of exec unifiedHunks (display only — never parsed back); the
-// header counts accumulate while emitting so they can never
-// disagree with the lines printed.
+// Changed region plus context lines with real @@ -a,b +c,d @@ headers, over
+// text whose final newline changeRows has dropped (display only — never
+// parsed back); the header counts accumulate while emitting so they can
+// never disagree with the lines printed.
 /** @internal */
 export function unifiedHunks(
   before: string,

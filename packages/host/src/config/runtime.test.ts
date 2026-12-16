@@ -577,6 +577,18 @@ describe('runtime config load', () => {
         },
       ),
     ).toThrow(/non-negative integer/);
+    // Above 2^53 the decimal no longer names one exact number of days.
+    expect(() =>
+      load(
+        {},
+        {
+          projectTrusted: true,
+          env: {
+            [RUNTIME_ENV_OVERRIDES.journalRetentionDays]: '9007199254740993',
+          },
+        },
+      ),
+    ).toThrow(/non-negative integer/);
   });
 
   it('lets KUBIC_TRUST_PROJECT opt the project layer in, and records it', () => {

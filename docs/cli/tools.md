@@ -41,7 +41,7 @@ isolation: these tools act on the real workspace.
 | `bash` | `command`, `timeout?` (seconds, > 0) | A POSIX bash on every platform; see [`bash`](#bash-shells-and-output). |
 | `git_status` | — | Branch (or detached HEAD), ahead/behind, staged/unstaged/untracked/conflicts, renames, the repo root, and one record per submodule. |
 | `git_diff` | `staged?`, `range?`, `path?` | Diff keeps the last 64 KiB / 2000 lines (`truncated`, spilled in full when the session provides a sink); a clipped diff also carries a capped `--stat` summary (at most 40 lines, summary kept) saying what was cut. |
-| `git_log` | `max?` (default 20, cap 100), `path?` | Raw log is clipped from the end to keep the newest history within 64 Ki characters and 2000 lines (`truncated`, spilled in full when the session provides a sink); a clipped log also carries a capped `--stat` summary. |
+| `git_log` | `max?` (default 20, cap 100), `path?` | Raw log is clipped from the end to keep the newest history within 64 Ki characters and 2000 lines (`truncated`, spilled in full when the session provides a sink); a subject the clip cuts short ends in `…`, and a clipped log also carries a capped `--stat` summary. |
 | `git_show` | `ref` | Patch keeps the last 64 KiB / 2000 lines (`truncated`, spilled in full when the session provides a sink); a clipped patch also carries a capped `--stat` summary. |
 | `git_stage` | `paths` (non-empty array) | Explicit paths only, never `-A`. |
 | `git_commit` | `message`, `amend?` | Killed after 120 s (a hanging hook fails the call instead of hanging it); an abort mid-flight kills the child and fails the call. With `amend: true` it rewrites the last commit and raises `destructive-shell`, as `git commit --amend` does in bash. |

@@ -189,7 +189,8 @@ export const BASH_RESULT_MAX_CHARS = 64 * 1024;
 // …and a line bound on top of it: pi-durable's
 // `DEFAULT_MAX_LINES` is 2000, and a stream of short lines reaches the char
 // cap with far more than 2000 of them in view. Whichever bound bites first,
-// the TAIL is what stays — and the full stream is spilled by path.
+// a stream keeps its tail (git_log keeps its head: git lists newest first),
+// and the full stream is spilled by path.
 export const BASH_RESULT_MAX_LINES = 2000;
 
 // The last `maxLines` lines of `text` (all of it when it has fewer). A

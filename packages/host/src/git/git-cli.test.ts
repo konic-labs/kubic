@@ -142,7 +142,8 @@ describe('git guard + CLI + reconciliation', () => {
       sha: latest,
       message: 'latest release fix',
     });
-    expect(entries[1]?.message).toMatch(/^long squash summary /);
+    // The clip cut this subject: it ends in a mark, never passes as whole.
+    expect(entries[1]?.message).toMatch(/^long squash summary x+…$/);
     expect(entries.length).toBe(2);
   });
 

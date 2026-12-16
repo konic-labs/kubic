@@ -8,8 +8,9 @@ full workflow and every CI gate are in [docs/contributing.md](docs/contributing.
 ## Set up
 
 Users install Kubic with `npm install -g kubic`. To work on Kubic itself,
-build it from a clone. Node 22.19 or newer and git are required: the test
-suite runs real git commands.
+build it from a clone. Node 22.19 or newer, git and `openssl` are required:
+the test suite runs real git commands, and the mutual-TLS tests generate
+their certificates with `openssl`.
 
 ```sh
 git clone https://github.com/konic-labs/kubic.git

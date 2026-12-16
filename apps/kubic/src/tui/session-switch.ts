@@ -4,10 +4,12 @@
 // one closes, and every lane-bound object and session-scoped surface is
 // rebuilt — the alt-screen, the terminal and the app itself are never torn
 // down.
+
 import { formatCost } from '@kubic/core/cli/kit';
 import type { SessionSummary } from '@kubic/host/sessions';
 import type { TuiPickerRow, TuiSubmitOutcome } from '@kubic/tui/tui-app';
 import { formatAge } from '@kubic/tui/ui/palette';
+import { isSafeDecimalInteger } from '../cli/argv.js';
 import {
   busyRefusal,
   refuse,
@@ -33,7 +35,7 @@ export const sessionSwitchCommands: TuiCommandTable = {
   fork: {
     run(ctx, { argument, busy }) {
       if (busy) return busyRefusal(ctx, 'fork');
-      const at = /^\d+$/.test(argument) ? Number(argument) : undefined;
+      const at = isSafeDecimalInteger(argument) ? Number(argument) : undefined;
       if (at === undefined) {
         return refuse(
           ctx,

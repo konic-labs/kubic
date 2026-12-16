@@ -36,7 +36,7 @@ export function parseEnvModel(
 }
 
 export function parseEnvRetention(raw: string, envName: string): number {
-  if (!/^\d+$/.test(raw)) {
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
     throw new ConfigError(
       `${envName} must be a non-negative integer of days (got ${JSON.stringify(redactSecretShapes(raw))})`,
     );

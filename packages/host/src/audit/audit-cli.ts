@@ -62,7 +62,7 @@ function parseAuditTime(value: string, now: number): number | undefined {
 
   // Date.parse accepts non-ISO strings and normalizes impossible dates.
   const iso =
-    /^((?:[+-]\d{6}|\d{4})-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i.exec(
+    /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i.exec(
       input,
     );
   const date = iso?.[1];

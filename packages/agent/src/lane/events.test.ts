@@ -366,7 +366,7 @@ describe('laneEventsBetween', () => {
         run: RUN,
         generation: {
           attempt: 2,
-          retry: { at: 10, error: 'server overloaded' },
+          retry: { from: 5, at: 10, error: 'server overloaded' },
         },
       },
     });
@@ -437,7 +437,7 @@ describe('snapshotOf', () => {
           run: RUN,
           generation: {
             attempt: 2,
-            retry: { at: 10, error: 'server overloaded' },
+            retry: { from: 5, at: 10, error: 'server overloaded' },
           },
           tools: [
             { callId: 'c-1', name: 'echo', status: 'running' },

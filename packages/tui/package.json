@@ -95,6 +95,6 @@
     }
   },
   "dependencies": {
-    "@earendil-works/pi-tui": "1.9.0"
+    "@earendil-works/pi-tui": "1.10.0"
   }
 }

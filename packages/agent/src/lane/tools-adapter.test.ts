@@ -513,7 +513,9 @@ describe('kubicToolsToPiTools', () => {
       toolContext({ env }),
       api,
     );
-    expect(out.text).toBe('error no_match: edit: oldText not found in x.txt');
+    expect(out.text).toMatch(
+      /^error no_match: edit: oldText not found in x\.txt\. /,
+    );
     expect(out.details).toEqual({
       ok: false,
       toolCallId: 'call-edit-1',

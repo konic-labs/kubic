@@ -55,6 +55,15 @@ isolation: these tools act on the real workspace.
 
 `oldText` must occur exactly `expectCount` times, else `no_match` / `ambiguous_match`; over 8 MiB is refused; writes through a symlink like `write`; matching happens on LF-normalized text with the BOM stripped; every line the edit does not touch keeps its own line ending, and the file keeps its BOM (see [Line endings and BOM](#line-endings-and-bom)).
 
+A near match is never applied, but the refusal says what the next call needs:
+
+- `no_match` quotes the lines that match except for whitespace; else says
+  `newText is already there, at line N`; else quotes the closest lines and names
+  the first one that differs; else says nothing in the file is close. A quote
+  holds at most 2,000 characters.
+- `ambiguous_match` names the line of each match (the first ten) and the
+  `expectCount` that would replace them all.
+
 ### `bash` shells and output
 
 bash, else sh, on Linux and macOS; on Windows a POSIX bash — Git Bash, else WSL, or the bash `KUBIC_BASH` names — because the approval detectors read POSIX shell only, and the tool refuses to run without one; each stream keeps its last 64 KiB / 2000 lines, and a clipped stream is spilled in full to a session file whose path the header and `spillPath` name. Default timeout 120 s, at most 600 s; see [Bash limits](#bash-limits).

@@ -206,6 +206,48 @@ describe('kubic run', () => {
     expect(await usageError(['run', '--json'])).toContain('-p, --prompt');
   });
 
+  it('runs piped text as the prompt, or under the prompt it was given', async () => {
+    const piped = { kind: 'text', text: 'diff --git a b\n+new\n' } as const;
+    expect((await kubic(['run'], 0, piped)).calls).toEqual([
+      { key: 'run', input: { prompt: 'diff --git a b\n+new\n' } },
+    ]);
+    expect((await kubic(['run', 'review this'], 0, piped)).calls).toEqual([
+      {
+        key: 'run',
+        input: {
+          prompt: 'review this\n\n<stdin>\ndiff --git a b\n+new\n</stdin>',
+        },
+      },
+    ]);
+    // Text that only looks like a flag was piped, not mistyped.
+    expect(
+      (await kubic(['run'], 0, { kind: 'text', text: '--weird' })).code,
+    ).toBe(0);
+  });
+
+  it('says so when stdin gave nothing, and refuses what it cannot take', async () => {
+    const quiet = await kubic(['run', 'hi'], 0, { kind: 'none' });
+    expect(quiet.calls).toEqual([{ key: 'run', input: { prompt: 'hi' } }]);
+    expect(quiet.err).toEqual([]);
+    const idle = await kubic(['run', 'hi'], 0, { kind: 'idle' });
+    expect(idle.calls).toEqual([{ key: 'run', input: { prompt: 'hi' } }]);
+    expect(idle.err).toEqual([
+      'warning: stdin is an open pipe that sent nothing in 3 s, so the run starts without it (< /dev/null skips the wait)',
+    ]);
+    for (const kind of ['none', 'idle'] as const) {
+      const missing = await kubic(['run'], 0, { kind });
+      expect(missing.code).toBe(2);
+      expect(missing.err.join('\n')).toContain('or pipe it in');
+    }
+    const refused = await kubic(['run', 'hi'], 0, {
+      kind: 'refused',
+      reason: 'stdin is not UTF-8 text',
+    });
+    expect(refused.code).toBe(2);
+    expect(refused.calls).toEqual([]);
+    expect(refused.err.join('\n')).toContain('stdin is not UTF-8 text');
+  });
+
   it('refuses -p without a value', async () => {
     expect(await usageError(['run', '-p'])).toContain(
       "option '-p, --prompt <text>' argument missing",

@@ -24,7 +24,7 @@ kubic run -p "add tests for titleCase" --json
 
 | Flag | Meaning |
 | --- | --- |
-| `-p`, `--prompt <text>` | The prompt to run, or pass it as an operand (`kubic run "fix the tests"`). [More](#-p---prompt-text). |
+| `-p`, `--prompt <text>` | The prompt to run, or pass it as an operand (`kubic run "fix the tests"`), or pipe it in. [More](#-p---prompt-text). |
 | `--session <id>` | Resume into an existing session. [More](#--session-id). |
 | `--timeout <ms>` | A wall-clock bound for the run: by default five minutes, or `[run] timeoutMs`. [More](#--timeout-ms). |
 | `--max-turns <n>` | End the run after this many model responses (`turn_limit`, exit 3). [More](#--max-turns-n). |
@@ -127,6 +127,21 @@ only itself. Nothing else changes: `write`, `edit`, `ls`, `find` and
 still re-rooted, and skills hidden from the model
 (`disable-model-invocation`) open nothing. `kubic tui` applies the same
 rule.
+
+### Piped input
+
+```sh
+git diff | kubic run "review this change"
+kubic run "why does this fail?" < test.log
+kubic run < prompt.md
+```
+
+Text piped into `kubic run` goes under the prompt, in a `<stdin>` block; with
+no prompt it is the prompt. The run starts once the input ends. A pipe that
+stays open and sends nothing for 3 seconds, as a parent process may hand down,
+is left aside with a `warning:` line on stderr. Input that is not UTF-8 text or
+is larger than 1 MiB exits 2 before a session starts: save it to a file in the
+workspace and name the file in the prompt.
 
 ### Interrupts
 

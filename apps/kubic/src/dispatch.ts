@@ -41,6 +41,7 @@ import type {
   CommandRegistrar,
   DispatchRunners,
 } from './cli/context.js';
+import type { PipedInput } from './cli/piped-input.js';
 import { createKubicProgram, runKubicProgram } from './cli/program.js';
 import { isQuotedCommand } from './cli/quoted-command.js';
 import { COMMAND_GROUPS, ROOT_HELP, renderRootHelp } from './cli/root-help.js';
@@ -247,6 +248,8 @@ export interface DispatchDeps {
   // "interactive by default": true when stdin AND stdout are a TTY.
   // Only consulted for the bare invocation; absent means non-interactive.
   readonly isInteractive?: () => boolean;
+  // Reads what is piped into the process; absent when stdin is a terminal.
+  readonly pipedInput?: () => Promise<PipedInput>;
   // The interactive trust question for `kubic tui` / the
   // bare interactive invocation, run once BEFORE the config load. `undefined`
   // means "nothing to ask" (no project config, or a decision already
@@ -556,6 +559,7 @@ function runCommand(
     config: cliConfig,
     runners: deps.runners,
     rest: args,
+    ...(deps.pipedInput === undefined ? {} : { pipedInput: deps.pipedInput }),
     out: io.out,
     err: io.err,
     finish: (result) => {

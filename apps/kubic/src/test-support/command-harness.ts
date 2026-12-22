@@ -3,6 +3,7 @@
 import type { CommandResult, ExitCode } from '@kubic/core/cli/exit-codes';
 import { expect } from 'vitest';
 import type { CommandContext, DispatchRunners } from '../cli/context.js';
+import type { PipedInput } from '../cli/piped-input.js';
 import { createKubicProgram, runKubicProgram } from '../cli/program.js';
 import { registerSessionCommands } from '../commands/session.js';
 import { registerSetupCommands } from '../commands/setup.js';
@@ -30,6 +31,7 @@ export interface Result {
 export async function kubic(
   argv: readonly string[],
   answer: ExitCode | ((key: Key, input: unknown) => ExitCode) = 0,
+  piped?: PipedInput,
 ): Promise<Result> {
   const out: string[] = [];
   const err: string[] = [];
@@ -67,6 +69,7 @@ export async function kubic(
     runners,
     rest: argv.slice(1),
     ...channels,
+    ...(piped === undefined ? {} : { pipedInput: async () => piped }),
     finish: (result) => {
       code = result.exitCode;
       finished = true;

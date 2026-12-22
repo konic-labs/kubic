@@ -47,7 +47,8 @@ export function compileGlob(glob: string): (text: string) => boolean {
   }
   const first = tokens.findIndex((token) => token.kind !== 'char');
   if (first === -1) return (text) => text === glob;
-  const last = tokens.findLastIndex((token) => token.kind !== 'char');
+  let last = tokens.length - 1;
+  while (tokens[last]?.kind === 'char') last -= 1;
   // The literal text before the first wildcard and after the last one.
   const head = literal(tokens.slice(0, first));
   const tail = literal(tokens.slice(last + 1));

@@ -15,6 +15,7 @@ import {
   stripQuotes,
   TEE_TARGET,
 } from './shell/lexer.js';
+import { maskSearchPatterns } from './shell/search-patterns.js';
 import { shellWrites } from './shell/write-commands.js';
 
 // Subtrees of `.kubic/` an agent may never write at all (a tool error, not an
@@ -185,10 +186,11 @@ export function writeTargets(
 }
 
 function bashWriteTargets(
-  command: string,
+  typed: string,
   workspace: string,
   home: string,
 ): string[] {
+  const command = maskSearchPatterns(typed);
   const found: Array<{ raw: string; index: number }> = [];
   for (const match of command.matchAll(ALL_REDIRECT_TARGETS)) {
     const raw = match[2] ?? '';

@@ -1,0 +1,62 @@
+// A quoted pattern given to grep or rg is text to look for. The guard on
+// Kubic's own state reads quoted text everywhere else, since `bash -c '…'`
+// runs it.
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: bash syntax under test
+import { describe, expect, it } from 'vitest';
+import { controlPlaneRefusal } from './control-plane.js';
+
+const refusal = (command: string): string | undefined =>
+  controlPlaneRefusal('bash', { command }, '/work', { home: '/home/u' });
+
+describe('a search pattern is not a write into Kubic state', () => {
+  it.each([
+    "grep -v 'export default (id) => .* + ' src/a.js",
+    "grep -rnE 'a|b' src | grep -v 'emit\\|(id) => .* + ' | head -100",
+    'grep -rn "(x) => .*" src',
+    'cd src && rg "=> .*;" .',
+    'for f in a.js b.js; do cat "$f"; done\ngrep -c \'=> .*\' a.js',
+    "grep -rn 'rm .kubic/journal' docs",
+    "grep -n '=> .*$' src/a.js",
+    "egrep '> .kubic/audit' docs/a.md; fgrep '> .kubic/audit' docs/a.md",
+  ])('%s', (command) => {
+    expect(refusal(command)).toBeUndefined();
+  });
+
+  it.each([
+    // The search itself writes there.
+    "grep 'x' a.js > .kubic/journal/index.jsonl",
+    "grep '=> .*' a.js | tee .kubic/audit/a",
+    "grep '=> .*' a.js; echo x > .kubic/sessions/a",
+    // Quoted text that runs, or that can run later.
+    "bash -c 'echo x > .kubic/journal/a'",
+    'bash -c "grep \'a\' f > .kubic/journal/a"',
+    "grep -q x a.js && sh -c 'echo x > .kubic/journal/a'",
+    'eval "echo x > .kubic/journal/a"',
+    'grep x \'echo a > .kubic/journal/a\'; eval "$_"',
+    "grep 'echo a > .kubic/journal/a' f; $_",
+    'grep "$(echo x > .kubic/journal/a)" f',
+    'grep "`echo x > .kubic/journal/a`" f',
+    'grep() { eval "$1"; }; grep \'echo x > .kubic/journal/a\'',
+    "alias grep=eval; grep 'echo x > .kubic/journal/a'",
+    "rg --pre 'x > .kubic/journal/a' y",
+    "trap 'echo x > .kubic/journal/a' EXIT; grep a b",
+    // grep is not the command, or not what it seems.
+    "echo grep 'x > .kubic/journal/a' | cat",
+    "./grep 'x > .kubic/journal/a'",
+    "xargs -I{} {} 'x > .kubic/journal/a' grep",
+    // Quotes that do not balance, and a here-document.
+    'grep \'a b" f; echo x > .kubic/journal/a',
+    "cat <<E\ngrep '\nE\necho x > .kubic/journal/a\ngrep '",
+    "grep a\\'b f; echo x > .kubic/journal/a; grep c\\'d f",
+    "grep $'a\\'b' f; echo x > .kubic/journal/a; grep $'c\\'d' f",
+    "# it's\necho x > .kubic/journal/a\n# it's",
+  ])('still refuses %s', (command) => {
+    expect(refusal(command)).toMatch(/control-plane state/);
+  });
+
+  it('reads a long command in one pass', () => {
+    const started = performance.now();
+    refusal(`grep '=> .*' ${'a#b"c" '.repeat(20_000)}`);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});

@@ -320,6 +320,9 @@ documented heuristics:
   workspace's own, fail-closed. Inner quotes and backslash escapes are removed
   before matching (`".kubic"/roles/r.md`, `.k"ub"ic/…`, `\.kubic/…`), and `$HOME`,
   `${HOME}` and `${HOME:-…}` expand like `~` (`$HOMEDIR` and `~user` do not).
+  The quoted arguments of `grep`, `egrep`, `fgrep` and `rg` are text to look for
+  (`grep '=> .*' a.js`), not targets, unless the command holds something that
+  could run them (a nested shell, `eval`, a substitution, a function, an alias).
   Operands of `rm` and `mv` count as writes: `rm .kubic/journal/index.jsonl`
   is refused outright, `rm .kubic/roles/r.md` asks. A glob or brace list that
   COULD expand into `.kubic/journal`, `audit`, `sessions`, `config.toml` or

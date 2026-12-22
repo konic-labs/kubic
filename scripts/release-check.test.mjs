@@ -1,9 +1,9 @@
-// The release workflow's checks: a tag must name the manifest's version, and
-// a published version must carry its shrinkwrap, its provenance and the
+// The release workflow's checks: a tag must name the manifest's version, CI
+// must have passed on main for the commit, and a published version must carry its shrinkwrap, its provenance and the
 // dist-tag it was published under.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { registryProblems, tagProblems } from './release-check.mjs';
+import { ciState, registryProblems, tagProblems } from './release-check.mjs';
 
 describe('tagProblems', () => {
   it('accepts the tag of the manifest version', () => {
@@ -14,6 +14,47 @@ describe('tagProblems', () => {
     assert.match(tagProblems('v0.1.4', '0.1.3')[0], /v0\.1\.4.*0\.1\.3/);
     assert.equal(tagProblems('0.1.3', '0.1.3').length, 1);
     assert.equal(tagProblems('', '0.1.3').length, 1);
+  });
+});
+
+describe('ciState', () => {
+  const run = (overrides = {}) => ({
+    headSha: 'abc',
+    headBranch: 'main',
+    event: 'push',
+    status: 'completed',
+    conclusion: 'success',
+    ...overrides,
+  });
+
+  it('passes only on a green push run of main for the commit', () => {
+    assert.equal(ciState([run()], 'abc'), 'passed');
+    assert.equal(ciState([], 'abc'), 'missing');
+    assert.equal(ciState([run({ headSha: 'def' })], 'abc'), 'missing');
+    assert.equal(ciState([run({ headBranch: 'fix/x' })], 'abc'), 'missing');
+    assert.equal(ciState([run({ event: 'pull_request' })], 'abc'), 'missing');
+  });
+
+  it('waits for a run that is still going', () => {
+    for (const status of ['queued', 'in_progress', 'waiting']) {
+      assert.equal(
+        ciState([run({ status, conclusion: '' })], 'abc'),
+        'running',
+      );
+    }
+  });
+
+  it('names how a run that did not pass ended', () => {
+    for (const conclusion of ['failure', 'cancelled', 'timed_out', 'skipped']) {
+      assert.equal(ciState([run({ conclusion })], 'abc'), conclusion);
+    }
+  });
+
+  it('judges by the newest run', () => {
+    assert.equal(
+      ciState([run({ conclusion: 'failure' }), run()], 'abc'),
+      'failure',
+    );
   });
 });
 

@@ -382,17 +382,23 @@ to use it, plainly.
 ## CI
 
 A pull request runs CI once, and so does every push to `main`; a branch
-without a pull request runs it by hand (`workflow_dispatch`). The `test` job
-runs `npm run check` first (once, on Node 22: the
-gates do not depend on the Node version), then `npm audit --omit=dev
---audit-level=high`, the suite (with coverage on the Node 22 leg), the build
-and `npm run test:binary`. It runs on Node 22 (the lowest supported) on every ref and on
-Node 22 and 24 on `main`. After it, the `pack-contract` job stages, packs,
-installs and runs the npm package on Linux and macOS (Intel) with Node 22.19.0 and
-24 (`npm run release:stage`, then `npm run release:contract`; its registry
-install uses the network). A newer push to a pull request cancels its older
-run; `main` is keyed by commit and never cancelled. Workflow permissions
-are read-only. A tag push does not run CI: the release workflow runs it.
+without a pull request runs it by hand (`workflow_dispatch`). Its jobs run side
+by side:
+
+| Job | Runs | On a pull request | Added on `main` |
+| --- | --- | --- | --- |
+| `check and build` | `npm run check`, `npm audit --omit=dev --audit-level=high`, the build, `npm run test:binary` | Node 22 | |
+| `test` | the suite, with coverage on Node 22 | Node 22 | Node 24 |
+| `windows smoke` | the built binary through Git Bash | Node 22 | |
+| `pack contract` | stages, packs, installs and runs the npm package (`npm run release:stage`, then `npm run release:contract`; its registry install uses the network) | Linux, Node 22.19.0 | Linux and macOS (Intel), Node 24 |
+
+So a change that breaks only macOS or only Node 24 shows on `main`, after the
+merge, and blocks the next release until it is fixed. To see it earlier, run
+`npm run release:stage && npm run release:contract` on a Mac.
+
+A newer push to a pull request cancels its older run; `main` is keyed by commit
+and never cancelled. Workflow permissions are read-only. A tag push does not run
+CI: the release workflow asks for the green run of that commit on `main`.
 
 The last job, `ci`, needs every other job and fails unless each of them
 succeeded; a skipped or cancelled job fails it too. It is the one check a pull
@@ -436,9 +442,10 @@ publishes from a laptop.
 2. Push the tag `v<version>` on that commit of `main`. The workflow refuses a
    tag that is not the manifest's version, or a commit that is not on `main`,
    before it builds anything.
-3. The workflow runs every CI job on the tagged commit, then stages the
-   package, proves it (`npm run release:contract`) and audits its production
-   tree.
+3. The workflow waits for CI to be green on `main` for the tagged commit, then
+   stages the package, proves it (`npm run release:contract`) and audits its
+   production tree. When CI failed there, rerun it on `main` first, then the
+   release's failed job.
 4. The `publish` job runs in the `release` environment, which needs a
    maintainer's approval. It signs `SHA256SUMS` with the release key, verifies
    the signature against [`kubic-release.pub`](kubic-release.pub), and
@@ -453,7 +460,7 @@ publishes from a laptop.
    environment's approval; it moves the version to `latest`, again through
    trusted publishing, and marks the GitHub Release as the latest.
 
-A manual run with no input is a dry run: it runs the same gates, stages,
+A manual run with no input is a dry run: it asks for the same green CI, stages,
 proves and audits the package, signs it with a throwaway key and runs
 `npm publish --dry-run`. It publishes nothing, and it fails when the
 manifest's version is already on npm, so run it after step 1.

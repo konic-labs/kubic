@@ -45,12 +45,28 @@ jobs:
       - name: The commit is on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
-  # Every CI gate, on every platform CI covers, for the released commit.
+  # Every CI gate, on every platform CI covers, ran when this commit landed on
+  # main. Ask for that run instead of repeating it; one still going is waited
+  # for, and a commit without a green one is not released.
   gates:
+    name: CI is green on main
     needs: check
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
     permissions:
       contents: read
+      actions: read # reads the CI run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-check.mjs ci "$GITHUB_SHA"
 
   stage:
     name: stage, prove and sign

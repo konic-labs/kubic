@@ -39,4 +39,12 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
+          # The tests never ship, and they are over half of the code: their
+          # findings are about fixtures.
+          config: |
+            paths-ignore:
+              - '**/*.test.ts'
+              - '**/*.test.mjs'
+              - '**/test-support/**'
+              - 'apps/*/test/**'
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6

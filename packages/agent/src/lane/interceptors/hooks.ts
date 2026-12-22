@@ -299,7 +299,10 @@ function shellGuardHook(
   options: PolicyInterceptorOptions,
   stands: StandDowns,
 ): HookRegistration {
-  const isDestructive = options.isDestructive ?? defaultIsDestructive;
+  const isDestructive =
+    options.isDestructive ??
+    ((command: string, workspace: string) =>
+      defaultIsDestructive(command, workspace, options.scratch));
   return hook(ToolTask, {
     beforeTool: (call) =>
       failClosed(() => {
@@ -309,7 +312,7 @@ function shellGuardHook(
           typeof call.arguments.command === 'string'
             ? call.arguments.command
             : '';
-        if (isDestructive(command, options.workspace, options.scratch)) {
+        if (isDestructive(command, options.workspace)) {
           return block(`destructive command blocked: ${command}`);
         }
         // A domain-less `allowlist` allows nothing: it is

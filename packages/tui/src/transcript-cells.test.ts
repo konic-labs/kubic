@@ -225,6 +225,16 @@ describe('streamed assistant draft', () => {
     expect(drafted(text)).toEqual(drafted(shown));
   });
 
+  it('parses the draft again only when it grew', () => {
+    const view = createTranscriptView();
+    view.setStream('one **two**');
+    for (let frame = 0; frame < 5; frame += 1) view.render(80);
+    expect(view.markdownParses()).toBe(1);
+    view.setStream('one **two** three');
+    for (let frame = 0; frame < 5; frame += 1) view.render(80);
+    expect(view.markdownParses()).toBe(2);
+  });
+
   it('shows nothing for a lone mark', () => {
     expect(drafted('-')).toEqual([]);
     expect(drafted('- a')).not.toEqual([]);

@@ -3,9 +3,10 @@
 // unchanged, so a steady frame parses nothing.
 
 import type { LaneImagePart } from '@kubic/core/presentation';
-import { FOCUS_EDGE, PROSE } from '@kubic/core/ui/glyphs';
+import { FOCUS_EDGE } from '@kubic/core/ui/glyphs';
 import { createAttachmentComponent } from './attachments.js';
 import { compactionRows, thinkingRows, toolCardRows } from './cell-rows.js';
+import { LONE_MARK, proseRows } from './prose-rows.js';
 import type { TuiTheme } from './theme.js';
 import { tuiTheme } from './theme.js';
 import type {
@@ -34,26 +35,6 @@ import { linkFileReferences } from './ui/file-links.js';
 import { closeOpenStyles, leftRight, wrapStyled } from './ui/line.js';
 import { fillLine } from './ui/surface.js';
 
-// A last line that is only a mark. It can still become anything: `Things:`
-// with a lone `-` below it reads as a heading.
-const LONE_MARK = /(?:^|\n)[ \t]*(?:[-=*_#>`~|+]+|\d+[.)])[ \t]*$/;
-
-// An answer's rows: the mark, the indent and the width clamp.
-function proseRows(md: Markdown, width: number, theme: TuiTheme): string[] {
-  const rows: string[] = [];
-  let first = true;
-  for (const raw of md.render(Math.max(1, width - 4))) {
-    // Markdown pads rows to the width; the padding is dropped so a
-    // row's length is its text (the alt-screen clears the rest).
-    const line = raw.replace(/ +$/, '');
-    const mark = first && line.trim() !== '';
-    if (mark) first = false;
-    const lead = mark ? `  ${theme.ui.fg('fg1')(PROSE)} ` : '    ';
-    rows.push(closeOpenStyles(fit(line === '' ? '' : `${lead}${line}`, width)));
-  }
-  return rows;
-}
-
 // The rendered document: welcome block, then one block per cell. Pure over
 // its fields — the active theme is read per render, so a theme set after
 // construction (the composition root) takes effect on the next frame.
@@ -78,7 +59,7 @@ export class TranscriptDocument implements Component {
   // Rendered as a plain draft after the committed cells; the committed
   // assistant entry replaces it, so it is never part of the cell list.
   stream: string | undefined;
-  private draft: { readonly key: string; readonly md: Markdown } | undefined;
+  private draft: { key: string; text: string; md: Markdown } | undefined;
   expanded = false;
   inline: ((width: number) => string[] | undefined) | undefined;
   // Per-call facts from the composition root, and the expand
@@ -185,11 +166,13 @@ export class TranscriptDocument implements Component {
   // parsed again.
   private draftMarkdown(text: string, theme: TuiTheme): Markdown {
     const key = themeKey(theme);
-    if (this.draft?.key !== key) {
-      this.draft = { key, md: this.newMarkdown(text, theme) };
-    } else {
-      this.draft.md.setText(text);
+    if (this.draft?.key === key && this.draft.text === text) {
+      return this.draft.md;
     }
+    this.parses += 1;
+    const held = this.draft?.key === key ? this.draft.md : undefined;
+    held?.setText(text);
+    this.draft = { key, text, md: held ?? this.newMarkdown(text, theme) };
     return this.draft.md;
   }
 

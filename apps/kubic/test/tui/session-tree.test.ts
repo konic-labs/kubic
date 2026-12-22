@@ -162,6 +162,12 @@ describe('a tool call on one line', () => {
         '',
       ),
     ).toBe('grep: /TODO/ in src');
+    expect(
+      toolCallText(
+        { name: 'find', args: { nameContains: '.js', root: 'src' } },
+        '',
+      ),
+    ).toBe('find: .js in src');
     expect(toolCallText({ name: 'custom', args: { a: 1 } }, '')).toBe(
       'custom: {"a":1}',
     );

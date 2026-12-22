@@ -8,6 +8,7 @@
 import { homedir } from 'node:os';
 import type { SessionTree } from '@kubic/agent/lane/branches';
 import type { EntryRecord } from '@kubic/agent/pi-boundary';
+import { summarizeToolArguments } from '@kubic/tui/lane-cells';
 import type { TreeEntryLike } from '@kubic/tui/session-tree';
 import {
   busyRefusal,
@@ -88,7 +89,7 @@ export function toolCallText(call: ToolCall, home: string = homedir()): string {
     case 'grep':
       return `grep: /${String(args.pattern ?? '')}/ in ${path}`;
     case 'find':
-      return `find: ${String(args.pattern ?? '')} in ${path}`;
+      return `find: ${summarizeToolArguments(args)}`;
     default: {
       const json = JSON.stringify(args);
       return `${name}: ${json.slice(0, ARGS_CHARS)}${json.length > ARGS_CHARS ? '…' : ''}`;

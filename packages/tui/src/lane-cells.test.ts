@@ -154,10 +154,38 @@ describe('lane entries to transcript cells', () => {
         { type: 'toolCall', id: 'c2', name: 'x', arguments: { n: 1 } },
       ]),
     ]);
-    expect(cells.map((cell) => cell.detail)).toEqual(['ls -la', '{"n":1}']);
+    expect(cells.map((cell) => cell.detail)).toEqual(['ls -la', 'n 1']);
     expect(summarizeToolArguments({ path: 'a'.repeat(200) }).length).toBe(
       TOOL_DETAIL_MAX_CHARS,
     );
+  });
+
+  it('words a find by the name and the folder it looks in', () => {
+    expect(summarizeToolArguments({ nameContains: '.js' })).toBe('.js');
+    expect(
+      summarizeToolArguments({
+        nameContains: '.js',
+        root: 'src',
+        type: 'file',
+      }),
+    ).toBe('.js in src');
+    expect(summarizeToolArguments({ nameContains: '.js', root: '.' })).toBe(
+      '.js',
+    );
+    expect(summarizeToolArguments({ root: 'src', maxResults: 5 })).toBe('src');
+  });
+
+  it('lists arguments it has no wording for without JSON around them', () => {
+    expect(summarizeToolArguments({ type: 'dir', maxResults: 5 })).toBe(
+      'type dir, maxResults 5',
+    );
+    expect(summarizeToolArguments({ paths: ['a.ts', 'b.ts'] })).toBe(
+      'paths a.ts b.ts',
+    );
+    expect(summarizeToolArguments({ range: { from: 1 } })).toBe(
+      'range {"from":1}',
+    );
+    expect(summarizeToolArguments({})).toBe('');
   });
 
   it('skips entries it cannot render and keeps ids unique', () => {

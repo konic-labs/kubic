@@ -83,8 +83,9 @@ function argumentsOf(part: unknown): unknown {
 }
 
 // A one-line summary of a tool call's arguments: the argument an operator
-// recognises first (path, command, pattern, …), else compact JSON. Untrusted
-// (model-authored), so sanitized and newline-collapsed.
+// recognises first (path, command, pattern, …), what a `find` looks for and
+// where, else every argument by name. Untrusted (model-authored), so sanitized
+// and newline-collapsed.
 const PRIMARY_ARGUMENT_KEYS = [
   'command',
   'path',
@@ -94,6 +95,20 @@ const PRIMARY_ARGUMENT_KEYS = [
   'url',
 ] as const;
 
+// `find` names its folder `root` and what it looks for `nameContains`.
+function findSummary(args: Record<string, unknown>): string | undefined {
+  const name = typeof args.nameContains === 'string' ? args.nameContains : '';
+  const root = typeof args.root === 'string' ? args.root : '';
+  if (name === '') return root === '' ? undefined : root;
+  return root === '' || root === '.' ? name : `${name} in ${root}`;
+}
+
+function argumentText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.map(argumentText).join(' ');
+  return JSON.stringify(value) ?? '';
+}
+
 export function summarizeToolArguments(args: unknown): string {
   let summary = '';
   if (isRecord(args)) {
@@ -102,8 +117,12 @@ export function summarizeToolArguments(args: unknown): string {
     );
     if (key !== undefined) {
       summary = args[key] as string;
-    } else if (Object.keys(args).length > 0) {
-      summary = JSON.stringify(args);
+    } else {
+      summary =
+        findSummary(args) ??
+        Object.entries(args)
+          .map(([name, value]) => `${name} ${argumentText(value)}`)
+          .join(', ');
     }
   } else if (typeof args === 'string') {
     summary = args;

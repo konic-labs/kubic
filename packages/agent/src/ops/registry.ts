@@ -56,7 +56,7 @@ import {
   gitWorktreeListOperation,
 } from './git/index.js';
 import type { GrepResult } from './grep.js';
-import { GREP_DEFAULT_MAX, grepOperation } from './grep.js';
+import { GREP_DEFAULT_MAX, GREP_MAX_CONTEXT, grepOperation } from './grep.js';
 import type { LsResult } from './ls.js';
 import { lsOperation } from './ls.js';
 import type { ReadResult } from './read.js';
@@ -156,6 +156,14 @@ export const OPERATION_PARAMETERS: { readonly [N in OperationName]: Schema } = {
     maxMatches: opt(
       positiveInt(`Maximum matching lines (default ${GREP_DEFAULT_MAX}).`),
     ),
+    context: opt(
+      int({
+        minimum: 0,
+        maximum: GREP_MAX_CONTEXT,
+        description: `Lines to show before and after each match (default 0, at most ${GREP_MAX_CONTEXT}).`,
+      }),
+    ),
+    ignoreCase: opt(bool({ description: 'Match upper and lower case alike.' })),
   }),
   write: obj({
     path: nonEmpty('File path, relative to the workspace root.'),

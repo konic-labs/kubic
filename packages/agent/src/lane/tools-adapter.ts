@@ -47,7 +47,7 @@ import type { FileJournalStore } from '@kubic/exec/journal';
 import { BASH_RESULT_MAX_CHARS, type BashResult } from '../ops/bash.js';
 import type { ToolDisplay } from '../ops/display-diff.js';
 import type { GrepResult } from '../ops/grep.js';
-import { GREP_MAX_LINE_LENGTH } from '../ops/grep.js';
+import { GREP_MAX_LINE_LENGTH, grepMatchText } from '../ops/grep.js';
 import type { ReadResult } from '../ops/read.js';
 import {
   callOperation,
@@ -264,7 +264,8 @@ function renderReadText(result: ReadResult): string {
   return `[read ${result.path}: lines ${result.offset}-${end} of ${total}${more}${notice}]\n${withNewline(result.content)}`;
 }
 
-// `[grep /<pattern>/: N matches]` + one `path:line: text` per match.
+// `[grep /<pattern>/: N matches]` + one `path:line: text` per match, with its
+// context when the call asked for some.
 /** @internal */
 export function renderGrepText(result: GrepResult): string {
   const count = result.matches.length;
@@ -295,11 +296,12 @@ export function renderGrepText(result: GrepResult): string {
       : ` in ${result.searched} ${result.searched === 1 ? 'file' : 'files'}`;
   const cut = flags.map((flag) => `, ${flag}`).join('');
   const notice = result.notice === undefined ? '' : `: ${result.notice}`;
-  const head = `[grep /${result.pattern}/: ${count} ${count === 1 ? 'match' : 'matches'}${files}${cut}${notice}]\n`;
+  const flag = result.ignoreCase === true ? 'i' : '';
+  const head = `[grep /${result.pattern}/${flag}: ${count} ${count === 1 ? 'match' : 'matches'}${files}${cut}${notice}]\n`;
   return (
     head +
     result.matches
-      .map((match) => `${match.path}:${match.line}: ${match.text}\n`)
+      .map((match, i) => grepMatchText(match, result.matches[i - 1]))
       .join('')
   );
 }

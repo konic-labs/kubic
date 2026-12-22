@@ -25,7 +25,14 @@ const FIXTURES: Record<OperationName, Fixtures> = {
     required: [],
   },
   grep: {
-    full: { pattern: 'TODO', root: 'src', include: '.ts', maxMatches: 3 },
+    full: {
+      pattern: 'TODO',
+      root: 'src',
+      include: '.ts',
+      maxMatches: 3,
+      context: 2,
+      ignoreCase: true,
+    },
     required: ['pattern'],
   },
   write: {

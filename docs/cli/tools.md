@@ -35,7 +35,7 @@ isolation: these tools act on the real workspace.
 | `read` | `path`, `offset?` (≥ 1, default 1), `limit?` (≥ 1, default and cap 2000) | At most 8 MiB scanned; at most 51200 bytes returned. A path a link leads outside the workspace is refused (see [Symlinks](#symlinks)). |
 | `ls` | `path?` (default `.`) | One directory, not recursive. Entries sorted by name, at most 500 (`truncated` + a `notice` naming the total when the cap stopped the listing). |
 | `find` | `root?`, `nameContains?`, `type?` (`"file"` \| `"dir"`), `maxResults?` (default 100) | Recursive; `nameContains` is a [substring or a glob](#path-filters); see [Search walk](#search-walk-find-and-grep). |
-| `grep` | `pattern` (JavaScript regex), `root?`, `include?`, `maxMatches?` (default 100) | `include` is a [glob or a substring](#path-filters) of the path; same [walk](#search-walk-find-and-grep) as `find`; matching lines are clipped at 500 chars and files that are binary or over 8 MiB are skipped and counted (see [Grep bounds](#grep-bounds)). |
+| `grep` | `pattern` (JavaScript regex), `root?`, `include?`, `maxMatches?` (default 100), `context?` (0–10, default 0), `ignoreCase?` | `include` is a [glob or a substring](#path-filters) of the path; `context` shows the [lines around each match](#context-lines); same [walk](#search-walk-find-and-grep) as `find`; lines are clipped at 500 chars and files that are binary or over 8 MiB are skipped and counted (see [Grep bounds](#grep-bounds)). |
 | `write` | `path`, `content` | Whole-file, atomic (tmp + rename); a symlinked `path` is written through to its target, so the link survives (see [Symlinked writes](#symlinked-writes)); an existing file above 8 MiB is journaled hash-only, so `undo` reports that step non-reversible. |
 | `edit` | `path`, `oldText`, `newText`, `expectCount?` (default 1) | Replaces `oldText` exactly; see [`edit`](#edit-matching). |
 | `bash` | `command`, `timeout?` (seconds, > 0) | A POSIX bash on every platform; see [`bash`](#bash-shells-and-output). |
@@ -228,11 +228,36 @@ route file of that name.
 real pre- and post-images (BOM and endings included), so `kubic undo`
 restores the CRLF/BOM file exactly as it was.
 
+## Context lines
+
+`grep` with `context: 2` shows up to two lines before and after each match, so
+a hit can often be understood without a `read`:
+
+```
+[grep /retry/i: 3 matches]
+src/client.ts-40-   const response = await send(request);
+src/client.ts-41-   if (response.ok) return response;
+src/client.ts:42:   return retry(request);
+src/client.ts-43- }
+--
+src/retry.ts:1: export function retry(request: Request) {
+src/retry.ts:2:   // retry once
+src/retry.ts-3-   return send(request);
+src/retry.ts-4- }
+```
+
+A match reads `path:line: text` and a context line `path-line- text`. A line
+is printed once however many matches it is near, a line that matches always
+reads as a match, and `--` stands between groups that do not touch. Context
+lines do not count against `maxMatches`; they are clipped like matches and do
+count against the 51200-byte result cap. `ignoreCase: true` matches upper and
+lower case alike, and the header then shows the pattern as `/retry/i`.
+
 ## Grep bounds
 
 `grep` bounds what it reads and what it returns:
 
-- **Matching lines are clipped at 500 characters** (`GREP_MAX_LINE_LENGTH`, / Pi's own constant) and the result carries `linesTruncated: true`
+- **Lines are clipped at 500 characters** (`GREP_MAX_LINE_LENGTH`, / Pi's own constant) and the result carries `linesTruncated: true`
   — a minified bundle's 5 MB line cannot flood the context. The line
   *number* stays exact; only the text is partial, and the header says
   `lines clipped at 500 chars`.

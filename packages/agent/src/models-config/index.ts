@@ -18,4 +18,5 @@ export {
   isThinkingLevel,
   THINKING_LEVELS,
 } from './schema.js';
-export { guardStalls } from './stall-guard.js';
+export type { ResponseState } from './stall-guard.js';
+export { guardStalls, responseState } from './stall-guard.js';

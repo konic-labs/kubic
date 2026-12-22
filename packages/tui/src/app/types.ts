@@ -11,6 +11,7 @@ import type {
   ApprovalOverlayTui,
   ApprovalViewRequest,
 } from '../approval-view.js';
+import type { SilentResponse } from '../editor-frame.js';
 import type { PromptEditor } from '../editor-view.js';
 import type { KeyRegistry } from '../keybindings.js';
 import type { LaneEntryLike } from '../lane-cells.js';
@@ -112,6 +113,14 @@ export interface TuiAppSeed {
   readonly cwdLabel?: string;
   // Whether a finished turn folds to one line; absent means it does.
   readonly foldTurns?: boolean;
+  // What the open model response is doing, for the working line.
+  readonly responseState?: () => ResponseStateLike | undefined;
+}
+
+// The open response and its silence, as the agent's stall guard reports them.
+interface ResponseStateLike {
+  readonly open?: SilentResponse;
+  readonly repeatAnswered: boolean;
 }
 
 export interface TuiInputResult {

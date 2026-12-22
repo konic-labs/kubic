@@ -6,7 +6,7 @@ import {
   createAssistantMessageEventStream,
   type MutableModels,
 } from '../pi-boundary.js';
-import { guardStalls } from './stall-guard.js';
+import { guardStalls, responseState } from './stall-guard.js';
 
 const MODEL = { id: 'm', provider: 'p', api: 'openai-completions' } as never;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -191,7 +191,7 @@ function answers(
   guardStalls(models, { silenceMs: 400, secondMs: 60 });
   const ask = (options = {}) =>
     models.streamSimple(MODEL, { messages: [] } as never, options as never);
-  return { ask, signals };
+  return { ask, signals, state: () => responseState(models) };
 }
 
 const done = (text: string) =>
@@ -374,5 +374,61 @@ describe('a response that goes silent in the middle', () => {
     expect((await answer).errorMessage).toBe('aborted');
     await sleep(120);
     expect(signals).toHaveLength(1);
+  });
+});
+
+describe('what a silent response leads to', () => {
+  it('says how long it is silent, and when it is asked for again', async () => {
+    const { ask, state } = answers(
+      (out) => out.push(delta('a')),
+      async (out) => {
+        await sleep(60);
+        out.push(done('second'));
+      },
+    );
+    expect(state()).toEqual({ repeatAnswered: false });
+    const answer = ask().result();
+    await sleep(30);
+    expect(state().open).toMatchObject({
+      provider: 'p',
+      repeats: 0,
+      endsAtMs: 400,
+    });
+    expect(state().open?.silentMs).toBeGreaterThan(20);
+    expect(state().open?.repeatsAtMs).toBeCloseTo(60, -1);
+    await sleep(60);
+    expect(state().open?.repeats).toBe(1);
+    await answer;
+    expect(state()).toEqual({ repeatAnswered: true });
+  });
+
+  it('names no repeat for one that has shown nothing but thoughts', async () => {
+    const { ask, state } = answers((out) =>
+      out.push({ type: 'start', partial: message('') }),
+    );
+    const answer = ask().result();
+    await sleep(10);
+    expect(state().open).toMatchObject({ repeats: 0, endsAtMs: 400 });
+    expect(state().open).not.toHaveProperty('repeatsAtMs');
+    await answer;
+    expect(state()).toEqual({ repeatAnswered: false });
+  });
+
+  it('forgets the repeat once the next response opens', async () => {
+    const { ask, state } = answers(
+      (out) => out.push(delta('a')),
+      (out) => out.push(done('second')),
+      (out) => out.push(done('next')),
+    );
+    await ask().result();
+    expect(state().repeatAnswered).toBe(true);
+    await ask().result();
+    expect(state()).toEqual({ repeatAnswered: false });
+  });
+
+  it('knows nothing of models without a guard', () => {
+    expect(responseState({} as MutableModels)).toEqual({
+      repeatAnswered: false,
+    });
   });
 });

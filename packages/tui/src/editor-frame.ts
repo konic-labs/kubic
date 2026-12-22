@@ -122,6 +122,18 @@ export function formatTurnClock(elapsedMs: number): string {
     : `${minutes}:${seconds}`;
 }
 
+/** An open model response, and what its provider's silence leads to. */
+export interface SilentResponse {
+  readonly provider: string;
+  readonly silentMs: number;
+  /** How often the request went out once more. */
+  readonly repeats: number;
+  /** The silence after which it goes out once more, when it does. */
+  readonly repeatsAtMs?: number;
+  /** The silence after which it is given up. */
+  readonly endsAtMs: number;
+}
+
 export interface WorkingInfo {
   readonly elapsedMs: number;
   /** This turn's tokens, once a usage row reported them. */
@@ -131,12 +143,45 @@ export interface WorkingInfo {
   readonly tools?: number;
   /** An approval holds the turn. */
   readonly waiting?: boolean;
+  readonly response?: SilentResponse;
+  /** The last answer came from a repeated request. */
+  readonly repeatAnswered?: boolean;
+  /** The key that stops the turn, named while the provider is silent. */
+  readonly cancelKey?: string;
+}
+
+// Shorter pauses are ordinary: a model reads the prompt, or thinks.
+const SILENCE_SHOWN_MS = 20_000;
+
+const NTH = ['a second', 'a third', 'a fourth', 'a fifth'];
+
+const seconds = (ms: number): string => `${Math.floor(ms / 1000)}s`;
+
+/**
+ * `◆ Nothing from demo for 24s · 0:45 · asks again at 60s · esc stops` — the
+ * working line once the provider has sent nothing for a while: who is silent,
+ * for how long, and what happens without you.
+ */
+function renderSilentLine(
+  ui: UiTheme,
+  response: SilentResponse,
+  info: WorkingInfo,
+): string {
+  const next =
+    response.repeats > 0
+      ? `asked ${NTH[response.repeats - 1] ?? 'another'} time, the first answer wins`
+      : response.repeatsAtMs !== undefined
+        ? `asks again at ${seconds(response.repeatsAtMs)}`
+        : `gives up at ${seconds(response.endsAtMs)}`;
+  const facts = [formatTurnClock(info.elapsedMs), next];
+  if (info.cancelKey !== undefined) facts.push(`${info.cancelKey} stops`);
+  return `${ui.fg('warn')(` ${PROSE} Nothing from ${response.provider} for ${seconds(response.silentMs)}`)}${ui.fg('fg2')(` · ${facts.join(' · ')}`)}`;
 }
 
 /**
  * `⠹ Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools` — the line above the editor
- * while a turn runs, `◆ Waiting for you` while an approval holds it. It names
- * no key: the key-hint row, or the approval card, does.
+ * while a turn runs, `◆ Waiting for you` while an approval holds it. Neither
+ * names a key: the key-hint row, or the approval card, does.
  */
 export function renderWorkingLine(
   ui: UiTheme,
@@ -145,6 +190,15 @@ export function renderWorkingLine(
 ): string {
   const w = Math.max(0, Math.floor(width));
   if (w === 0) return '';
+  const waiting = info.waiting === true;
+  const { response } = info;
+  if (
+    !waiting &&
+    response !== undefined &&
+    response.silentMs >= SILENCE_SHOWN_MS
+  ) {
+    return fitLine(renderSilentLine(ui, response, info), w);
+  }
   const facts = [formatTurnClock(info.elapsedMs)];
   if (info.input !== undefined && info.output !== undefined) {
     facts.push(
@@ -154,7 +208,7 @@ export function renderWorkingLine(
   if (info.tools !== undefined && info.tools > 0) {
     facts.push(`${info.tools} tool${info.tools === 1 ? '' : 's'}`);
   }
-  const waiting = info.waiting === true;
+  if (info.repeatAnswered === true) facts.push('the repeated request answered');
   const mark = waiting
     ? ui.fg('warn')(` ${PROSE} `)
     : ui.fg('accent')(` ${spinnerFrame(info.elapsedMs)} `);

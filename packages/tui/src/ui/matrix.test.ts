@@ -210,6 +210,25 @@ const SURFACES: Surface[] = [
     ],
   },
   {
+    name: 'working line, silent provider',
+    render: (ui, width) => [
+      renderWorkingLine(
+        ui,
+        {
+          elapsedMs: 75_000,
+          cancelKey: 'esc',
+          response: {
+            provider: LONG,
+            silentMs: 61_000,
+            repeats: 1,
+            endsAtMs: 300_000,
+          },
+        },
+        width,
+      ),
+    ],
+  },
+  {
     name: 'transcript (cards, diff, thinking, receipt)',
     render: (_ui, width) => {
       const view = createTranscriptView();

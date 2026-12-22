@@ -103,8 +103,8 @@ export class TurnView {
     return this.failed ? 'error' : 'ready';
   }
 
-  // The working line's facts: this turn's tokens and tool calls, and the
-  // key that interrupts it.
+  // The working line's facts: this turn's tokens and tool calls, what the
+  // open model response is doing, and the key that stops the turn.
   workingInfo(): Omit<WorkingInfo, 'elapsedMs'> {
     const rows = this.core.status.getState().rows.slice(this.turnRowsBase);
     let input = 0;
@@ -113,8 +113,19 @@ export class TurnView {
       input += row.usage.input + row.usage.cacheRead + row.usage.cacheWrite;
       output += row.usage.output;
     }
+    const response = this.core.seed.responseState?.();
     return {
       ...(this.core.approvalSurface.isShowing() ? { waiting: true } : {}),
+      ...(response?.open === undefined
+        ? {}
+        : {
+            response: {
+              ...response.open,
+              provider: sanitizeLaneText(response.open.provider),
+            },
+          }),
+      ...(response?.repeatAnswered === true ? { repeatAnswered: true } : {}),
+      cancelKey: keyCap(this.core.keys.label('app.cancel')),
       ...(rows.length === 0 ? {} : { input, output }),
       tools: this.toolCells - this.turnToolsBase,
     };

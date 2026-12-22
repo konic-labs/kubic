@@ -16,6 +16,7 @@ import {
   type SessionStore,
 } from '@kubic/agent/lane/session-store';
 import { ModelSelectError } from '@kubic/agent/model-select';
+import { responseState } from '@kubic/agent/models-config';
 import { walkFiles } from '@kubic/agent/ops/walk';
 import {
   BACKGROUND_CONTEXT,
@@ -286,6 +287,7 @@ async function describeBoot(
     // The gauge needs the running model's window; a catalog
     // that does not know it yields none and the gauge stays off.
     contextLimits: contextLimitsOf(models, running.provider, running.id),
+    responseState: () => responseState(models),
     journal: boot.journal as FileJournalStore,
     keySourceOf: (provider: string) =>
       boot.assembled?.providers.get(provider)?.authSource,

@@ -340,6 +340,33 @@ describe('turn receipts and thinking time on the app', () => {
   });
 });
 
+describe('a silent provider', () => {
+  it('is named on the working line from the boot’s own state', () => {
+    let silentMs = 5_000;
+    const app = seed({
+      responseState: () => ({
+        open: {
+          provider: 'de\u001b[31mmo',
+          silentMs,
+          repeats: 0,
+          repeatsAtMs: 60_000,
+          endsAtMs: 300_000,
+        },
+        repeatAnswered: false,
+      }),
+    });
+    app.setBusy(true);
+    const screen = (): string => app.render(120).join('\n');
+    expect(screen()).toContain('Working · 0:00');
+    silentMs = 22_000;
+    expect(screen()).toContain(
+      '◆ Nothing from demo for 22s · 0:00 · asks again at 60s · esc stops',
+    );
+    app.setBusy(false);
+    expect(screen()).not.toContain('Nothing from');
+  });
+});
+
 describe('finished turns on the app', () => {
   const entry = (id: string, seq: number, message: object) => ({
     id,

@@ -37,6 +37,42 @@ const LIMITS: StallLimits = { silenceMs: 300_000, secondMs: 60_000 };
 // How often a silent request is sent again.
 const MAX_MORE = 4;
 
+/** A response that has not ended yet, and what its silence leads to. */
+interface OpenResponse {
+  readonly provider: string;
+  /** How long nothing has come for it. */
+  readonly silentMs: number;
+  /** How often the same request went out once more. */
+  readonly repeats: number;
+  /** The silence after which it goes out once more; absent when it does not. */
+  readonly repeatsAtMs?: number;
+  /** The silence after which it ends as a timeout. */
+  readonly endsAtMs: number;
+}
+
+export interface ResponseState {
+  readonly open?: OpenResponse;
+  /** The last answer came from a repeated request. */
+  readonly repeatAnswered: boolean;
+}
+
+interface Watch {
+  readonly open: Set<GuardedResponse>;
+  repeatAnswered: boolean;
+}
+
+const watches = new WeakMap<MutableModels, Watch>();
+
+/** What the responses of a guarded `models` are doing now. */
+export function responseState(models: MutableModels): ResponseState {
+  const watch = watches.get(models);
+  const open = [...(watch?.open ?? [])].at(-1)?.state();
+  return {
+    ...(open === undefined ? {} : { open }),
+    repeatAnswered: watch?.repeatAnswered === true,
+  };
+}
+
 type StreamSimple = MutableModels['streamSimple'];
 type Request = Parameters<StreamSimple>;
 type Out = ReturnType<typeof createAssistantMessageEventStream>;
@@ -45,8 +81,15 @@ type End = Extract<Parameters<Out['push']>[0], { type: 'done' | 'error' }>;
 /** Every response of `models` ends, also one whose provider falls silent. */
 export function guardStalls(models: MutableModels, limits = LIMITS): void {
   const open = models.streamSimple.bind(models) as StreamSimple;
+  const watch: Watch = { open: new Set(), repeatAnswered: false };
+  watches.set(models, watch);
   models.streamSimple = ((...request: Request) => {
-    const response = new GuardedResponse(open, request, limits);
+    const response = new GuardedResponse(open, request, limits, (repeat) => {
+      watch.open.delete(response);
+      watch.repeatAnswered = repeat;
+    });
+    watch.open.add(response);
+    watch.repeatAnswered = false;
     void response.run();
     return response.out;
   }) as StreamSimple;
@@ -58,6 +101,7 @@ class GuardedResponse {
   private readonly request: Request;
   private readonly silenceMs: number;
   private readonly secondMs: number;
+  private readonly ended: (repeatAnswered: boolean) => void;
   private readonly first = new AbortController();
   private readonly more: { cancel: AbortController; ended: Promise<void> }[] =
     [];
@@ -70,8 +114,14 @@ class GuardedResponse {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private over = false;
 
-  constructor(open: StreamSimple, request: Request, limits: StallLimits) {
+  constructor(
+    open: StreamSimple,
+    request: Request,
+    limits: StallLimits,
+    ended: (repeatAnswered: boolean) => void,
+  ) {
     this.open = open;
+    this.ended = ended;
     this.request = request;
     this.silenceMs = request[2]?.timeoutMs ?? limits.silenceMs;
     this.secondMs =
@@ -103,6 +153,21 @@ class GuardedResponse {
       await Promise.all(this.more.map((request) => request.ended));
     }
     this.finish(end);
+  }
+
+  state(): OpenResponse {
+    const silentMs = performance.now() - this.heardAt;
+    const repeatsAtMs =
+      Math.max(this.heardAt, this.askedAt) + this.secondMs - this.heardAt;
+    return {
+      provider: this.request[0].provider,
+      silentMs,
+      repeats: this.more.length,
+      ...(this.mayAskAgain() && repeatsAtMs < this.silenceMs
+        ? { repeatsAtMs }
+        : {}),
+      endsAtMs: this.silenceMs,
+    };
   }
 
   private ask(
@@ -172,7 +237,7 @@ class GuardedResponse {
         if (this.over) return;
         this.heardAt = performance.now();
         if (event.type !== 'done') continue;
-        this.finish(event);
+        this.finish(event, true);
         this.first.abort();
         return;
       }
@@ -193,10 +258,11 @@ class GuardedResponse {
     };
   }
 
-  private finish(end: End): void {
+  private finish(end: End, repeatAnswered = false): void {
     if (this.over) return;
     this.over = true;
     clearTimeout(this.timer);
+    this.ended(repeatAnswered);
     this.out.push(end);
     for (const { cancel } of this.more) cancel.abort();
   }

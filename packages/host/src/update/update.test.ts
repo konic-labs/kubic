@@ -2,6 +2,7 @@
 // it says when npm fails.
 import type { NpmResult, NpmRun } from '@kubic/exec/npm';
 import { describe, expect, it } from 'vitest';
+import type { RefreshedList } from '../models/index.js';
 import { findInstall } from './install.js';
 import { compareVersions, runUpdateCommand } from './update-cli.js';
 
@@ -73,6 +74,8 @@ function setup(
   const err: string[] = [];
   const calls: { args: readonly string[]; cwd: string }[] = [];
   let onDisk = '0.3.0';
+  let refreshed = 0;
+  let handedOver = 0;
   const npm: NpmRun = async (args, options) => {
     calls.push({ args, cwd: options.cwd });
     if (args[0] === 'view') return { ...DONE, ...latest };
@@ -84,6 +87,7 @@ function setup(
     out,
     err,
     calls,
+    refreshed: () => ({ here: refreshed, installed: handedOver }),
     deps: {
       out: (line: string) => out.push(line),
       logger: { error: say, warn: say, info: say, success: say },
@@ -92,14 +96,23 @@ function setup(
       cwd: '/home/me',
       npm,
       installedVersion: () => onDisk,
+      refreshLists: async (): Promise<readonly RefreshedList[]> => {
+        refreshed += 1;
+        return [{ provider: 'groq', added: [] }];
+      },
+      refreshWithInstalled: async () => {
+        handedOver += 1;
+      },
     },
   };
 }
 
 describe('kubic update', () => {
   it('installs exactly the latest version, where this one is installed', async () => {
-    const { out, err, calls, deps } = setup({ stdout: '0.4.0\n' });
+    const { out, err, calls, refreshed, deps } = setup({ stdout: '0.4.0\n' });
     expect(await runUpdateCommand({}, deps)).toEqual({ exitCode: 0 });
+    // This process still is the old Kubic: the new one fetches its lists.
+    expect(refreshed()).toEqual({ here: 0, installed: 1 });
     expect(calls.map((call) => call.args[0])).toEqual(['view', 'install']);
     const args = calls[1]?.args ?? [];
     expect(args).toContain('kubic@0.4.0');
@@ -120,14 +133,15 @@ describe('kubic update', () => {
     ['0.3.0', 'kubic 0.3.0 is the latest version'],
     ['0.2.9', 'kubic 0.3.0 is newer than the latest release, 0.2.9'],
   ])('installs nothing when the latest is %s', async (latest, line) => {
-    const { out, calls, deps } = setup({ stdout: latest });
+    const { out, calls, refreshed, deps } = setup({ stdout: latest });
     expect(await runUpdateCommand({}, deps)).toEqual({ exitCode: 0 });
     expect(calls).toHaveLength(1);
-    expect(out).toEqual([line]);
+    expect(out).toEqual([line, 'no new models: groq']);
+    expect(refreshed()).toEqual({ here: 1, installed: 0 });
   });
 
   it('only says what is available under --check, for any install', async () => {
-    const { out, calls, deps } = setup({ stdout: '0.4.0' });
+    const { out, calls, refreshed, deps } = setup({ stdout: '0.4.0' });
     expect(await runUpdateCommand({ check: true }, deps)).toEqual({
       exitCode: 0,
     });
@@ -149,6 +163,7 @@ describe('kubic update', () => {
     );
     expect(out[1]).toBe('  update bun x');
     expect(calls.every((call) => call.args[0] === 'view')).toBe(true);
+    expect(refreshed()).toEqual({ here: 0, installed: 0 });
   });
 
   it('names the right command for an install it must not touch', async () => {
@@ -227,4 +242,55 @@ describe('kubic update', () => {
       expect(err.join('\n')).toContain(said);
     },
   );
+});
+
+describe('kubic update --models', () => {
+  const update = async (lists: readonly RefreshedList[], models = true) => {
+    const { out, err, calls, deps } = setup({ stdout: '0.3.0' });
+    const { exitCode } = await runUpdateCommand(models ? { models } : {}, {
+      ...deps,
+      refreshLists: async () => lists,
+    });
+    return { exitCode, out, err, asked: calls.length };
+  };
+
+  it('names the new models and leaves npm alone', async () => {
+    const added = ['a', 'b', 'c', 'd', 'e', 'f'];
+    expect(
+      await update([
+        { provider: 'anthropic', added },
+        { provider: 'openai', added: ['x'] },
+        { provider: 'groq', added: [] },
+        { provider: 'xai', added: [] },
+      ]),
+    ).toEqual({
+      exitCode: 0,
+      out: [
+        'anthropic: 6 new models, a, b, c, d and 2 more',
+        'openai: 1 new model, x',
+        'no new models: groq, xai',
+      ],
+      err: [],
+      asked: 0,
+    });
+  });
+
+  it('says a shared cause once, and fails only when it was the whole job', async () => {
+    const lists = [
+      { provider: 'anthropic', failed: 'pi.dev answered 503' },
+      { provider: 'groq', failed: 'pi.dev answered 503' },
+    ];
+    const err = [
+      'the model list was not updated for anthropic, groq: pi.dev answered 503',
+    ];
+    expect(await update(lists)).toMatchObject({ exitCode: 1, err });
+    expect(await update(lists, false)).toMatchObject({ exitCode: 0, err });
+  });
+
+  it('points to setup when no provider is ready', async () => {
+    const { exitCode, out } = await update([]);
+    expect(exitCode).toBe(0);
+    expect(out[0]).toBe('no model lists to fetch: no provider is set up');
+    expect(out[1]).toContain('kubic setup');
+  });
 });

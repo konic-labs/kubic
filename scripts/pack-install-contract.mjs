@@ -125,11 +125,19 @@ export function versionProblems(result, version) {
       ];
 }
 
-export function updateSaysProblems(result, want) {
-  const got = result.stdout.trim().split('\n')[0] ?? '';
-  if (result.code === 0 && got === want) return [];
+// `first` is the first line, `later` one that must follow it.
+export function updateSaysProblems(result, first, later) {
+  const [got = '', ...rest] = result.stdout.trim().split('\n');
+  const wanted = later === undefined ? [first] : [first, later];
+  if (
+    result.code === 0 &&
+    got === first &&
+    (later === undefined || rest.includes(later))
+  ) {
+    return [];
+  }
   return [
-    `kubic update printed ${JSON.stringify(got)} (exit ${result.code}), want ${JSON.stringify(want)}: ${result.stderr.trim()}`,
+    `kubic update printed ${JSON.stringify(result.stdout.trim())} (exit ${result.code}), want ${JSON.stringify(wanted)}: ${result.stderr.trim()}`,
   ];
 }
 
@@ -355,6 +363,8 @@ async function updateProblems({ manifest, scratch, registry }) {
     ...updateSaysProblems(
       await kubic(['update']),
       `updated kubic 0.0.1 to ${manifest.version}`,
+      // Said by the Kubic that was just installed.
+      'no model lists to fetch: no provider is set up',
     ),
     ...versionProblems(await kubic(['--version']), manifest.version),
     ...updateSaysProblems(

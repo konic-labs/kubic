@@ -12,7 +12,7 @@ Examples write `kubic`, the command `npm install -g kubic` puts on your `PATH`
 - [tui.md](tui.md): `kubic tui`, with its [keys](tui-keys.md) and [approvals](approvals.md)
 - [sessions.md](sessions.md): `kubic sessions`
 - [journal.md](journal.md): `kubic diff`, `undo`, `log`, `status`, `git`, `commit` and `journal prune`
-- [update.md](update.md): `kubic update`
+- [update.md](update.md): `kubic update`, the latest version and the newest model lists
 - [models.md](models.md): `kubic models`, `setup` and `keys`, `models.json` and provider keys
 - [analysis.md](analysis.md): `kubic cost`, `eval`, `benchmark`, `replay`, `export`, `policy` and `audit`
 - [exit-codes.md](exit-codes.md): the exit codes

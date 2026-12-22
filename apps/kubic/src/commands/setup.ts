@@ -7,7 +7,7 @@
 // stray operands) exit 2 through the program's parse-error mapping; the
 // runners receive typed options and never see argv.
 
-import type { Command } from '@commander-js/extra-typings';
+import { type Command, Option } from '@commander-js/extra-typings';
 import { parseModelFlag, parseThinkingFlag } from '@kubic/agent/model-select';
 import { collect, examples, rule } from '../cli/argv.js';
 import type { CommandContext, CommandRegistrar } from '../cli/context.js';
@@ -31,9 +31,22 @@ export const registerSetupCommands: CommandRegistrar = (program, ctx) => {
 function registerUpdate(program: Command, ctx: CommandContext): void {
   program
     .command('update')
-    .description('update kubic to the latest published version')
+    .description('update kubic to the latest version, and its model lists')
     .option('--check', 'say whether a newer version is out, change nothing')
-    .addHelpText('after', examples(['kubic update', 'kubic update --check']))
+    .addOption(
+      new Option(
+        '--models',
+        'only fetch the newest model lists of the providers you use',
+      ).conflicts('check'),
+    )
+    .addHelpText(
+      'after',
+      examples([
+        'kubic update',
+        'kubic update --check',
+        'kubic update --models',
+      ]),
+    )
     .action(async (opts) => {
       ctx.finish(await ctx.runners.update(opts, ctx.config));
     });

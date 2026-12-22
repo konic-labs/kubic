@@ -111,9 +111,9 @@ function relabelRefusal(
   if (attempted === undefined) return error;
   const origin = selectionOrigin(attempted.selection);
   const suffix = ` (${attempted.wording})`;
-  if (origin === undefined || !error.message.endsWith(suffix)) return error;
+  if (origin === undefined) return error;
   return new ModelSelectError(
-    `${error.message.slice(0, -suffix.length)} (${origin})`,
+    error.message.replace(suffix, () => ` (${origin})`),
   );
 }
 

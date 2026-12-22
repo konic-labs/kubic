@@ -12,7 +12,7 @@ import type { DispatchDeps, DispatchRunners } from '../dispatch.js';
 export type RunnerKey = keyof DispatchRunners;
 
 // The runner roster: one entry per command seam the root wires inline
-// (23 command names, 17 runners — the four journal commands share one).
+// (the four journal commands share one).
 export const RUNNER_KEYS: readonly RunnerKey[] = [
   'sessions',
   'git',
@@ -31,6 +31,7 @@ export const RUNNER_KEYS: readonly RunnerKey[] = [
   'benchmark',
   'replay',
   'export',
+  'update',
 ];
 
 // Every runner receives the options commander parsed.

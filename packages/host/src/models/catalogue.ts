@@ -1,5 +1,5 @@
-// The model catalogue a command runs with: Pi's built-in providers, then the
-// models.json customs of the user and, once trusted, of the project, and the
+// The model catalogue a command runs with: Pi's built-in providers with the
+// model lists `kubic update` fetched, then the models.json customs of the user and, once trusted, of the project, and the
 // faux testing provider under `KUBIC_PROVIDER=faux`.
 
 import { homedir } from 'node:os';
@@ -30,6 +30,7 @@ import {
   fauxProviderActive,
   registerFauxProvider,
 } from './faux-provider.js';
+import { readModelLists, withModelList } from './model-lists.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -341,8 +342,15 @@ export async function assembleModels(
     registerFauxProvider(models);
     providers.set(FAUX_PROVIDER_ID, { origin: 'testing', usable: true });
   }
+  const { lists, note } = readModelLists(home);
+  if (note !== undefined) notes.push(note);
   const builtins = builtinProviders();
-  for (const provider of builtins) models.setProvider(provider);
+  for (const provider of builtins) {
+    const list = lists[provider.id];
+    models.setProvider(
+      list === undefined ? provider : withModelList(provider, list),
+    );
+  }
   const builtinIds = new Set(builtins.map((provider) => provider.id));
   const load = (
     path: string,

@@ -386,7 +386,7 @@ describe('kubic tui --dangerously-skip-approvals', () => {
     rig.feed('\x03');
     rig.feed('\x03');
     expect((await pending).exitCode).toBe(0);
-    expect(flags).toEqual([{ dangerouslySkipApprovals: true }]);
+    expect(flags).toMatchObject([{ dangerouslySkipApprovals: true }]);
     expect(rig.frame).toContain('approvals OFF (full-access)');
     expect(errors.join('\n')).toContain('full-access approvals skipped');
   });

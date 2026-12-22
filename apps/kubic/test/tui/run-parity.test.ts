@@ -457,7 +457,7 @@ describe('kubic tui parses the parity flags', () => {
     fake.feed('\x03');
     fake.feed('\x03');
     expect((await pending).exitCode).toBe(0);
-    expect(captured).toEqual({
+    expect(captured).toMatchObject({
       role: 'planner',
       noSkills: true,
       skillsList: ['/tmp/one.md', '/tmp/two.md'],

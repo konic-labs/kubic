@@ -295,6 +295,10 @@ composition paths therefore capture a **baseline** when the session starts and
   attributed entry in the same run already stored that path's pre-image, the
   entry *is* reversible through the tool chain instead, and `undo` restores
   it — the badge then reads `[unattributed]` alone.
+- The first walk of a workspace reads every file in scope; later walks reuse the
+  hashes of unchanged files. A first walk that takes more than a second says so on
+  stderr (`reading the files in <folder> to keep track of changes; a large folder
+  takes a while`), in the TUI before its screen opens.
 - Cost is bounded: unchanged files cost one hash and no blob, and a file larger
   than 4 MiB is hashed in chunks, so its boot and sweep cost is one chunk of
   memory rather than the file size (a 256MB artifact measured below 1MB of heap

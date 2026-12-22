@@ -70,6 +70,10 @@ export function beginBootJournal(boot: SessionBoot, env: ExecutionEnv): void {
       // A very large file (or a bridge without ranged reads) is named on
       // the debug channel rather than silently costing its size at boot.
       onNotice: (detail: string) => boot.sinks.debug?.(`reconcile: ${detail}`),
+      onSlowStart: () =>
+        boot.sinks.slowStart?.(
+          `reading the files in ${env.cwd} to keep track of changes; a large folder takes a while`,
+        ),
       ...(boot.store === undefined
         ? {}
         : {

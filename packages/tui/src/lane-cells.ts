@@ -302,7 +302,20 @@ function displayOf(details: unknown): CellDisplay | undefined {
   return undefined;
 }
 
-function cellsForEntry(entry: LaneEntryLike): TranscriptEntry[] {
+// The cells of a committed entry, built once: an entry never changes, and
+// the transcript asks for every entry's cells again on each lane event.
+const entryCells = new WeakMap<LaneEntryLike, readonly TranscriptEntry[]>();
+
+function cellsForEntry(entry: LaneEntryLike): readonly TranscriptEntry[] {
+  let cells = entryCells.get(entry);
+  if (cells === undefined) {
+    cells = buildCells(entry);
+    entryCells.set(entry, cells);
+  }
+  return cells;
+}
+
+function buildCells(entry: LaneEntryLike): TranscriptEntry[] {
   const id = typeof entry.id === 'string' ? entry.id : '';
   if (id === '') return [];
   if (entry.type === 'compaction' || entry.type === 'reset') {

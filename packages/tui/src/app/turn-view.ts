@@ -120,7 +120,9 @@ export class TurnView {
     return {
       ...(time.durationMs === undefined ? {} : { durationMs: time.durationMs }),
       ...(time.running ? { runningMs: Date.now() - time.seenAt } : {}),
-      ...(this.waitingToolCallId() === toolCallId ? { waiting: true } : {}),
+      ...(time.running && this.waitingToolCallId() === toolCallId
+        ? { waiting: true }
+        : {}),
     };
   }
 

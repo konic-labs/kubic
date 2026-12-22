@@ -104,6 +104,7 @@ export interface TranscriptViewOptions {
 // Two cells are the same entry when every field the transcript
 // renders matches — then a re-applied snapshot can keep the live object.
 function sameCell(left: TranscriptEntry, right: TranscriptEntry): boolean {
+  if (left === right) return true;
   return (
     left.id === right.id &&
     left.kind === right.kind &&
@@ -128,9 +129,7 @@ function reuseUnchanged(
 ): TranscriptEntry[] {
   return cells.map((cell) => {
     const previous = byId.get(cell.id);
-    return previous !== undefined && sameCell(previous, cell)
-      ? previous
-      : { ...cell };
+    return previous !== undefined && sameCell(previous, cell) ? previous : cell;
   });
 }
 

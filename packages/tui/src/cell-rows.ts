@@ -61,11 +61,9 @@ export function toolCardRows(
   width: number,
   theme: TuiTheme,
   expanded: boolean,
-  toolState: ((toolCallId: string) => ToolCallState | undefined) | undefined,
+  state: ToolCallState | undefined,
   expandKey: () => string,
 ): string[] {
-  const toolCallId = call?.toolCallId ?? result?.toolCallId;
-  const state = toolCallId === undefined ? undefined : toolState?.(toolCallId);
   return renderToolCard(
     theme.ui,
     {
@@ -86,9 +84,34 @@ export function toolCardRows(
   );
 }
 
+// A compaction: a rule names what happened, and the summary follows,
+// collapsed like a card body.
+export function compactionRows(
+  cell: TranscriptEntry,
+  width: number,
+  theme: TuiTheme,
+  expanded: boolean,
+  expandKey: () => string,
+): string[] {
+  const label = ` compacted${cell.detail === undefined ? '' : ` · ${cell.detail}`} `;
+  const side = Math.max(2, Math.floor((width - visibleWidth(label)) / 2));
+  const rest = Math.max(0, width - side - visibleWidth(label));
+  const rule = `${'─'.repeat(side)}${label}${'─'.repeat(rest)}`;
+  const rows = [fit(theme.ui.fg('fg2')(rule), width)];
+  pushBlockRows(
+    rows,
+    cell.markdown.split('\n'),
+    width,
+    theme,
+    expanded,
+    expandKey,
+  );
+  return rows;
+}
+
 // A compaction summary: collapsed shows the first rows behind a
 // gutter and says what it hides; expanded wraps everything.
-export function pushBlockRows(
+function pushBlockRows(
   out: string[],
   lines: string[],
   width: number,

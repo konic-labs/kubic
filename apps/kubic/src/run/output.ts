@@ -95,8 +95,9 @@ export function overflowRecoveryNotice(
 export const NO_ASSISTANT_TEXT_SUMMARY =
   '(no assistant text — the run settled without output)';
 
-// Final assistant text of the settled run for the result summary. A run
-// that left no assistant text yields undefined; the caller reports the
+// Final assistant text of the settled run for the result summary, whole: it
+// is the answer the command prints, the envelope carries and an export keeps.
+// A run that left no assistant text yields undefined; the caller reports the
 // named non-answer (NO_ASSISTANT_TEXT_SUMMARY) instead of the prompt.
 // Takes the shared transcript: newest assistant item wins.
 export function assistantSummary(
@@ -106,8 +107,7 @@ export function assistantSummary(
     const item = items[index];
     if (item === undefined || item.kind !== 'assistant') continue;
     const text = item.text.trim();
-    if (text === '') continue;
-    return text.slice(0, 500);
+    if (text !== '') return text;
   }
   return undefined;
 }

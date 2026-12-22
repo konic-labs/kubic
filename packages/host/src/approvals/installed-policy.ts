@@ -80,6 +80,8 @@ export interface PolicyInput {
   home?: string;
   /** The session root in use; writes into it are refused. */
   sessionsRoot?: string;
+  /** The session's folder for temporary files; writes into it do not ask. */
+  scratch?: string;
   /** Telemetry sink; absent means no telemetry wrapper. */
   telemetry?: (record: { toolName: string; durationMs: number }) => void;
   /** Bounded approval wait (headless never answers; it denies on timeout). */

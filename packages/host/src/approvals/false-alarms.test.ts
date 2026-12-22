@@ -149,3 +149,49 @@ describe('a commit message that names a command', () => {
     expect(raised(command)).toContain(capability);
   });
 });
+
+describe('a write into the folder for temporary files', () => {
+  const scratch = '/tmp/kubic-abc123';
+  const inScratch = (command: string) =>
+    detectTriggers(
+      'bash',
+      { command },
+      triggerContextFor(
+        DEFAULT_PERMISSIONS,
+        root,
+        '/home/u',
+        undefined,
+        undefined,
+        scratch,
+      ),
+    );
+
+  it.each([
+    'node a.js > $TMPDIR/out.txt 2>&1; tail -3 $TMPDIR/out.txt',
+    'node a.js > "$TMPDIR/out.txt"',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: it is shell text
+    'cp a.json "${TMPDIR}/b.json"',
+    'cd "$TMPDIR" && echo x > a.json',
+    `echo x > ${scratch}/a.txt`,
+    'T=$(mktemp -d); cd "$T"; echo x > a.json',
+    't="$(mktemp -d)" && cp a.json "$t/a.json" && node b.js "$t"',
+    'f=$(mktemp); node a.js > "$f"; cat "$f"',
+  ])('does not ask: %s', (command) => {
+    expect(inScratch(command)).toEqual([]);
+  });
+
+  it.each([
+    'echo x > /tmp/a.txt',
+    'echo x > /tmp/kubic-abc1234/a.txt',
+    'echo x > $TMPDIR/../a.txt',
+    'cd $TMPDIR && echo x > ../a.txt',
+    'TMPDIR=/etc; echo x > $TMPDIR/a.txt',
+    'T=$(mktemp -d); T=/etc; echo x > $T/a.txt',
+    'T=$(mktemp -d); read T < f; echo x > $T/a.txt',
+    'T=$(mktemp -d /etc/x.XXX); echo x > $T/a.txt',
+    'T=$(mktemp -d); echo x > $U/a.txt',
+    'echo x > $T/a.txt',
+  ])('asks: %s', (command) => {
+    expect(inScratch(command)).toEqual(['outside-write']);
+  });
+});

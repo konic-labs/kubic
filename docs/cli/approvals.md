@@ -188,7 +188,7 @@ Changes to running infrastructure: `kubectl apply/create/delete/rollout/patch/re
 
 ### `outside-write`
 
-A write outside the workspace in bash: any redirect target (`>`, `>>`, `2>`, `&>`, `&>>`, `>|`, `>& file` — every one in the command, not only the first), and the paths the shell writers name (listed below, under the heuristics). A delete outside the workspace (`rm`, `rmdir`, `find -delete`) raises `destructive-shell` instead. The `write` and `edit` tools never write outside the workspace: such a path is refused by name before any ask — with approvals off and `autoApprove` too — so no card offers an allow the call could not honour, and a change outside the workspace goes through bash. A `write`/`edit` path under `~/.kubic` still raises `outside-write` when the workspace is the home directory.
+A write outside the workspace in bash: any redirect target (`>`, `>>`, `2>`, `&>`, `&>>`, `>|`, `>& file` — every one in the command, not only the first), and the paths the shell writers name (listed below, under the heuristics). A delete outside the workspace (`rm`, `rmdir`, `find -delete`) raises `destructive-shell` instead. The session's folder for temporary files does not raise: `$TMPDIR/…`, and what `t=$(mktemp)` or `t=$(mktemp -d)` made (see [temporary files](tools.md#temporary-files)). A path in `/tmp` itself does. The `write` and `edit` tools never write outside the workspace: such a path is refused by name before any ask — with approvals off and `autoApprove` too — so no card offers an allow the call could not honour, and a change outside the workspace goes through bash. A `write`/`edit` path under `~/.kubic` still raises `outside-write` when the workspace is the home directory.
 
 ### `privilege-escalation`
 

@@ -121,6 +121,7 @@ export async function judge(
       d.controlPlane,
       undefined,
       d.input.requires,
+      d.input.scratch,
     ),
   );
   let capabilities = detected;

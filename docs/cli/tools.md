@@ -59,6 +59,17 @@ isolation: these tools act on the real workspace.
 
 bash, else sh, on Linux and macOS; on Windows a POSIX bash — Git Bash, else WSL, or the bash `KUBIC_BASH` names — because the approval detectors read POSIX shell only, and the tool refuses to run without one; each stream keeps its last 64 KiB / 2000 lines, and a clipped stream is spilled in full to a session file whose path the header and `spillPath` name. Default timeout 120 s, at most 600 s; see [Bash limits](#bash-limits).
 
+### Temporary files
+
+Each session has its own folder for temporary files, in the system's
+temporary folder and open to this user only. The `bash` tool gets it as
+`$TMPDIR`, so `mktemp` and the programs a command runs use it by themselves,
+and the system prompt says so. Writing there needs no approval, while `/tmp`
+itself does ([`outside-write`](approvals.md#outside-write)). The change
+journal does not cover it, and it is deleted when the session closes: a file
+to keep belongs in the workspace. On Windows commands keep the `TMPDIR` they
+had.
+
 ### `git_merge` conflicts
 
 Local refs only, never fetches; a conflict returns `{merged: false, conflicts}` and leaves the merge state for the resolver. No remote mutation — `git_push` stays approval-gated through bash. Raises no capability: it changes files in the workspace, which the journal records and `kubic undo` restores, and rewrites no history, like `git merge` in bash.

@@ -40,6 +40,7 @@ import {
   targetToken,
   unwrapIndirection,
 } from './shell/lexer.js';
+import { withScratchPaths } from './shell/scratch.js';
 import { shellWrites } from './shell/write-commands.js';
 
 // Trigger detection. Predicates are injected so this module stays
@@ -106,6 +107,8 @@ export interface TriggerContext {
   requires?: string[];
   /** Kubic state roots beyond the workspace; see ControlPlaneRoots. */
   controlPlane?: ControlPlaneRoots;
+  /** The session's folder for temporary files, `$TMPDIR` of its commands. */
+  scratch?: string;
 }
 
 // Package installs and fetch-and-run launchers: every one can
@@ -190,8 +193,12 @@ export function detectTriggers(
   if (toolName === 'bash' && typeof args.command === 'string') {
     // A commit message is not a command, whatever it names, and a program's
     // `x => /a/` is not a redirection.
-    const text = carriedText(args.command);
-    const command = blankText(args.command, text.git);
+    const typed =
+      ctx.scratch === undefined
+        ? args.command
+        : withScratchPaths(args.command, ctx.scratch);
+    const text = carriedText(typed);
+    const command = blankText(typed, text.git);
     const shell = blankText(command, text.code);
     // One span scan per command: the target detectors trim a lifted token's
     // substitution closer by span-closer index, and the indirection cues
@@ -440,6 +447,7 @@ export function triggerContextFor(
   // that always challenge under the resolved role. Optional, so the
   // existing call shapes (and their tests) are untouched.
   requires?: string[],
+  scratch?: string,
 ): TriggerContext {
   // HEAD passes the control plane as the third argument; the
   // branch passes the user's home string there (tests rely on both shapes),
@@ -460,7 +468,11 @@ export function triggerContextFor(
     credentials: classes.credentials,
     isDestructive: defaultIsDestructive,
     isNetworkCommand,
+    ...(scratch === undefined ? {} : { scratch }),
     isOutsideWorkspace: (path: string) =>
-      confinePath(workspace, path).rewritten,
+      confinePath(workspace, path).rewritten &&
+      (scratch === undefined ||
+        !isAbsolute(path) ||
+        !isInsideRoot(scratch, resolve(path))),
   };
 }

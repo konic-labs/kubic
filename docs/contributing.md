@@ -102,7 +102,7 @@ The scripts under `scripts/` cover what those tools cannot, each with its own
 | `git-sandbox-gate.test.mjs` | Real-git tests go through the shared sandbox: a direct git spawn reads the developer's own git config. |
 | `license.test.mjs` | MIT on every manifest, the NOTICE attributions, and a permissive license for every runtime dependency in the lockfile. |
 | `build-contract.test.mjs` | The packaging story: the ESM root manifest, the `kubic` bin wrapper loading `dist/kubic.js`, `dist/` ignored, the Node floor. |
-| `kshot/kshot.py` | Screenshots of the real TUI, driven by a scenario (`npm run kshot -- <scenario>`; see [Seeing the TUI](#seeing-the-tui)). Its tests are Python, and `kshot.test.mjs` runs them wherever `python3` is installed. |
+| `kshot/kshot.py` | Screenshots of the real TUI, driven by a scenario (`npm run kshot -- <scenario>`; see [Seeing the TUI](#seeing-the-tui)). `kshot/check.py` compares them with the approved screens (`npm run kshot:check`). Its tests are Python, and `kshot.test.mjs` runs them wherever `python3` is installed. |
 | `art/art.py` | Draws the README's brand art: the banner, the facts strip, the closing band and the feature icons (see [Docs images](#docs-images)). Its tests are Python too, run by `art.test.mjs`. |
 | `docs-images.mjs` | Regenerates every image under `docs/assets/` (`npm run docs:images`); its test checks that each image there has a generator. |
 
@@ -227,6 +227,27 @@ writes as `film.svg`, which plays the frames on a loop. The scenarios in
 and the confirm dialog, the approval card, the context gauge, the session
 tree, and the README's and the docs' images.
 A step that fails writes the screen at that moment as `error.png`.
+
+### Checking every screen
+
+```sh
+npm run kshot:check                       # builds, then compares every screen
+npm run kshot:check -- approval states    # only these scenarios
+npm run kshot:check -- --update           # approves the screens as they are now
+```
+
+`scripts/kshot/check.py` runs the scenarios several at a time and compares each
+snap with its approved screen in `scripts/kshot/approved/`, cell by cell: the
+characters, their colours and their weight. It prints the rows that differ and
+writes `.kshot/report.html`, which shows each changed screen before and after
+with those rows marked. What differs on every run (a clock, a timing, a session
+id, the version, the spinner, the temporary directories) is not compared. It
+needs tmux and Python 3, not Pillow.
+
+Run it after any change to `packages/tui`, look at the report, and commit the
+approved screens you meant to change with the change that caused them. A
+scenario covers each state worth keeping: the tool cards (`states`), 80 columns
+(`narrow`) and `NO_COLOR` (`no-color`) beside the ones above.
 
 The PNG redraws the terminal's grid with a monospace font (JetBrains Mono,
 Menlo, DejaVu Sans Mono or Liberation Mono, or `--font FILE`): layout, glyphs

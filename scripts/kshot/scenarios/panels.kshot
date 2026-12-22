@@ -1,7 +1,7 @@
 # The diff and journal panels over two changed files, Esc, then the confirm
 # dialog that /approvals off opens.
 size 120 40
-sh git init -q . && python3 -c "open('app.py', 'w').write(''.join('line %d\\n' % i for i in range(1, 41)))" && printf 'hello\n' > notes.txt && git add app.py notes.txt && git -c user.email=kshot@example.com -c user.name=kshot commit -qm init
+sh git init -q -b main . && python3 -c "open('app.py', 'w').write(''.join('line %d\\n' % i for i in range(1, 41)))" && printf 'hello\n' > notes.txt && git add app.py notes.txt && git -c user.email=kshot@example.com -c user.name=kshot commit -qm init
 start node $REPO/bin/kubic.js tui
 waitfor faux/echo
 idle

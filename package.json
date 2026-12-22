@@ -43,6 +43,7 @@
     "test:coverage": "vitest run --coverage",
     "test:binary": "node scripts/binary-contract.mjs && node scripts/faux-smoke.mjs",
     "kshot": "npm run build && python3 scripts/kshot/kshot.py",
+    "kshot:check": "npm run build && python3 scripts/kshot/check.py",
     "release:stage": "node scripts/release-stage.mjs",
     "release:contract": "node scripts/pack-install-contract.mjs",
     "release:sign": "node scripts/release-sign.mjs",

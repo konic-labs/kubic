@@ -1,0 +1,22 @@
+# The smallest terminal Kubic is laid out for: 80 columns by 24 rows.
+size 80 24
+sh git init -q -b main . && printf 'hello\n' > notes.txt && git add . && git -c user.email=kshot@example.com -c user.name=kshot commit -qm init
+start node $REPO/bin/kubic.js tui
+waitfor faux/echo
+idle
+snap first-screen
+key C-p
+idle
+snap palette
+key Escape
+idle
+type hello there
+key Enter
+waitfor faux echo: hello there
+idle
+snap after-a-turn
+type faux:tool bash {"command":"rm -rf build"}
+key Enter
+waitfor APPROVAL 10000
+idle 900
+snap approval-card

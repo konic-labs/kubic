@@ -1,0 +1,30 @@
+[0m ■ KUBIC │ kshot-work-ndi74_6d  ⎇ main                     session 01a2…672a │ approvals on │ 04:36 [0m
+[0m                                                                                                    [0m
+[0m  █▄▀ █ █ █▄▄ █ █▀▀                                                                                 [0m
+[0m  █ █ █▄█ █▄█ █ █▄▄    0.1.5 · terminal coding agent by Konic                                       [0m
+[0m                                                                                                    [0m
+[0m  PREFLIGHT                                                                                         [0m
+[0m  ◆ provider     faux/echo  testing provider, no model is called                                    [0m
+[0m  ✓ project      /private/tmp/kshot-work-ndi74_6d  git main · clean                                 [0m
+[0m  ✓ journal      on  every change is recorded; /undo reverts a turn                                 [0m
+[0m  ○ isolation    faux/echo: testing provider, no model is called · Kubic runs in-process with your  [0m
+[0m                 authority: no isolation (files, network, credentials); controls: approvals +       [0m
+[0m                 journal  /safety                                                                   [0m
+[0m                                                                                                    [0m
+[0m  START                                                                                             [0m
+[0m  ⏎  describe a task below        e.g. "run npm test and fix the failing test"                      [0m
+[0m  /  commands     @  attach a file     ^P palette     ?  all keys                                   [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m ┌────────────────────────────────────────────────────────────────────────────────────────────────┐ [0m
+[0m │ › [0;7m [0m                                                                              @ file  / cmd │ [0m
+[0m └────────────────────────────────────────────────────────────────────────────────────────────────┘ [0m
+[0m ● faux/echo · off  │  ctx ────────── 0% of 128k  │  $0.00                                    ready [0m
+[0m ⏎ send   ^J newline   / commands   @ file   ^P palette   ^O diff   ^R journal           ^C ^C quit [0m

@@ -1,0 +1,30 @@
+[0m ■ KUBIC │ kshot-work-ndi74_6d  ⎇ main                                   [1 WAITING] │ approvals on [0m
+[0m ▌ faux:tool bash {"command":"rm -rf build"}                                         you · 04:36:05 [0m
+[0m                                                                                                    [0m
+[0m  ◆ bash  rm -rf build                                                              waiting for you [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m                                                                                                    [0m
+[0m ◆ Waiting for you · 0:01 · ↑ 2.9k ↓ 8 tok · 1 tool                                                 [0m
+[0m ┏━ [APPROVAL] ━ bash ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1 of 1 ━━[0m
+[0m ┃   $ rm -rf build                                                                                 [0m
+[0m ┃                                                                                                  [0m
+[0m ┃   ▲ destructive   it can delete or overwrite files                                               [0m
+[0m ┃   ○ cwd           /private/tmp/kshot-work-ndi74_6d                                               [0m
+[0m ┃                                                                                                  [0m
+[0m ┃   a  allow once    ^S  allow for session    d  deny    c  deny + comment    e  edit command      [0m
+[0m ┃   ?  explain                                                                                     [0m
+[0m ┃   esc = deny                                                                                     [0m
+[0m ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m
+[0m ● faux/echo · off  │  ctx ────────── 2% of 128k  │  $0.00                           needs approval [0m
+[0m PgUp read transcript                                                                    ^C ^C quit [0m

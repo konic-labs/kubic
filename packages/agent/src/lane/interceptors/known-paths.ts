@@ -32,7 +32,11 @@ const ASSIGNMENT = new RegExp(
 // shell of its own; anywhere, `eval` and a sourced file can change a variable.
 const MAY_SKIP = /\b(?:if|case|while|until|for|select|function)\b|[(){}]/;
 // Where a chain of `&&` ends, so that what follows runs whatever came before.
-const CHAIN_END = /[;\n]|\|\||(?<![&<>])&(?![&>])/;
+const CHAIN_END = /[;\n]|\|\||(?<!(?<!\\)[&<>])&(?![&>])/;
+// A chain that starts with the assignment and may end in the background.
+const IN_BACKGROUND = /^[ \t]*(?:&&|\|\|)[\s\S]*(?<!(?<!\\)[&<>])&(?![&>])/;
+// A line that goes on with the one before.
+const GOES_ON = /(?:&&|\|[|&]?)\s*\n$/;
 // Programs that start others without this shell's variables.
 const OTHER_ENVIRONMENT =
   /(?<![\w./-])(?:env|sudo|doas|su|runuser|login|ssh|docker|podman|nerdctl|kubectl|chroot|nsenter|unshare|systemd-run|machinectl)(?![\w./-])/;
@@ -176,9 +180,12 @@ function isCertain(
   step: RegExpExecArray,
 ): boolean {
   const before = command.slice(0, step.index);
-  // Past the separator: a line end is what closes a comment.
-  const code = codeBefore(command, step.index + (step[1] ?? '').length);
-  if (code === undefined || MAY_SKIP.test(code)) return false;
+  // Up to and with the separator, which can be escaped (`\\;`) and is what
+  // closes a comment when it is a line end.
+  const separator = step[1] ?? '';
+  const code = codeBefore(command, step.index + separator.length);
+  if (code === undefined || !code.endsWith(separator)) return false;
+  if (MAY_SKIP.test(code) || GOES_ON.test(code)) return false;
   if (isQuoted(command, name)) return false;
   if (assignments(command, name) !== 1) return false;
   const uses = [
@@ -191,6 +198,7 @@ function isCertain(
   );
   // After a leading `cd <folder>` the step runs: the folder is there, or the
   // write rules judge the command as typed.
+  if (IN_BACKGROUND.test(chain)) return false;
   const chained = step[1] === '&&' && !/^\s*cd +[\w./-]+ *$/.test(before);
   if (chained && CHAIN_END.test(chain)) return false;
   return loopsOver(command, name) === 0 && !readsInto(command, name);

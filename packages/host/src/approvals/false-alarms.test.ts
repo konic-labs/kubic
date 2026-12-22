@@ -195,6 +195,8 @@ describe('a write into the folder for temporary files', () => {
     `echo "it's (fine)"; T=b.json; echo 1 > "$T"`,
     `cat > a.js <<'EOF'\nif (a) { b(); }\n# it's\nEOF\nT=b.json; echo 1 > "$T"`,
     `# it's a check (of b)\nT=b.json; echo 1 > "$T"`,
+    'npm test 2>&1 | tail -3\nT=b.json && node a.js > "$T" 2>&1 && cat "$T"',
+    'node server.js &\nT=b.json; echo 1 > "$T"',
   ])('does not ask: %s', (command) => {
     expect(inScratch(command)).toEqual([]);
   });
@@ -237,6 +239,29 @@ describe('a write into the folder for temporary files', () => {
     `cat > a.sh <<E\nT=a\nE\necho x > "$T/a.txt"`,
     `cat > a.sh <<-'E'\n\tT=a\n\tE\necho x > "$T/a.txt"`,
     `cat <<E <<F\nE\nT=a\nF\necho x > "$T/a.txt"`,
+    `cat > a.sh <<E\n\tE\nT=a\nE\necho x > "$T/a.txt"`,
+    `cat > a.sh <<-E\n  E\nT=a\n\tE\necho x > "$T/a.txt"`,
+    `cat > a.sh <<E\nE \nT=a\nE\necho x > "$T/a.txt"`,
+    // The step is part of what stands before it, and may not run.
+    'true ||\nT=a\necho x > "$T/a.txt"',
+    'false && # why\n\nT=a\necho x > "$T/a.txt"',
+    'true |\nT=a\necho x > "$T/a.txt"',
+    'true |&\nT=a\necho x > "$T/a.txt"',
+    'true || cat <<E ||\nE\nT=a\necho x > "$T/a.txt"',
+    'echo x\\\nT=a\necho x > "$T/a.txt"',
+    'echo \\; T=a; echo x > "$T/a.txt"',
+    'echo \\&& T=a; echo x > "$T/a.txt"',
+    // The whole chain runs in a shell of its own.
+    'T=a && sleep 1 & echo x > "$T/a.txt"',
+    'T=a || true & echo x > "$T/a.txt"',
+    'T=a && echo \\>& echo x > "$T/a.txt"',
+    'T=a || echo \\&& echo x > "$T/a.txt"',
+    `cat > a.sh <<E.x\nE\nT=a\nE.x\necho x > "$T/a.txt"`,
+    `cat > a.sh <<E-1\nE\nT=a\nE-1\necho x > "$T/a.txt"`,
+    `echo $((1<<a))\nif false; then\na\nT=a\nfi\necho x > "$T/a.txt"`,
+    `echo $((1<<a\n))\nif false; then\na\nT=a\nfi\necho x > "$T/a.txt"`,
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: it is shell text
+    'echo ${#a}; if false; then\nT=a\nfi\necho x > "$T/a.txt"',
     `cat <<< "E"; echo '\n; T=a; '; echo x > "$T/a.txt"`,
     'ls # a; T=a; b\necho x > "$T/a.txt"',
     `ls # it's; T=a; it's\necho x > "$T/a.txt"`,

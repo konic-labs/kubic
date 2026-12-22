@@ -9,10 +9,12 @@
 //   (`for f in src/*.js; do sed -i … "$f"; done`).
 //
 // The value is certain when the command sets the variable once, before the
-// first use, as a step of its own that nothing can skip, or that takes every
+// first use, as a step of its own (not as text in quotes, a comment or a
+// here-document) that nothing can skip, or that takes every
 // use with it when it is skipped (`a && t=b && c "$t"`). Every other variable
 // stays as written, and a write to `$x/…` still counts as outside.
 import { join, relative, sep } from 'node:path';
+import { codeBefore } from './code-before.js';
 import { FILE_WORD } from './file-word.js';
 import { withFoundFiles } from './found-files.js';
 
@@ -58,7 +60,8 @@ export function withKnownPaths(command: string, folder?: string): string {
   const scratch = isSessionFolder(command) ? folder : undefined;
   const known = new Map<string, string>();
   if (scratch !== undefined) known.set('TMPDIR', scratch);
-  for (const step of command.matchAll(ASSIGNMENT)) {
+  const steps = [...command.matchAll(ASSIGNMENT)];
+  for (const step of steps.length > MAX_STEPS ? [] : steps) {
     const name = step[2] ?? '';
     const plain = step[5];
     if (plain === undefined && scratch === undefined) continue;
@@ -80,15 +83,21 @@ const LOOP = new RegExp(
 );
 const LOOP_EDGE = /(?<![\w./-])(do|done)(?![\w./-])/g;
 
-// More loops than anybody writes: the command is left as it is.
+// More loops and variables than anybody writes: they stay as they are.
 const MAX_LOOPS = 50;
+const MAX_STEPS = 100;
 
 // Each file of such a loop is as safe to write as the others, so the first
 // one stands for all, and only inside the loop: around it the variable may be
 // empty. Several loops may share a name when all of them are such loops.
 function withLoopFiles(command: string): string {
   const loops = [...command.matchAll(LOOP)];
-  if (loops.length > MAX_LOOPS) return command;
+  if (
+    loops.length > MAX_LOOPS ||
+    loops.some((loop) => codeBefore(command, loop.index) === undefined)
+  ) {
+    return command;
+  }
   const names = new Set(
     loops
       .map((loop) => loop[1] ?? '')
@@ -165,7 +174,10 @@ function isCertain(
   step: RegExpExecArray,
 ): boolean {
   const before = command.slice(0, step.index);
-  if (MAY_SKIP.test(before) || isQuoted(command, name)) return false;
+  // Past the separator: a line end is what closes a comment.
+  const code = codeBefore(command, step.index + (step[1] ?? '').length);
+  if (code === undefined || MAY_SKIP.test(code)) return false;
+  if (isQuoted(command, name)) return false;
   if (assignments(command, name) !== 1) return false;
   const uses = [
     ...command.matchAll(new RegExp(String.raw`\$\{?${name}\b`, 'g')),

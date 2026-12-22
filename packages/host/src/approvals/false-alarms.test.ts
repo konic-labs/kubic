@@ -186,6 +186,11 @@ describe('a write into the folder for temporary files', () => {
     'F=.check.json; echo {} > "$F"; rm "$F"',
     'npm test && T=$(mktemp -d) && node a.js 2>&1 | tee "$T/out"',
     `D=${root}/repo/src; echo x > "$D/../a.txt"`,
+    // The braces, quotes and here-documents before the step are only text.
+    `printf '{"a":1}' > a.json; T=b.json; echo 1 > $T; rm $T`,
+    `echo "it's (fine)"; T=b.json; echo 1 > "$T"`,
+    `cat > a.js <<'EOF'\nif (a) { b(); }\n# it's\nEOF\nT=b.json; echo 1 > "$T"`,
+    `# it's a check (of b)\nT=b.json; echo 1 > "$T"`,
   ])('does not ask: %s', (command) => {
     expect(inScratch(command)).toEqual([]);
   });
@@ -214,8 +219,31 @@ describe('a write into the folder for temporary files', () => {
     'T=$(mktemp -d /etc/x.XXX); echo x > $T/a.txt',
     'T=$(mktemp -d); echo x > $U/a.txt',
     'echo x > $T/a.txt',
+    // Text that reads like a step sets nothing.
+    `echo 'a; T=a; b'; echo x > "$T/a.txt"`,
+    `echo "a; T=a; b"; echo x > "$T/a.txt"`,
+    `echo "$(echo "; T=a; ")"; echo x > "$T/a.txt"`,
+    'echo `true; T=a; true`; echo x > "$T/a.txt"',
+    `cat > a.sh <<E\nT=a\nE\necho x > "$T/a.txt"`,
+    `cat > a.sh <<-'E'\n\tT=a\n\tE\necho x > "$T/a.txt"`,
+    `cat <<E <<F\nE\nT=a\nF\necho x > "$T/a.txt"`,
+    `cat <<< "E"; echo '\n; T=a; '; echo x > "$T/a.txt"`,
+    'ls # a; T=a; b\necho x > "$T/a.txt"',
+    `ls # it's; T=a; it's\necho x > "$T/a.txt"`,
+    `echo $'a\\'; T=a; \\'b'; echo x > "$T/a.txt"`,
+    `echo "; for T in a b; do "; echo x > "$T/a.txt"; echo "; done"`,
+    `cat <<E\nfor T in a b; do\nE\necho x > "$T/a.txt"\ncat <<E\ndone\nE`,
   ])('asks: %s', (command) => {
     expect(inScratch(command)).toEqual(['outside-write']);
+  });
+
+  it('reads a command full of variables quickly', () => {
+    const many = Array.from({ length: 10_000 }, (_, at) => `v${at}=b;`);
+    const started = performance.now();
+    expect(inScratch(`${many.join('')} echo x > "$v1/a"`)).toEqual([
+      'outside-write',
+    ]);
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   // The variable is empty, or names another folder, by the time it is used.

@@ -175,14 +175,15 @@ describe('summary honesty on the durable lane', () => {
     );
   });
 
-  it('trims and truncates the assistant text to 500 columns', async () => {
+  it('reports the whole answer, trimmed, however long it is', async () => {
+    const answer = `# Review\n\n${'one finding per line\n'.repeat(5000)}done`;
     const result = await runHeadlessPrompt(
       'do it',
       {},
-      { ...deps(), models: fauxModels([`  ${'z'.repeat(600)}  `]) },
+      { ...deps(), models: fauxModels([`  ${answer}  \n`]) },
     );
     expect(result.terminus).toBe('completed');
-    expect(result.summary).toBe('z'.repeat(500));
+    expect(result.summary).toBe(answer);
   });
 
   it('maps a failed turn to its -derived terminus and message', async () => {

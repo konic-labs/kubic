@@ -17,6 +17,8 @@ describe('a search pattern is not a write into Kubic state', () => {
     'for f in a.js b.js; do cat "$f"; done\ngrep -c \'=> .*\' a.js',
     "grep -rn 'rm .kubic/journal' docs",
     "grep -n '=> .*$' src/a.js",
+    "grep -v '=> .*' src/a.js > out.txt",
+    "grep -v '=> .*' src/a.js 2>/dev/null",
     "egrep '> .kubic/audit' docs/a.md; fgrep '> .kubic/audit' docs/a.md",
   ])('%s', (command) => {
     expect(refusal(command)).toBeUndefined();
@@ -27,6 +29,22 @@ describe('a search pattern is not a write into Kubic state', () => {
     "grep 'x' a.js > .kubic/journal/index.jsonl",
     "grep '=> .*' a.js | tee .kubic/audit/a",
     "grep '=> .*' a.js; echo x > .kubic/sessions/a",
+    // Its target can be quoted like any other word.
+    "grep x a.js > '.kubic/journal/a'",
+    'grep x a.js >> ".kubic/audit/a"',
+    "rg -q x a.js 2> '.kubic/sessions/a'",
+    'grep x a.js > .kubic/"journal"/a',
+    "grep > '.kubic/journal/a' x a.js",
+    "grep x a.js >| '.kubic/journal/a'",
+    "grep x a.js &> '.kubic/journal/a'",
+    "grep x a.js >& '.kubic/journal/a'",
+    "grep x < a.js > '.kubic/journal/a'",
+    // `>|` and `>&` are redirects, not the start of another command.
+    'echo x >| grep x=1 cp f .kubic/"journal"/k',
+    'echo x >& grep x=1 cp f .kubic/"journal"/k',
+    'echo x &> grep x=1 cp f .kubic/"journal"/k',
+    "grep '=> .*' a.js | tee '.kubic/audit/a'",
+    "if grep -q '=> .*' a.js; then echo x > '.kubic/audit/a'; fi",
     // Quoted text that runs, or that can run later.
     "bash -c 'echo x > .kubic/journal/a'",
     'bash -c "grep \'a\' f > .kubic/journal/a"',

@@ -47,6 +47,7 @@ async function rig(options: {
       : never
     : never;
   requires?: string[];
+  scratch?: string;
 }): Promise<Rig> {
   const dir = mkdtempSync(join(tmpdir(), 'kubic-approvals-steer-'));
   made.push(dir);
@@ -56,6 +57,7 @@ async function rig(options: {
     workspace: dir,
     sessionDir: join(dir, 'session'),
     ...(options.requires === undefined ? {} : { requires: options.requires }),
+    ...(options.scratch === undefined ? {} : { scratch: options.scratch }),
     answer: async (request) => {
       asks.push(request);
       return options.answer(request, asks.length);
@@ -108,6 +110,60 @@ describe('deny with a comment', () => {
       expect(records.at(-1)?.reason).toBe(
         'denied by the user: use git clean -n first',
       );
+    } finally {
+      await r.lane.cleanup();
+    }
+  });
+});
+
+describe('what an ask points at', () => {
+  it('marks the part that asks, and its safe version runs with no more asks', async () => {
+    const command = `ls && node --version > /tmp/kubic-steer-${process.pid}`;
+    const r = await rig({
+      scratch: '/var/folders/k/kubic-Ab12',
+      answer: (request) => ({
+        approved: true,
+        by: 'allow-once',
+        edited: { command: request.scratchVersion?.command ?? 'none' },
+      }),
+      responses: [
+        fauxToolUse([fauxToolCall('bash', { command })]),
+        fauxAssistantMessage('ok'),
+      ],
+    });
+    try {
+      await r.turn('go');
+      expect(r.asks).toHaveLength(1);
+      const [ask] = r.asks;
+      expect(ask?.cause?.breaks.map((at) => command.slice(at))).toEqual([
+        command.slice('ls && '.length),
+      ]);
+      expect(
+        ask?.cause?.hits.map(([from, to]) => command.slice(from, to)),
+      ).toEqual([`> /tmp/kubic-steer-${process.pid}`]);
+      expect(ran(r.env)).toContain(
+        `node --version > $TMPDIR/kubic-steer-${process.pid}`,
+      );
+    } finally {
+      await r.lane.cleanup();
+    }
+  });
+
+  it('points nowhere when the card does not show the command as typed', async () => {
+    const key = `sk-${'a1B2'.repeat(12)}`;
+    const r = await rig({
+      answer: () => ({ approved: false, reason: 'no' }),
+      responses: [
+        fauxToolUse([
+          fauxToolCall('bash', { command: `KEY=${key} && rm -rf /tmp/x` }),
+        ]),
+        fauxAssistantMessage('ok'),
+      ],
+    });
+    try {
+      await r.turn('go');
+      expect(r.asks[0]?.command).not.toContain(key);
+      expect(r.asks[0]).not.toHaveProperty('cause');
     } finally {
       await r.lane.cleanup();
     }

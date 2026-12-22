@@ -85,8 +85,9 @@ outside the workspace or touches credentials, Kubic stops and asks:
 
 ![The approval card for rm -rf dist: marked destructive, with the keys to allow once, allow for the session, deny, deny with a comment, edit the command or ask for an explanation.](assets/tui/approval-card.svg)
 
-`a` allows it once, `Ctrl+S` allows it for the session, and `d` or `Esc`
-denies it. `?` asks the model to explain the call. See
+The card marks the words of the command that made it ask. `a` allows it once,
+`Ctrl+S` allows it for the session, and `d` or `Esc` denies it. `?` asks the
+model to explain the call. See
 [approvals](cli/approvals.md) for what asks and why.
 
 ## Come back later

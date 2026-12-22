@@ -20,6 +20,7 @@
 // question. It reports what the USER pressed, and `deny` is what it reports
 // when nobody can press anything.
 
+import { sanitizeRequest } from './approval-sanitize.js';
 import type {
   ApprovalAction,
   ApprovalDecision,
@@ -28,15 +29,14 @@ import type {
 } from './approval-view.js';
 import {
   APPROVAL_ARMING_MS,
-  APPROVAL_DEFAULT_KEYS,
   APPROVAL_IMMEDIATE_KEY,
   APPROVAL_QUIET_MS,
   APPROVAL_REPEAT_MS,
   approvalKeyConflicts,
   approvalKeyProblems,
   resolveApprovalKey,
+  resolvedBindings,
 } from './approval-view.js';
-import { sanitizeLaneText } from './lane-text.js';
 import { matchesKey } from './tui-boundary.js';
 
 // The reason recorded when the session cannot collect a verdict. Named
@@ -178,58 +178,6 @@ interface PendingAsk {
   // Detaches the abort listener an ask installed. A settled ask
   // must not react to a signal that fires later.
   detach?: () => void;
-}
-
-// Sanitise a request at ingress: capability, tool name, command, paths and
-// justification are all model/tool-supplied strings, and renderApprovalLines
-// renders them raw (its own tests pin that). Cleaning here means every render
-// path downstream — the card and the transcript — is covered by one choke point.
-function sanitizeRequest(request: SurfaceRequest): SurfaceRequest {
-  const paths =
-    request.paths === undefined
-      ? undefined
-      : request.paths.map((path) => sanitizeLaneText(path));
-  return {
-    ...request,
-    capability: sanitizeLaneText(request.capability),
-    toolName: sanitizeLaneText(request.toolName),
-    ...(request.command === undefined
-      ? {}
-      : { command: sanitizeLaneText(request.command) }),
-    ...(paths === undefined ? {} : { paths }),
-    ...(request.justification === undefined
-      ? {}
-      : { justification: sanitizeLaneText(request.justification) }),
-    ...(request.summary === undefined
-      ? {}
-      : { summary: sanitizeLaneText(request.summary) }),
-    ...(request.preview === undefined
-      ? {}
-      : { preview: sanitizePreview(request.preview) }),
-  };
-}
-
-// A preview carries file content — untrusted like the rest.
-// Each diff row is cleaned after its number prefix, so tabs expand from the
-// content's own first column.
-function sanitizePreview(
-  preview: NonNullable<SurfaceRequest['preview']>,
-): NonNullable<SurfaceRequest['preview']> {
-  if (preview.kind === 'write') {
-    return { ...preview, preview: sanitizeLaneText(preview.preview) };
-  }
-  return {
-    ...preview,
-    text: preview.text
-      .split('\n')
-      .map((row) => {
-        const hit = /^([-+ ] *\d+ )(.*)$/u.exec(row);
-        return hit === null
-          ? sanitizeLaneText(row)
-          : `${hit[1]}${sanitizeLaneText(hit[2] ?? '')}`;
-      })
-      .join('\n'),
-  };
 }
 
 function decisionFor(action: ApprovalAction): ApprovalDecision {
@@ -464,6 +412,16 @@ export function createApprovalSurface(
       if (action === 'allow-edits' && current.request.batchable !== true) {
         return false;
       }
+      if (action === 'use-scratch') {
+        const version = current.request.scratchVersion;
+        if (version === undefined) return false;
+        settle(current, {
+          approved: true,
+          by: 'allow-once',
+          edited: { command: version.command },
+        });
+        return true;
+      }
       settle(current, decisionFor(action));
       return true;
     },
@@ -567,21 +525,8 @@ export function createApprovalSurface(
       if (problem !== undefined) throw new Error(problem);
       return true;
     },
-    keys: (): Record<ApprovalAction, readonly string[]> => ({
-      'allow-once': [
-        ...(overrides?.['allow-once'] ?? APPROVAL_DEFAULT_KEYS['allow-once']),
-      ],
-      'allow-session': [
-        ...(overrides?.['allow-session'] ??
-          APPROVAL_DEFAULT_KEYS['allow-session']),
-      ],
-      deny: [...(overrides?.deny ?? APPROVAL_DEFAULT_KEYS.deny)],
-      comment: [...(overrides?.comment ?? APPROVAL_DEFAULT_KEYS.comment)],
-      edit: [...(overrides?.edit ?? APPROVAL_DEFAULT_KEYS.edit)],
-      'allow-edits': [
-        ...(overrides?.['allow-edits'] ?? APPROVAL_DEFAULT_KEYS['allow-edits']),
-      ],
-    }),
+    keys: (): Record<ApprovalAction, readonly string[]> =>
+      resolvedBindings(overrides),
     // Delegates to ask() so the sanitiser, the queue and the abort path are
     // always in the path. `seat` is also the value runTuiCommand hands the
     // boot (and what the host's service calls with its own AbortSignal).

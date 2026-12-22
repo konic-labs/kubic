@@ -1,0 +1,20 @@
+{
+  "provider": "demo",
+  "model": "scripted",
+  "replies": [
+    {
+      "text": "I'll count them.",
+      "tools": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "ls src && wc -l src/slug.js > /tmp/kubic-kshot-lines.txt && cat /tmp/kubic-kshot-lines.txt"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The module has a handful of lines."
+    }
+  ]
+}

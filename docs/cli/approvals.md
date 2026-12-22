@@ -10,12 +10,12 @@
 
 A challenged call turns the editor into an **approval card** instead of being
 refused: an amber frame with the
-`APPROVAL` badge, the tool and `1 of N`; the exact command (`$ …`, its
-destructive words bold) — or, for an `edit` or `write`, the diff it would make
-against the file on disk (`+A −R` in the frame); one plain-language row for the
-reason (`▲ destructive   it can delete or overwrite files`), the working
-directory (and, for a file change, that the journal keeps the old file), the
-next waiting ask (`next: …`), and the keys. `?` opens the model's own
+`APPROVAL` badge, the tool and `1 of N`; the exact command (`$ …`, see
+[what in the command asks](#what-in-the-command-asks)) — or, for an `edit` or
+`write`, the diff it would make against the file on disk (`+A −R` in the
+frame) and one plain-language row for the reason; the working directory (and,
+for a file change, that the journal keeps the old file), the next waiting ask
+(`next: …`), and the keys. `?` opens the model's own
 explanation. The transcript above stays readable — `PgUp` scrolls it — while
 the header shows `1 WAITING`, the call's card `◆ waiting for you` and the
 status line `needs approval`. Each capability a call trips is asked on its
@@ -104,6 +104,37 @@ cannot produce — and `d` or `Esc` denies. The keys live in the approval key
 registry, which refuses a map where two actions share a key, allow-session
 is a prose key, or an approval key shadows one of the global keys.
 
+### What in the command asks
+
+Agents chain commands, and often one part of the chain is why Kubic asks. Each
+part (after `&&`, `||`, `;`, `&` or a line end) gets a line of its own, the
+words that ask are marked, and the reason stands under them:
+
+```text
+$ npm run build &&
+  node dist/cli.js report > /tmp/report.txt &&
+                          └ writes outside ~/code/acme-web
+  head -40 /tmp/report.txt
+
+t  run it with $TMPDIR/report.txt instead   this session’s own folder, no question asked
+```
+
+Kubic finds the words by asking its own check again about each part alone, and
+then about that part without one of its words. The marks are display only: they
+change nothing about what is allowed, and `a` still allows the whole command.
+When the check does not point at one place — a here-document, an unclosed
+quote, a very long command, a redacted value, or parts that ask only together
+(`t=/etc; echo a > $t/a`) —
+the card shows the command as it was typed, with its destructive words bold and
+the reason in a row of its own (`▲ destructive   it can delete or overwrite
+files`).
+
+`t` is there when the command asks only because it makes files in `/tmp`, and
+the same command with those files in the session's own temporary folder
+(`$TMPDIR`) would ask nothing. It is not offered when the file or folder is in
+`/tmp` already, when the path is inside single quotes, or when another part of
+the command would still ask.
+
 ### The card's keys
 
 - **`a`, allow once**: this call only, after the arming delay and the quiet
@@ -133,6 +164,9 @@ is a prose key, or an approval key shadows one of the global keys.
   once, and an emptied one is not accepted. The call's result opens with
   `[edited by the user — ran: <yours> (proposed: <the model's>)]`, so neither
   the model nor the transcript takes it for the proposed command's output.
+- **`t`, run it in the session's folder** (only when the card shows its row):
+  the same as editing the command to that version. It is judged again from the
+  start, and the result names what ran.
   Nothing is latched; the ledger records both commands.
 - **`v`**: shows the next page of a command too tall for the card, or an
   edit's whole diff. It never decides.

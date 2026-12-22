@@ -14,14 +14,16 @@ import type { Component } from './tui-boundary.js';
 import { matchesKey } from './tui-boundary.js';
 
 // `comment` denies with the operator's words, `edit` rewrites a
-// command before allowing it, `allow-edits` approves the turn's edits.
+// command before allowing it, `allow-edits` approves the turn's edits,
+// `use-scratch` runs the version that writes to the session's own folder.
 export type ApprovalAction =
   | 'allow-once'
   | 'allow-session'
   | 'deny'
   | 'comment'
   | 'edit'
-  | 'allow-edits';
+  | 'allow-edits'
+  | 'use-scratch';
 
 // Structural request: the fields the dialog renders. The host owns the
 // trigger/policy truth; the view never classifies, only presents.
@@ -41,6 +43,15 @@ export interface ApprovalViewRequest {
   // The host's word on which steering answers this ask takes.
   readonly editable?: boolean;
   readonly batchable?: boolean;
+  // Where in `command` the ask comes from, as offsets into it: where each
+  // chained part after the first starts, and the words that ask.
+  readonly cause?: {
+    readonly breaks: readonly number[];
+    readonly hits: ReadonlyArray<readonly [number, number]>;
+  };
+  // The command with its files in the session's own folder, which asks nothing,
+  // and the place it writes to.
+  readonly scratchVersion?: { readonly command: string; readonly path: string };
 }
 
 export type ApprovalDecision =
@@ -100,6 +111,7 @@ export const APPROVAL_DEFAULT_KEYS: Record<
   comment: ['c'],
   edit: ['e'],
   'allow-edits': ['shift+a'],
+  'use-scratch': ['t'],
 };
 
 // Decision keys are ignored for this long after a request
@@ -136,9 +148,10 @@ const ACTION_ORDER: ReadonlyArray<ApprovalAction> = [
   'comment',
   'edit',
   'allow-edits',
+  'use-scratch',
 ];
 
-function resolvedBindings(
+export function resolvedBindings(
   overrides?: ApprovalKeyOverrides,
 ): Record<ApprovalAction, readonly ApprovalKeyId[]> {
   return {
@@ -151,6 +164,8 @@ function resolvedBindings(
     edit: overrides?.edit ?? APPROVAL_DEFAULT_KEYS.edit,
     'allow-edits':
       overrides?.['allow-edits'] ?? APPROVAL_DEFAULT_KEYS['allow-edits'],
+    'use-scratch':
+      overrides?.['use-scratch'] ?? APPROVAL_DEFAULT_KEYS['use-scratch'],
   };
 }
 

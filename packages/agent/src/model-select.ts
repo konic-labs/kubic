@@ -97,15 +97,24 @@ export function defaultModelOf(
   const all = models.getModels(provider);
   const curated = CURATED_DEFAULTS[provider];
   if (curated === undefined) return all[0] as AnyModel | undefined;
+  // A fetched model list adds models, and none of them becomes the default
+  // before a Kubic is released with it.
+  const released = builtinProviders()
+    .find(({ id }) => id === provider)
+    ?.getModels();
+  const own = all.filter(({ id }) =>
+    released?.some((model) => model.id === id),
+  );
+  const choices = own.length > 0 ? own : all;
   for (const id of curated) {
-    const hit = all.find((model) => model.id === id);
+    const hit = choices.find((model) => model.id === id);
     if (hit !== undefined) return hit as AnyModel;
   }
-  const capable = all.find(
+  const capable = choices.find(
     (model) =>
       !NOT_A_DEFAULT.test(model.id) && (model.contextWindow ?? 0) >= 128_000,
   );
-  return (capable ?? all[0]) as AnyModel | undefined;
+  return (capable ?? choices[0]) as AnyModel | undefined;
 }
 
 // A model newer than this Kubic is one command away. Not for a models.json

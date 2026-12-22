@@ -68,7 +68,7 @@ async function fetchList(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     },
   );
-  if (response.status === 404) return undefined;
+  if (response.status === 404 || response.status === 501) return undefined;
   if (!response.ok) throw new Error(`pi.dev answered ${response.status}`);
   const published = Date.parse(response.headers.get('last-modified') ?? '');
   if (Number.isNaN(published)) throw new Error('pi.dev sent an undated list');

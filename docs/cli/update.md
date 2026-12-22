@@ -46,10 +46,12 @@ no new models: groq
   the built-in lists. A Kubic with another Pi version, or with newer built-in
   lists, ignores it.
 - A list adds models and corrects prices and limits. It cannot change where
-  requests go: a model with an address or an API that its provider does not use
-  is left out, and so is one for images or other work Kubic does not do.
-- No model disappears, and the default model stays the same. To use a new one,
-  choose it: `kubic run --model anthropic/claude-opus-5-6`, `/model` in the terminal
+  requests go, their headers, or which other model may answer: a model with an
+  address or an API that its provider does not use is left out, and routing
+  settings come only from the built-in list. Models for images and other work
+  Kubic does not do are left out too.
+- No model disappears, and the default model stays the same until a Kubic
+  release changes it. To use a new one, choose it: `kubic run --model anthropic/claude-opus-5-6`, `/model` in the terminal
   UI, or `[model]` in the [configuration](configuration.md).
 - Providers from your own `models.json` have the models you list there.
 

@@ -527,6 +527,18 @@ describe('a model refusal names the real source of the pin', () => {
     );
   });
 
+  it('names that layer when it suggests a similar model, too', async () => {
+    expect(
+      await refusal(
+        cliConfig({
+          [PROJECT]: '[model]\nprovider = "anthropic"\nid = "claude-y"\n',
+        }),
+      ),
+    ).toMatch(
+      /provider 'anthropic' \(\[model\] in project config\); did you mean 'claude-x'\? or, for a newer model/,
+    );
+  });
+
   it('labels an unknown provider the same way', async () => {
     expect(
       await refusal(cliConfig({}, { env: { KUBIC_MODEL: 'nope/zzz-1' } })),

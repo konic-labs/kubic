@@ -4,12 +4,16 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { selectModel } from '@kubic/agent/model-select';
-import { builtinProviders, PI_AI_VERSION } from '@kubic/agent/pi-boundary';
+import { defaultModelOf, selectModel } from '@kubic/agent/model-select';
+import {
+  builtinProviders,
+  createModels,
+  PI_AI_VERSION,
+} from '@kubic/agent/pi-boundary';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { assembleModels } from './catalogue.js';
-import { modelListsPath, usableModels } from './model-lists.js';
+import { modelListsPath, usableModels, withModelList } from './model-lists.js';
 import { refreshModelLists } from './refresh-lists.js';
 
 const KEYS = { ANTHROPIC_API_KEY: 'x', GROQ_API_KEY: 'x' };
@@ -88,6 +92,54 @@ describe('a fetched model list', () => {
     expect(await pick()).toBe(before);
   });
 
+  it('keeps the default even when Kubic would prefer a fetched model', () => {
+    // `devstral-latest` is Kubic's first choice for Mistral, and not in the
+    // built-in list.
+    const mistral = provider('mistral');
+    const peer = mistral.getModels()[0];
+    const models = createModels({});
+    models.setProvider(mistral);
+    const before = defaultModelOf(models, 'mistral')?.id;
+    const fetched = {
+      ...NEW_MODEL,
+      id: 'devstral-latest',
+      api: peer?.api,
+      baseUrl: peer?.baseUrl,
+    };
+    models.setProvider(
+      withModelList(mistral, { publishedAt: '', models: [fetched] }),
+    );
+    expect(models.getModel('mistral', 'devstral-latest')).toBeDefined();
+    expect(before).toBeDefined();
+    expect(defaultModelOf(models, 'mistral')?.id).toBe(before);
+  });
+
+  it('takes flags from a list, never a route or a stand-in model', () => {
+    const anthropic = provider('anthropic');
+    const own = anthropic
+      .getModels()
+      .find((model) => model.compat && 'allowedFallbackModels' in model.compat);
+    const compat = {
+      supportsStrictTools: false,
+      openRouterRouting: { only: ['elsewhere'] },
+      allowedFallbackModels: [{ provider: 'anthropic', model: 'dear' }],
+    };
+    const [known, added] = usableModels(anthropic, [
+      { ...NEW_MODEL, id: own?.id, compat },
+      { ...NEW_MODEL, compat },
+    ]);
+    expect(added?.compat).toEqual({ supportsStrictTools: false });
+    const { allowedFallbackModels } = { ...own?.compat } as Record<
+      string,
+      unknown
+    >;
+    expect(allowedFallbackModels).toBeDefined();
+    expect(known?.compat).toEqual({
+      supportsStrictTools: false,
+      allowedFallbackModels,
+    });
+  });
+
   it.each([
     ['another address', { baseUrl: 'https://example.com' }],
     ['an API the provider does not use', { api: 'openai-completions' }],
@@ -102,6 +154,8 @@ describe('a fetched model list', () => {
     ['a price with a part missing', { cost: { input: 1, output: 1 } }],
     ['an unknown kind of input', { input: ['text', 'smell'] }],
     ['details that are no object', { compat: 'all' }],
+    ['a thinking level that is no text', { thinkingLevelMap: { low: {} } }],
+    ['a limit that is no number', { inputLimits: { images: 'many' } }],
   ])('leaves out an entry with %s', (_what, change) => {
     expect(
       usableModels(provider('anthropic'), [{ ...NEW_MODEL, ...change }]),

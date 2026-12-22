@@ -3,9 +3,9 @@
 // one is as old as the Pi release inside this Kubic.
 //
 // A list comes from a server, so an entry only describes a model. Where a
-// request goes and which headers it carries stay what the built-in provider
-// does already: an entry with an address or an API that provider does not use
-// is left out.
+// request goes, which headers it carries and which other model may answer it
+// stay what the built-in provider does already: an entry with an address or an
+// API that provider does not use is left out.
 
 import { join } from 'node:path';
 import type { builtinProviders } from '@kubic/agent/pi-boundary';
@@ -46,25 +46,40 @@ const isLabel = (value: unknown): value is string =>
 const isCount = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) > 0;
 
-// Every number in a price, its tiers included.
-function isPrice(value: unknown): boolean {
+// Numbers and nothing else, at any depth: a price with its tiers, a limit.
+function isAmounts(value: unknown): boolean {
   if (typeof value === 'number') return Number.isFinite(value) && value >= 0;
   return (
     typeof value === 'object' &&
     value !== null &&
-    Object.values(value).every(isPrice)
+    Object.values(value).every(isAmounts)
   );
 }
 
 const PRICES = ['input', 'output', 'cacheRead', 'cacheWrite'];
 const INPUTS: readonly unknown[] = ['text', 'image'];
-// What an entry may leave out, each an object Pi's request code reads.
-const DETAILS = [
-  'compat',
-  'thinkingLevelMap',
-  'inputLimits',
-  'promptCache',
-] as const;
+// What an entry may leave out, and what each may hold.
+const DETAILS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  compat: isFields,
+  thinkingLevelMap: (value) =>
+    isFields(value) &&
+    Object.values(value).every((level) => level === null || isLabel(level)),
+  inputLimits: isAmounts,
+  promptCache: isAmounts,
+};
+
+// `compat` says how a model wants to be asked. Its simple flags come from the
+// list. The rest routes a request (the hosts OpenRouter may use, the model
+// that answers instead), so it comes from the built-in entry or not at all.
+function compatOf(fetched: Fields, own: unknown): Fields {
+  const isFlag = ([, value]: [string, unknown]) => typeof value !== 'object';
+  return Object.fromEntries([
+    ...Object.entries(fetched).filter(isFlag),
+    ...Object.entries(isFields(own) ? own : {}).filter(
+      (entry) => !isFlag(entry),
+    ),
+  ]);
+}
 
 const endpointOf = (model: { api?: unknown; baseUrl?: unknown }): string =>
   `${model.api} ${model.baseUrl}`;
@@ -93,16 +108,24 @@ export function usableModels(
       !input.every((kind) => INPUTS.includes(kind)) ||
       !isFields(cost) ||
       !PRICES.every((key) => typeof cost[key] === 'number') ||
-      !isPrice(cost) ||
-      DETAILS.some((key) => entry[key] !== undefined && !isFields(entry[key]))
+      !isAmounts(cost) ||
+      Object.entries(DETAILS).some(
+        ([key, holds]) => entry[key] !== undefined && !holds(entry[key]),
+      )
     ) {
       continue;
     }
     const known: Record<string, unknown> = { ...byId.get(id) };
-    for (const key of DETAILS) {
+    const compat = compatOf(
+      isFields(entry.compat) ? entry.compat : {},
+      known.compat,
+    );
+    for (const key of Object.keys(DETAILS)) {
       delete known[key];
       if (entry[key] !== undefined) known[key] = entry[key];
     }
+    if (Object.keys(compat).length > 0) known.compat = compat;
+    else delete known.compat;
     usable.push({
       ...known,
       id,

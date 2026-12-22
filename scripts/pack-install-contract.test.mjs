@@ -99,6 +99,8 @@ describe('updateSaysProblems', () => {
     assert.deepEqual(updateSaysProblems(said, want), []);
     assert.equal(updateSaysProblems({ ...said, code: 1 }, want).length, 1);
     assert.equal(updateSaysProblems(said, 'something else').length, 1);
+    assert.deepEqual(updateSaysProblems(said, want, '  …'), []);
+    assert.equal(updateSaysProblems(said, want, 'no lists').length, 1);
   });
 });
 

@@ -50,6 +50,7 @@ const ROUTES: readonly (readonly [string, readonly string[], RunnerKey])[] = [
   ['policy', ['--tool', 'shell'], 'policy'],
   ['config', ['--json'], 'config'],
   ['trust', [], 'trust'],
+  ['update', ['--check'], 'update'],
   ['audit', [], 'audit'],
   ['eval', ['--suite', 'swe-bench-mini', '--task', 'p'], 'eval'],
   ['benchmark', [], 'benchmark'],
@@ -60,6 +61,7 @@ const ROUTES: readonly (readonly [string, readonly string[], RunnerKey])[] = [
 // Commands migrated to real commander definitions (commands/*.ts): their
 // runner receives the parsed options for the ROUTES argv, never argv.
 const PARSED: Readonly<Record<string, unknown>> = {
+  update: { check: true },
   sessions: { command: 'list' },
   models: { json: true },
   run: { prompt: 'hi' },
@@ -105,9 +107,9 @@ function refusedConfigWithoutReason(): CliConfigResult {
 }
 
 describe('dispatch routing', () => {
-  it('pins the roster: 23 commands, 17 runners, every runner exercised', () => {
-    expect(ROUTES).toHaveLength(23);
-    expect(RUNNER_KEYS).toHaveLength(17);
+  it('pins the roster: 24 commands, 18 runners, every runner exercised', () => {
+    expect(ROUTES).toHaveLength(24);
+    expect(RUNNER_KEYS).toHaveLength(18);
     const routed = new Set(ROUTES.map(([, , key]) => key));
     expect([...routed].sort()).toEqual([...RUNNER_KEYS].sort());
   });
@@ -444,7 +446,7 @@ describe('config refusal', () => {
     'eval',
     'benchmark',
   ];
-  const REPORTING = ['config', 'doctor', 'skills', 'trust'];
+  const REPORTING = ['config', 'doctor', 'skills', 'trust', 'update'];
 
   it('pins gate membership: the gate is exactly the refused commands', () => {
     // A new command whose runner reads cliConfig.runtime must join the

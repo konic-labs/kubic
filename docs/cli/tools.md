@@ -277,6 +277,10 @@ lower case alike, and the header then shows the pattern as `/retry/i`.
   text bound rather than by the largest file in the tree. Because an
   unsearched text candidate can hide matches, this one *does* mark the
   result `truncated`, with a notice naming the bound.
+- **A pattern that backtracks cannot hang the session**: `(a+)+$` on a long
+  line of a's would hold Kubic for hours. A file the pattern does not finish
+  within half a second is left where it is stuck, the matches found so far are
+  kept, and the notice names the file. After three such files the search ends.
 - **The whole result stays within 51200 bytes** (`GREP_RESULT_MAX_BYTES`,
   read's output cap): matches are added while they fit, the search stops at
   the last whole line, and the header names `output cap 51200B reached`.

@@ -85,7 +85,7 @@ content = false
 [cost]
 team = "platform"
 
-[providers.azure-openai-responses]
+[providers.azure]
 region = "westeurope"
 
 [sandbox]

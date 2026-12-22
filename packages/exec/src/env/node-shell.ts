@@ -138,7 +138,7 @@ const RELEASED: OutputChunk = { text: '', bytes: 0 };
 // Chunks are kept as they arrive and cut to the cap when the text is read, so
 // a stream past the cap costs one copy per read, not one per chunk. Whole
 // chunks the cap has passed are let go as they are pushed: between reads the
-// retained chunks stay below the cap plus one chunk.
+// retained chunks stay below twice the cap plus one chunk.
 /** @internal */
 export class OutputAccumulator {
   private readonly cap: number;

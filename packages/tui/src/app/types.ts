@@ -144,8 +144,8 @@ export interface TuiInputResult {
 // into the conversation's inbox (pi-durable `whenBusy: 'followUp'`) — the app
 // must NOT echo it as a pending turn; the queued row does that. `refused` means
 // no lane could take it at all (the session has no lane); the loop has put the
-// reason on the footer. adds `command`: the draft was a TUI command (`/image`),
-// which ran — nothing is echoed and nothing is restored.
+// reason on the footer. `command` means the draft was a slash command, which
+// ran: nothing is echoed and nothing is restored.
 export type TuiSubmitOutcome = 'accepted' | 'queued' | 'refused' | 'command';
 
 // The keys handleInput claims before the editor live in the keybinding

@@ -17,9 +17,12 @@ import {
   setTuiTheme,
   ThemeError,
 } from '@kubic/tui/theme';
-import type { TuiSubmitOutcome } from '@kubic/tui/tui-app';
 import type { TuiContext } from '../context.js';
-import { refuse, type TuiCommandTable } from './handler.js';
+import {
+  refuse,
+  type TuiCommandOutcome,
+  type TuiCommandTable,
+} from './handler.js';
 
 // `/theme [name]` — the built-ins and the configured theme
 // file, previewed live as the selection moves; ⏎ keeps it for this
@@ -32,7 +35,7 @@ export const appearanceCommands: TuiCommandTable = {
   },
 };
 
-function openThemePicker(ctx: TuiContext, argument: string): TuiSubmitOutcome {
+function openThemePicker(ctx: TuiContext, argument: string): TuiCommandOutcome {
   const choices = themeChoices(ctx);
   if (argument !== '') {
     if (!choices.includes(argument)) {

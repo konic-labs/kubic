@@ -14,7 +14,6 @@ import {
 } from './commands/media.js';
 import { cycleThinking, openModelPicker } from './commands/model.js';
 import { openPalette } from './commands/palette.js';
-import { parseModelCommand } from './commands/parse.js';
 import { toggleFullAccess } from './commands/session.js';
 import type { TuiContext } from './context.js';
 import { submitPrompt } from './submit.js';
@@ -142,10 +141,7 @@ export class TuiInput {
         // app already cleared it for the key, and an accepted `/model`
         // steer must not resurrect the command it just ran.
         ctx.app.restoreDraft(steered);
-      } else if (
-        outcome === 'accepted' &&
-        parseModelCommand(steered) === undefined
-      ) {
+      } else if (outcome === 'accepted') {
         ctx.app.setPendingEcho(steered);
       }
       return { consume: true };

@@ -13,7 +13,6 @@ import {
   PROMPT_PREFIX,
 } from '../lane-cells.js';
 import { sanitizeLaneText } from '../lane-text.js';
-import { parseSlashCommand } from '../slash-commands.js';
 import type { StatusTurnState } from '../status-bar.js';
 import type {
   ToolCallState,
@@ -160,10 +159,8 @@ export class TurnView {
     if (handler === undefined) return;
     const outcome = handler(prompt) ?? 'accepted';
     if (outcome !== 'refused') core.palette.noteRecentCommand(prompt);
-    // The first prompt (not a command) clears the first screen.
-    if (outcome === 'accepted' && parseSlashCommand(prompt) === undefined) {
-      core.session.hideWelcome();
-    }
+    // The first prompt clears the first screen.
+    if (outcome === 'accepted') core.session.hideWelcome();
     if (outcome === 'refused') {
       // A refused prompt never eats the draft. Pi's
       // editor clears the draft BEFORE onSubmit fires, so the text has to go

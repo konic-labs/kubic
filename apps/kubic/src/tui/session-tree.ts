@@ -9,10 +9,10 @@ import { homedir } from 'node:os';
 import type { SessionTree } from '@kubic/agent/lane/branches';
 import type { EntryRecord } from '@kubic/agent/pi-boundary';
 import type { TreeEntryLike } from '@kubic/tui/session-tree';
-import type { TuiSubmitOutcome } from '@kubic/tui/tui-app';
 import {
   busyRefusal,
   refuse,
+  type TuiCommandOutcome,
   type TuiCommandTable,
 } from './commands/handler.js';
 import type { TuiContext } from './context.js';
@@ -263,7 +263,7 @@ export const sessionTreeCommands: TuiCommandTable = {
 };
 
 /** `/tree`: read the session's branches and open the tree on them. */
-function openSessionTree(ctx: TuiContext, busy: boolean): TuiSubmitOutcome {
+function openSessionTree(ctx: TuiContext, busy: boolean): TuiCommandOutcome {
   if (busy) return busyRefusal(ctx, 'tree');
   const loop = ctx.boot.loop;
   const tree = loop?.sessionTree;
@@ -323,5 +323,5 @@ function openSessionTree(ctx: TuiContext, busy: boolean): TuiSubmitOutcome {
       );
       ctx.render();
     });
-  return 'accepted';
+  return 'command';
 }

@@ -34,13 +34,13 @@ export const helpCommands: TuiCommandTable = {
           ? `help: ${SLASH_COMMANDS.length} commands — the list is in the transcript`
           : `help: ${wanted.usage}`,
       );
-      return 'accepted';
+      return 'command';
     },
   },
   quit: {
     run(ctx) {
       ctx.lifecycle.shutdown();
-      return 'accepted';
+      return 'command';
     },
   },
   // `/skill:<name>` runs through the submit path's skill expansion; the space

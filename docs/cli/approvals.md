@@ -281,7 +281,10 @@ documented heuristics:
   step nothing skips, to one plain path (`t=.check; cp a "$t/a"`) is read as
   that path, and the variable of a loop over plain names or globs below the
   current folder (`for f in src/*.js; do sed -i … "$f"; done`) as one of them,
-  inside the loop. A `$VAR` in the middle of a target (`out/$f.log`) is not expanded and is
+  inside the loop. The files a plain listing finds below such folders
+  (`sed -i … $(grep -rl old src)`, also with `find`, `rg -l` and
+  `git ls-files`) count as those folders, unless the command also deletes or
+  moves something. A `$VAR` in the middle of a target (`out/$f.log`) is not expanded and is
   checked as written. Any target under `~/.kubic` (session state,
   `posture.json`, `approvals.json`) — including a `write`/`edit` path —
   raises outside-write even when the workspace is the home directory.

@@ -13,6 +13,8 @@
 // use with it when it is skipped (`a && t=b && c "$t"`). Every other variable
 // stays as written, and a write to `$x/…` still counts as outside.
 import { join, relative, sep } from 'node:path';
+import { FILE_WORD } from './file-word.js';
+import { withFoundFiles } from './found-files.js';
 
 const USE = /\$(?:(\w+)|\{(\w+)(?::?-[^}]*)?\})/g;
 const TEMPORARY = String.raw`(?:\$TMPDIR|\$\{TMPDIR(?::?-[^}]*)?\})/[\w.-]+`;
@@ -52,7 +54,7 @@ export function belowMade(scratch: string, path: string): boolean {
 export function withKnownPaths(command: string, folder?: string): string {
   if (!command.includes('$') || MAY_CHANGE.test(command)) return command;
   const typed = command;
-  command = withLoopFiles(typed);
+  command = withLoopFiles(withFoundFiles(typed));
   const scratch = isSessionFolder(command) ? folder : undefined;
   const known = new Map<string, string>();
   if (scratch !== undefined) known.set('TMPDIR', scratch);
@@ -71,10 +73,6 @@ export function withKnownPaths(command: string, folder?: string): string {
   );
 }
 
-// Words that name files below the folder they are read in: no `..`, no hidden
-// part (`.git`, `.kubic`), nothing expanded but globs and braces of plain
-// names.
-const FILE_WORD = String.raw`(?:\./)?[\w@%+*?{][\w@%+*?{},-]*(?:[./](?![./])[\w@%+*?{},-]*)*`;
 const FILE_WORDS = String.raw`${FILE_WORD}(?:[ \t]+${FILE_WORD})*[ \t]*`;
 const LOOP = new RegExp(
   String.raw`(?<=(?:^|[;&|\n({]|\b(?:do|then|else)\s)[ \t]*)for[ \t]+(\w+)[ \t]+in[ \t]+(${FILE_WORDS})[;\n]\s*do\b`,

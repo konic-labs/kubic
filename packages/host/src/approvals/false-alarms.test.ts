@@ -340,3 +340,69 @@ describe('a loop over files of the workspace', () => {
     expect(raisedIn(command)).not.toEqual([]);
   });
 });
+
+describe('files a command finds below the workspace', () => {
+  const context = triggerContextFor(DEFAULT_PERMISSIONS, root, '/home/u');
+  const raisedIn = (command: string) =>
+    detectTriggers('bash', { command }, context);
+
+  it.each([
+    `perl -pi -e 's/\\bold(?!:)/new/g' $(find src test docs -type f)`,
+    `files=$(find src test -type f -name '*.js')\nperl -pi -e 's/a/b/' $files && npm test`,
+    `sed -i 's/a/b/' $(grep -rl old src docs)`,
+    `sed -i 's/a/b/' $(grep -rlw --include='*.ts' 'old name' src | grep -v bus.js | sort -u)`,
+    `sed -i 's/a/b/' $(rg -l old src)`,
+    `sed -i 's/a/b/' $(git ls-files src)`,
+    `for f in $(grep -rl old src); do sed -i s/a/b/ "$f"; done`,
+    `sed -i 's/a/b/' $(find src \\( -name '*.js' -o -name '*.ts' \\) -not -path 'src/vendor/*')`,
+  ])('raises nothing: %s', (command) => {
+    expect(raisedIn(command)).toEqual([]);
+  });
+
+  it.each([
+    `sed -i s/a/b/ $(find /etc -type f)`,
+    `sed -i s/a/b/ $(find ~/x -type f)`,
+    `sed -i s/a/b/ $(find .. -type f)`,
+    `sed -i s/a/b/ $(find src ../other -type f)`,
+    `sed -i s/a/b/ $(find $DIR -type f)`,
+    `sed -i s/a/b/ $(find "$HOME" -type f)`,
+    // With no folder it starts in this one, \`.git\` and \`.kubic\` included.
+    `sed -i s/a/b/ $(find . -type f)`,
+    `sed -i s/a/b/ $(find -type f)`,
+    `sed -i s/a/b/ $(grep -rl old)`,
+    `sed -i s/a/b/ $(grep -rl old .)`,
+    // Not a listing of files, or one that writes.
+    `sed -i s/a/b/ $(grep -r old src)`,
+    `sed -i s/a/b/ $(find src -printf '/etc/%f ')`,
+    `sed -i s/a/b/ $(find src -fprint x)`,
+    `sed -i s/a/b/ $(grep -rl old src | sed 's#^#/etc/#')`,
+    `sed -i s/a/b/ $(cat list)`,
+    `sed -i s/a/b/ $(find src -type f; echo /etc/a)`,
+    `sed -i s/a/b/ $(find src -type f)/../../../a`,
+    `cd /etc && sed -i s/a/b/ $(find src -type f)`,
+  ])('still asks: %s', (command) => {
+    expect(raisedIn(command)).toContain('outside-write');
+  });
+
+  // A folder whose name ends in a space can make one path read as two.
+  it.each([
+    `rm $(find src -name '*.tmp')`,
+    `rm -rf $(find src -type d -name build)`,
+    `mv $(find src -name '*.tmp') old`,
+    `x=$(find src -name '*.tmp'); rm $x`,
+  ])('changes nothing for a delete or a move: %s', (command) => {
+    expect(raisedIn(command)).toEqual(
+      raisedIn(command.replaceAll('$(find src', '$(unknown src')),
+    );
+  });
+
+  it.each(['$(find ', '$(find a ', "'", 'a|', '$(grep -rl a a|', '\\('])(
+    'stays fast on a long run of %s',
+    (unit) => {
+      const started = performance.now();
+      raisedIn(`sed -i s/a/b/ $(find src ${unit.repeat(8_000)}`);
+      raisedIn(`sed -i s/a/b/ $(find src ${unit.repeat(8_000)})`);
+      expect(performance.now() - started).toBeLessThan(2_000);
+    },
+  );
+});

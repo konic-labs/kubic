@@ -1,0 +1,20 @@
+# An answer while it streams, held before its last word, and the same answer finished: only the word may differ.
+size 90 34
+model streaming.json
+sh sh $REPO/scripts/kshot/scenarios/acme-web.sh $KHOME/code/acme-web
+scrub \d\d:\d\d:\d\d => 09:41:07
+scrub \b\d\d:\d\d\b => 09:41
+scrub [0-9a-z]{4}…[0-9a-z]{4} => 0193…a7c2
+scrub turn \d+(\.\d+)?s => turn 4.6s
+scrub Working \d+(\.\d+)?s => Working 3s
+start sh -c 'cd $KHOME/code/acme-web && exec node $REPO/bin/kubic.js tui'
+waitfor PREFLIGHT
+idle
+type what does slugify get wrong?
+key Enter
+waitfor Shall I fix 15000
+wait 1000
+snap half-way
+waitfor fix both? 20000
+idle 700
+snap finished

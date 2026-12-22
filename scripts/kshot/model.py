@@ -18,7 +18,8 @@ A script is JSON:
 Each request takes the next reply, in order. A reply streams its `text` a
 word at a time, then its `tools` as tool calls, then its token usage; `delay`
 holds it back first (ms, default 300) and `pace` is the time between words
-(ms, default 25). `usage` ({"input": n, "output": n}) sets the tokens it
+(ms, default 25). `hold` waits that long (ms) before the last word, for a
+picture of an answer in the middle. `usage` ({"input": n, "output": n}) sets the tokens it
 reports, which are otherwise fixed by its place in the script, so a frame
 never depends on the request's exact size. A request after the last reply is
 answered with an error that says so.
@@ -56,7 +57,7 @@ def load_script(text):
     for n, reply in enumerate(replies, 1):
         if not isinstance(reply, dict):
             raise ScriptError(f'reply {n} must be an object')
-        unknown = set(reply) - {'text', 'tools', 'delay', 'pace', 'usage'}
+        unknown = set(reply) - {'text', 'tools', 'delay', 'pace', 'hold', 'usage'}
         if unknown:
             raise ScriptError(f'reply {n} has unknown keys: {", ".join(sorted(unknown))}')
         if 'text' not in reply and 'tools' not in reply:
@@ -96,7 +97,8 @@ def reply_chunks(reply, index, model):
         delta = {'content': piece}
         if i == 0:
             delta['role'] = 'assistant'
-        out.append((first if i == 0 else pace, chunk(delta)))
+        hold = reply.get('hold', 0) / 1000 if 0 < i == len(words) - 1 else 0
+        out.append((first if i == 0 else hold or pace, chunk(delta)))
     tools = reply.get('tools', [])
     for i, tool in enumerate(tools):
         call = {'index': i, 'id': f'call_{index}_{i}', 'type': 'function',

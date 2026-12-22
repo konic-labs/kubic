@@ -1,0 +1,11 @@
+{
+  "provider": "demo",
+  "model": "scripted",
+  "replies": [
+    {
+      "text": "Two things are wrong in **`slugify`**:\n\n1. Accents are dropped: `Crème` gives `cr-me`.\n2. An empty title gives an *empty* slug.\n\n```js\nreturn title\n  .normalize('NFKD')\n  .toLowerCase();\n```\n\n| Title | Slug |\n| - | - |\n| Crème | creme |\n\nShall I fix both?",
+      "pace": 5,
+      "hold": 6000
+    }
+  ]
+}

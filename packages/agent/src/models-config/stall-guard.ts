@@ -11,6 +11,14 @@
 // is lost, and the retry often pauses again. Every event the provider sends
 // counts as a sign of life, its pings included. A request's own `timeoutMs`
 // replaces the limit.
+//
+// Before that, the guard asks a second time. Of the answers that stopped in
+// the middle for more than a minute, 14 of 16 never went on (in about 3,000
+// responses). So after a minute the same request goes out once more, beside
+// the silent one, and the answer that ends first is taken: one that was only
+// slow is not lost, and a dead one costs a minute. A response that has shown
+// nothing but thoughts is left alone, since a model may think for minutes, and
+// so is every response when retries are off (`maxRetries: 0`).
 
 import {
   type AssistantMessage,
@@ -18,97 +26,170 @@ import {
   type MutableModels,
 } from '../pi-boundary.js';
 
-const SILENCE_MS = 300_000;
+interface StallLimits {
+  readonly silenceMs: number;
+  readonly secondMs: number;
+}
+
+const LIMITS: StallLimits = { silenceMs: 300_000, secondMs: 60_000 };
 
 type StreamSimple = MutableModels['streamSimple'];
-type Model = Parameters<StreamSimple>[0];
+type Request = Parameters<StreamSimple>;
+type Out = ReturnType<typeof createAssistantMessageEventStream>;
+type End = Extract<Parameters<Out['push']>[0], { type: 'done' | 'error' }>;
 
-/** Every response of `models` ends as a timeout once it goes silent. */
-export function guardStalls(
-  models: MutableModels,
-  silenceMs = SILENCE_MS,
-): void {
+/** Every response of `models` ends, also one whose provider falls silent. */
+export function guardStalls(models: MutableModels, limits = LIMITS): void {
   const open = models.streamSimple.bind(models) as StreamSimple;
-  models.streamSimple = ((model, context, options) => {
-    const giveUp = new AbortController();
-    const out = createAssistantMessageEventStream();
-    const allowed = options?.timeoutMs ?? silenceMs;
-    let heardAt = performance.now();
-    let last: AssistantMessage | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let over = false;
-    const settle = (): void => {
-      over = true;
-      clearTimeout(timer);
-    };
-    const fail = (errorMessage: string): void => {
-      settle();
-      out.push({
-        type: 'error',
-        reason: 'error',
-        error: {
-          ...(last ?? emptyMessage(model)),
-          stopReason: 'error',
-          errorMessage,
-        },
-      });
-    };
-    // One timer for the whole response: an event only notes the time, and the
-    // timer, when it fires, waits on for what is left.
-    const watch = (ms: number): void => {
-      timer = setTimeout(() => {
-        const left = heardAt + allowed - performance.now();
-        if (left > 0) {
-          watch(left);
-          return;
-        }
-        fail(
-          `timeout: ${model.provider} ${
-            last === undefined || last.content.length === 0
-              ? 'did not start a response'
-              : 'stopped sending in the middle of a response'
-          } (${allowed / 1000} s without data)`,
-        );
-        giveUp.abort();
-      }, ms);
-      timer.unref();
-    };
-    const signal = options?.signal;
-    const source = open(model, context, {
-      ...options,
-      signal:
-        signal === undefined
-          ? giveUp.signal
-          : AbortSignal.any([signal, giveUp.signal]),
-      onProviderStreamEvent: (data, from) => {
-        heardAt = performance.now();
-        return options?.onProviderStreamEvent?.(data, from);
-      },
-    });
-    watch(allowed);
-    void (async () => {
-      try {
-        for await (const event of source) {
-          if (over) return;
-          if (event.type === 'done' || event.type === 'error') settle();
-          else {
-            last = event.partial;
-            heardAt = performance.now();
-          }
-          out.push(event);
-        }
-        if (!over) out.end(await source.result());
-      } catch (error) {
-        if (!over) fail(error instanceof Error ? error.message : String(error));
-      } finally {
-        settle();
-      }
-    })();
-    return out;
+  models.streamSimple = ((...request: Request) => {
+    const response = new GuardedResponse(open, request, limits);
+    void response.run();
+    return response.out;
   }) as StreamSimple;
 }
 
-function emptyMessage(model: Model): AssistantMessage {
+class GuardedResponse {
+  readonly out = createAssistantMessageEventStream();
+  private readonly open: StreamSimple;
+  private readonly request: Request;
+  private readonly silenceMs: number;
+  private readonly secondMs: number;
+  private readonly first = new AbortController();
+  private readonly second = new AbortController();
+  private secondAnswer: Promise<void> | undefined;
+  private heardAt = performance.now();
+  private last: AssistantMessage | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private over = false;
+
+  constructor(open: StreamSimple, request: Request, limits: StallLimits) {
+    this.open = open;
+    this.request = request;
+    this.silenceMs = request[2]?.timeoutMs ?? limits.silenceMs;
+    this.secondMs =
+      request[2]?.maxRetries === 0 ? Number.POSITIVE_INFINITY : limits.secondMs;
+  }
+
+  async run(): Promise<void> {
+    this.watch();
+    let end: End | undefined;
+    try {
+      const events = this.ask(this.first, (data, from) => {
+        this.heardAt = performance.now();
+        return this.request[2]?.onProviderStreamEvent?.(data, from);
+      });
+      for await (const event of events) {
+        if (this.over) return;
+        this.heardAt = performance.now();
+        if (event.type === 'done' || event.type === 'error') {
+          end = event;
+          break;
+        }
+        this.last = event.partial;
+        this.out.push(event);
+      }
+      end ??= this.failure('the response ended without an answer');
+    } catch (error) {
+      end = this.failure(error instanceof Error ? error.message : `${error}`);
+    }
+    // A break is the end only when no second answer is on its way.
+    if (end.type === 'error') await this.secondAnswer;
+    this.finish(end);
+  }
+
+  private ask(
+    cancel: AbortController,
+    onProviderStreamEvent?: NonNullable<Request[2]>['onProviderStreamEvent'],
+  ): ReturnType<StreamSimple> {
+    const [model, context, options] = this.request;
+    const { onProviderStreamEvent: _own, ...rest } = options ?? {};
+    return this.open(model, context, {
+      ...rest,
+      ...(onProviderStreamEvent === undefined ? {} : { onProviderStreamEvent }),
+      signal:
+        options?.signal === undefined
+          ? cancel.signal
+          : AbortSignal.any([options.signal, cancel.signal]),
+    });
+  }
+
+  // One timer for the whole response: an event only notes the time, and the
+  // timer, when it fires, waits on for what is left.
+  private watch(): void {
+    const silent = performance.now() - this.heardAt;
+    if (silent >= this.silenceMs) {
+      const where =
+        this.last === undefined || this.last.content.length === 0
+          ? 'did not start a response'
+          : 'stopped sending in the middle of a response';
+      this.finish(
+        this.failure(
+          `timeout: ${this.request[0].provider} ${where} (${this.silenceMs / 1000} s without data)`,
+        ),
+      );
+      this.first.abort();
+      return;
+    }
+    if (silent >= this.secondMs && this.mayAskAgain()) this.askAgain();
+    const next = silent < this.secondMs ? this.secondMs : this.silenceMs;
+    this.timer = setTimeout(
+      () => this.watch(),
+      Math.min(next, this.silenceMs) - silent,
+    );
+    this.timer.unref();
+  }
+
+  private mayAskAgain(): boolean {
+    return (
+      this.secondAnswer === undefined &&
+      this.request[2]?.signal?.aborted !== true &&
+      this.last?.content.some((part) => part.type !== 'thinking') === true
+    );
+  }
+
+  private askAgain(): void {
+    this.secondAnswer = this.ask(this.second)
+      .result()
+      .then(
+        (message) => {
+          const { stopReason } = message;
+          if (
+            stopReason !== 'stop' &&
+            stopReason !== 'toolUse' &&
+            stopReason !== 'length'
+          ) {
+            return;
+          }
+          this.finish({ type: 'done', reason: stopReason, message });
+          this.first.abort();
+        },
+        // The first request still decides.
+        () => undefined,
+      );
+  }
+
+  private failure(errorMessage: string): End {
+    return {
+      type: 'error',
+      reason: 'error',
+      error: {
+        ...(this.last ?? emptyMessage(this.request[0])),
+        stopReason: 'error',
+        errorMessage,
+      },
+    };
+  }
+
+  private finish(end: End): void {
+    if (this.over) return;
+    this.over = true;
+    clearTimeout(this.timer);
+    this.out.push(end);
+    this.second.abort();
+  }
+}
+
+function emptyMessage(model: Request[0]): AssistantMessage {
   const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   return {
     role: 'assistant',

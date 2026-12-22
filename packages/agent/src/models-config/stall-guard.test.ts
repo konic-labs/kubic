@@ -49,7 +49,7 @@ function guarded(
       return out;
     },
   } as unknown as MutableModels;
-  guardStalls(models, 120);
+  guardStalls(models, { silenceMs: 120, secondMs: 1_000 });
   return { models, seen };
 }
 
@@ -166,5 +166,162 @@ describe('a response that goes silent', () => {
     stop.abort();
     expect((await events.result()).stopReason).toBe('aborted');
     expect(seen.signal?.aborted).toBe(true);
+  });
+});
+
+// A models object that answers the first request with `scripts[0]`, the second
+// with `scripts[1]`.
+function twice(...scripts: ((out: Events, signal: AbortSignal) => unknown)[]) {
+  const signals: AbortSignal[] = [];
+  const models = {
+    streamSimple: (
+      _model: unknown,
+      _context: unknown,
+      options: { signal: AbortSignal },
+    ) => {
+      const out = createAssistantMessageEventStream();
+      const script = scripts[signals.length];
+      signals.push(options.signal);
+      void script?.(out, options.signal);
+      return out;
+    },
+  } as unknown as MutableModels;
+  guardStalls(models, { silenceMs: 400, secondMs: 60 });
+  const ask = (options = {}) =>
+    models.streamSimple(MODEL, { messages: [] } as never, options as never);
+  return { ask, signals };
+}
+
+const done = (text: string) =>
+  ({ type: 'done', reason: 'stop', message: message(text) }) as const;
+const broken = (why: string) =>
+  ({
+    type: 'error',
+    reason: 'error',
+    error: { ...message(''), stopReason: 'error', errorMessage: why },
+  }) as const;
+
+describe('a response that goes silent in the middle', () => {
+  it('is asked for again beside it, and the answer that comes is taken', async () => {
+    const { ask, signals } = twice(
+      (out) => out.push(delta('a')),
+      async (out) => {
+        await sleep(20);
+        out.push(delta('whole'));
+        out.push(done('whole answer'));
+      },
+    );
+    const started = performance.now();
+    const answer = await ask().result();
+    expect(answer.content).toEqual([{ type: 'text', text: 'whole answer' }]);
+    expect(performance.now() - started).toBeLessThan(300);
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it('is still taken when it goes on and ends first', async () => {
+    const { ask, signals } = twice(
+      async (out) => {
+        out.push(delta('a'));
+        await sleep(150);
+        out.push(delta('ab'));
+        out.push(done('abc'));
+      },
+      (out) => out.push(delta('x')),
+    );
+    const events: string[] = [];
+    const stream = ask();
+    for await (const event of stream) events.push(event.type);
+    expect((await stream.result()).content).toEqual([
+      { type: 'text', text: 'abc' },
+    ]);
+    // Nothing of the second request was shown.
+    expect(events).toEqual(['text_delta', 'text_delta', 'done']);
+    expect(signals).toHaveLength(2);
+    expect(signals[1]?.aborted).toBe(true);
+  });
+
+  it('waits for the second answer when it breaks meanwhile', async () => {
+    const { ask } = twice(
+      async (out) => {
+        out.push(delta('a'));
+        await sleep(100);
+        out.push(broken('connection closed'));
+      },
+      async (out) => {
+        await sleep(100);
+        out.push(done('second'));
+      },
+    );
+    expect((await ask().result()).content).toEqual([
+      { type: 'text', text: 'second' },
+    ]);
+  });
+
+  it('ends with its own error when both break', async () => {
+    const { ask } = twice(
+      async (out) => {
+        out.push(delta('a'));
+        await sleep(100);
+        out.push(broken('first broke'));
+      },
+      (out) => out.push(broken('second broke')),
+    );
+    expect(await ask().result()).toMatchObject({
+      stopReason: 'error',
+      errorMessage: 'first broke',
+    });
+  });
+
+  it('is given up as a timeout when both stay silent', async () => {
+    const { ask, signals } = twice(
+      (out) => out.push(delta('a')),
+      () => undefined,
+    );
+    expect(await ask().result()).toMatchObject({
+      stopReason: 'error',
+      errorMessage: expect.stringMatching(/^timeout: p stopped sending/),
+    });
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+  });
+
+  it.each([
+    ['nothing was shown yet: it may be thinking', undefined, {}],
+    ['only its thoughts were shown', 'thinking', {}],
+    ['retries are off', 'text', { maxRetries: 0 }],
+  ])('is not asked for again when %s', async (_why, shown, options) => {
+    const { ask, signals } = twice(async (out) => {
+      if (shown === 'text') out.push(delta('a'));
+      if (shown === 'thinking') {
+        out.push({
+          type: 'thinking_delta',
+          contentIndex: 0,
+          delta: 'hm',
+          partial: {
+            ...message(''),
+            content: [{ type: 'thinking', thinking: 'hm' }],
+          },
+        });
+      }
+      await sleep(200);
+      out.push(done('late'));
+    });
+    expect((await ask(options).result()).content).toEqual([
+      { type: 'text', text: 'late' },
+    ]);
+    expect(signals).toHaveLength(1);
+  });
+
+  it('is not asked for again after the caller gave up', async () => {
+    const cancel = new AbortController();
+    const { ask, signals } = twice((out, signal) => {
+      out.push(delta('a'));
+      signal.addEventListener('abort', () => out.push(broken('aborted')));
+    });
+    const answer = ask({ signal: cancel.signal }).result();
+    cancel.abort();
+    expect((await answer).errorMessage).toBe('aborted');
+    await sleep(120);
+    expect(signals).toHaveLength(1);
   });
 });

@@ -197,6 +197,7 @@ describe('a write into the folder for temporary files', () => {
     `# it's a check (of b)\nT=b.json; echo 1 > "$T"`,
     'npm test 2>&1 | tail -3\nT=b.json && node a.js > "$T" 2>&1 && cat "$T"',
     'node server.js &\nT=b.json; echo 1 > "$T"',
+    '[[ -d src ]] || exit 1\nT=b.json; echo 1 > "$T"',
   ])('does not ask: %s', (command) => {
     expect(inScratch(command)).toEqual([]);
   });
@@ -249,6 +250,9 @@ describe('a write into the folder for temporary files', () => {
     'true |&\nT=a\necho x > "$T/a.txt"',
     'true || cat <<E ||\nE\nT=a\necho x > "$T/a.txt"',
     'echo x\\\nT=a\necho x > "$T/a.txt"',
+    'echo x | \\\n# why\nT=a\necho x > "$T/a.txt"',
+    '[[ a &&\nT=a && b ]]\necho x > "$T/a.txt"',
+    '[[ a \nT=a || b ]]\necho x > "$T/a.txt"',
     'echo \\; T=a; echo x > "$T/a.txt"',
     'echo \\&& T=a; echo x > "$T/a.txt"',
     // The whole chain runs in a shell of its own.

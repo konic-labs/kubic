@@ -30,7 +30,8 @@ const ASSIGNMENT = new RegExp(
 );
 // Before an assignment these can make it one that does not run, or runs in a
 // shell of its own; anywhere, `eval` and a sourced file can change a variable.
-const MAY_SKIP = /\b(?:if|case|while|until|for|select|function)\b|[(){}]/;
+const MAY_SKIP =
+  /\b(?:if|case|while|until|for|select|function)\b|[(){}]|\[\[(?![\s\S]*\]\])/;
 // Where a chain of `&&` ends, so that what follows runs whatever came before.
 const CHAIN_END = /[;\n]|\|\||(?<!(?<!\\)[&<>])&(?![&>])/;
 // A chain that starts with the assignment and may end in the background.

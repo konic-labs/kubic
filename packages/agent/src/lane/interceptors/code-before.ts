@@ -26,7 +26,7 @@ const MAX_DOCUMENTS = 50;
 const UNREAD = /["'`]|<<|\(\(|(?<![^\s;|&()])#/;
 
 /**
- * The code before `index`, its text blanked and its comments left out; undefined when `index` is inside
+ * The code before `index`, its text blanked, its comments and joined lines left out; undefined when `index` is inside
  * text itself, or when that is not certain.
  */
 export function codeBefore(command: string, index: number): string | undefined {
@@ -41,7 +41,9 @@ export function codeBefore(command: string, index: number): string | undefined {
     const runs = run.startsWith('"') && /\$\(|`/.test(run);
     const escapes = run.startsWith("'") && before[at - 1] === '$';
     if (open || runs || escapes) return '"';
-    return run.startsWith('#') ? '' : `_${restA ?? restB ?? ''}`;
+    return run.startsWith('#') || run === '\\\n'
+      ? ''
+      : `_${restA ?? restB ?? ''}`;
   });
   return UNREAD.test(code) ? undefined : code;
 }

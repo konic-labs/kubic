@@ -275,8 +275,8 @@ documented heuristics:
   target is outside if it is outside as TYPED (against the workspace) or as
   resolved against the tracked directory. A subshell `(cd /etc); echo x > y`, a
   conditional `false && cd sub; echo x > ../y` or a `cd` quoted into an
-  argument therefore over-trigger — they can never hide a write (a real `cd
-  sub && echo x > ../y` over-triggers too). A redirect on the `cd` itself
+  argument therefore over-trigger — they can never hide a write. A redirect on
+  the `cd` itself
   applies before it runs. A tracked directory longer than 1 KiB is treated as
   unknown. A
   `$VAR` in the middle of a target (`out/$f.log`) is not expanded and is
@@ -285,6 +285,20 @@ documented heuristics:
   raises outside-write even when the workspace is the home directory.
   Tool paths are not shell-expanded: the `write` tool takes `~/.bashrc`
   literally, as a workspace file.
+  One shape is certain, and there only the place the write lands counts: the
+  command begins with `cd <folder>`, the folder is in the workspace with no
+  link on the way, and nothing before the write can move the shell again.
+  `cd repo && node a.js > ../out.txt` raises nothing.
+- **Text that no shell reads.** The message of `git commit`, `tag`, `merge`,
+  `stash` and `notes` (`-m`, or `-F -` with a here-document), what `git log`,
+  `show`, `shortlog` and `rev-list` search for (`--grep`, `-S`, `-G`) are left
+  out before any detector looks: `git commit -m "fix: restore the total"`
+  raises nothing. Program text is left out of the write checks: what follows
+  `node -e`, `python3 -c` or `perl -e`, and the here-document of an
+  interpreter, `cat` or `tee`, so `x => /a/` names no file. The words follow
+  the shell's quoting; a command with quoting the scan does not model, a
+  substitution in the text, or a way to hand it to a shell (`| sh`, `eval`,
+  `<(…)`) is judged as written.
 - **Control-plane targets** (`kubic-state-write`) — the same
   target scan feeds the control-plane guard, with these additions. Every
   target is classified TWICE and either candidate being control-plane counts:

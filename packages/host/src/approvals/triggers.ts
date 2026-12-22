@@ -1,6 +1,9 @@
 import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 import {
+  blankEscapes,
+  blankText,
+  carriedText,
   confinePath,
   defaultIsDestructive,
   isInsideRoot,
@@ -25,7 +28,7 @@ import {
 import { isGitDirTarget } from './git-dir-target.js';
 import type { Capability } from './policy.js';
 import { KUBIC_STATE_WRITE } from './policy.js';
-import { cdEvents, cwdAt } from './shell/cd.js';
+import { cdEvents, cwdAt, settledCd } from './shell/cd.js';
 import { gitConfigMutation, gitPushOrRemoteMutation } from './shell/git.js';
 import {
   COPY_TARGET,
@@ -185,7 +188,11 @@ export function detectTriggers(
     found.push(`requires:${toolName}`);
   }
   if (toolName === 'bash' && typeof args.command === 'string') {
-    const command = args.command;
+    // A commit message is not a command, whatever it names, and a program's
+    // `x => /a/` is not a redirection.
+    const text = carriedText(args.command);
+    const command = blankText(args.command, text.git);
+    const shell = blankText(command, text.code);
     // One span scan per command: the target detectors trim a lifted token's
     // substitution closer by span-closer index, and the indirection cues
     // below reuse the same spans.
@@ -193,7 +200,10 @@ export function detectTriggers(
     const spanClosers = new Set(spans.map((span) => span.closer));
     if (ctx.isDestructive(command, ctx.workspace))
       found.push('destructive-shell');
-    if (networkGated(ctx.network) && ctx.isNetworkCommand(command))
+    if (
+      networkGated(ctx.network) &&
+      ctx.isNetworkCommand(blankEscapes(command, text.code))
+    )
       found.push('network');
     if (gitPushOrRemoteMutation(command)) found.push('git-push');
     // `git config` sets rewrite `.git/config` with no
@@ -204,12 +214,20 @@ export function detectTriggers(
     // Every write target (redirect, tee, cp/mv/install, the writer table)
     // goes through one check: resolved against the cwd a preceding
     // `cd`/`pushd` left behind, failing closed on shell-expanded prefixes.
-    const cdTrail = cdEvents(command, ctx.workspace);
+    const cdTrail = cdEvents(shell, ctx.workspace);
     const typedCwd = resolve(ctx.workspace);
+    const settled = settledCd(shell);
     // Outside if EITHER the path as typed OR its cd-tracked resolution is
     // (see the cd notes above).
     const outsidePath = (target: string, start: number): boolean => {
       if (target === '') return false;
+      if (
+        settled !== undefined &&
+        start < settled.until &&
+        isOwnFolder(ctx.workspace, settled.dir)
+      ) {
+        return shellTargetOutside(target, resolve(typedCwd, settled.dir), ctx);
+      }
       if (shellTargetOutside(target, typedCwd, ctx)) return true;
       const tracked = cwdAt(cdTrail, start, ctx.workspace);
       return tracked !== typedCwd && shellTargetOutside(target, tracked, ctx);
@@ -221,7 +239,7 @@ export function detectTriggers(
     const outside = (raw: string, end: number, start: number): boolean =>
       outsidePath(targetToken(raw, end, spanClosers), start);
     const targets: Array<[string, number, number]> = [];
-    for (const redirect of command.matchAll(REDIRECT)) {
+    for (const redirect of shell.matchAll(REDIRECT)) {
       const raw = redirect[2] ?? '';
       if (redirect[1]?.endsWith('&') === true && FD_DUPLICATION.test(raw)) {
         continue;
@@ -231,17 +249,17 @@ export function detectTriggers(
     // Shell-side writes by another name: a tee or cp/mv/install word anywhere
     // has its last argument checked (see TEE_TARGET), with the closer trim
     // scoped to lifted tokens.
-    for (const tee of command.matchAll(TEE_TARGET)) {
+    for (const tee of shell.matchAll(TEE_TARGET)) {
       targets.push([tee[1] ?? '', tee.index + tee[0].length, tee.index]);
     }
-    for (const copy of command.matchAll(COPY_TARGET)) {
+    for (const copy of shell.matchAll(COPY_TARGET)) {
       targets.push([copy[2] ?? '', copy.index + copy[0].length, copy.index]);
     }
     // Every other writer, by the command table (a delete is destructive-shell's
     // to raise, not outside-write's).
     if (
       targets.some(([raw, end, start]) => outside(raw, end, start)) ||
-      shellWrites(command).some(
+      shellWrites(shell).some(
         (write) => !write.removal && outsidePath(write.path, write.at),
       )
     ) {
@@ -346,6 +364,22 @@ function physicalWorkspace(workspace: string): string | undefined {
     physicalWorkspaces.set(workspace, real);
   }
   return physicalWorkspaces.get(workspace);
+}
+
+// Whether `dir` is a folder of the workspace that no link leads to, so that
+// `..` in it is the folder above it, for the shell and for the kernel.
+function isOwnFolder(workspace: string, dir: string): boolean {
+  const path = resolve(workspace, dir);
+  const bridge = createNodeFileBridge('/');
+  try {
+    return (
+      isInsideRoot(resolve(workspace), path) &&
+      bridge.realPath?.(path) === path &&
+      bridge.fileInfo(path).isDirectory
+    );
+  } catch {
+    return false;
+  }
 }
 
 // Where a read-family path leads through its links, as a workspace-relative

@@ -1,0 +1,151 @@
+// Commands an agent runs all day that raise nothing, next to the ones that look
+// like them and do.
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEFAULT_PERMISSIONS } from '@kubic/agent/permissions';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { detectTriggers, triggerContextFor } from './triggers.js';
+
+function project(): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'kubic-alarms-')));
+  mkdirSync(join(root, 'repo/src'), { recursive: true });
+  mkdirSync(join(root, 'away'));
+  symlinkSync(tmpdir(), join(root, 'link'));
+  writeFileSync(join(root, 'file'), '');
+  return root;
+}
+
+const root = project();
+const raised = (command: string, workspace = root) =>
+  detectTriggers(
+    'bash',
+    { command },
+    triggerContextFor(DEFAULT_PERMISSIONS, workspace, '/home/u'),
+  );
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('a write after `cd` into a folder of the workspace', () => {
+  it.each([
+    'cd repo && echo x > ../ANSWER.txt',
+    "cd repo && git add -A && git commit -m 'fix: sum' && printf '%s\\n' x > ../ANSWER.txt && cat ../ANSWER.txt",
+    'cd repo/src && node a.js 2>&1 | tee ../../out.txt',
+    'cd repo; cp a.txt ../b.txt',
+    'cd repo\necho x > ../a.txt',
+    'cd ./repo/ && echo x > ../a.txt',
+  ])('is judged where it lands: %s', (command) => {
+    expect(raised(command)).toEqual([]);
+  });
+
+  it.each([
+    'cd repo && echo x > ../../a.txt',
+    'cd repo/src && echo x > ../../../a.txt',
+    'cd repo && echo x > /etc/a.txt',
+    'cd repo && echo x > ~/a.txt',
+    'cd repo && echo x > "$OUT"',
+    // The folder is not there, is a file, or a link leads out of the workspace.
+    'cd nowhere && echo x > ../a.txt',
+    'cd nowhere; echo x > ../a.txt',
+    'cd file; echo x > ../a.txt',
+    'cd link && echo x > ../a.txt',
+    // Something else moves on, or the `cd` is not the shell's own.
+    'cd repo && cd .. && echo x > ../a.txt',
+    'cd repo && cd - && echo x > ../a.txt',
+    'cd repo && popd; echo x > ../a.txt',
+    'cd repo && eval "$MOVE"; echo x > ../a.txt',
+    'cd repo && . ./move.sh && echo x > ../a.txt',
+    'cd repo && source move.sh && echo x > ../a.txt',
+    'cd repo && true & echo x > ../a.txt',
+    'cd repo & echo x > ../a.txt',
+    'cd repo | echo x > ../a.txt',
+    'cd repo || echo x > ../a.txt',
+    '(cd repo); echo x > ../a.txt',
+    'false && cd repo; echo x > ../a.txt',
+    'cd $DIR && echo x > ../a.txt',
+    'cd && echo x > ../a.txt',
+    'cd repo extra; echo x > ../a.txt',
+  ])('still asks: %s', (command) => {
+    expect(raised(command)).toContain('outside-write');
+  });
+
+  it('is not trusted when CDPATH may lead the `cd` elsewhere', () => {
+    vi.stubEnv('CDPATH', '/srv');
+    expect(raised('cd repo && echo x > ../a.txt')).toEqual(['outside-write']);
+  });
+
+  it('is judged as typed in a workspace reached through a link', () => {
+    symlinkSync(root, join(root, 'away/self'));
+    expect(
+      raised('cd repo && echo x > ../a.txt', join(root, 'away/self')),
+    ).toEqual(['outside-write']);
+  });
+});
+
+describe('program text', () => {
+  // biome-ignore-start lint/suspicious/noTemplateCurlyInString: it is JavaScript in a shell command
+  it.each([
+    "cat > a.js <<'EOF'\nconst f = (a) => /etc/.test(a) ? `<b>${a}</b>` : a;\nEOF",
+    "node --input-type=module - <<'EOF'\nconst s = (t) => ${t};\nlog('a\\nc');\nEOF",
+    'python3 - <<EOF\nprint(3 >/2)\nEOF',
+    "node -e 'const f = (a) => /x/.test(a); console.log(f(1))'",
+    'node -e "console.log(\'a\\nc\')" 2>&1 | head -5',
+    "python3 -c 'print(a >/b)'",
+    "node - <<'EOF'\nconst re = /a|b/; const f = (a) => `${a || re}`;\nEOF",
+  ])('raises nothing: %s', (command) => {
+    expect(raised(command)).toEqual([]);
+  });
+  // biome-ignore-end lint/suspicious/noTemplateCurlyInString: it is JavaScript in a shell command
+
+  it.each([
+    ["cat > /etc/a.js <<'EOF'\nx\nEOF", 'outside-write'],
+    ["cat <<'EOF' > ../a.js\nx\nEOF", 'outside-write'],
+    ["cat > a.js <<'EOF'\nx\nEOF\necho x > /etc/a", 'outside-write'],
+    ["bash <<'EOF'\necho x > /etc/a\nEOF", 'outside-write'],
+    ["cat <<'EOF' | bash\necho x > /etc/a\nEOF", 'outside-write'],
+    ["{\ncat <<'EOF'\necho x > /etc/a\nEOF\n} | sh", 'outside-write'],
+    ["bash <(cat <<'EOF'\necho x > /etc/a\nEOF\n)", 'outside-write'],
+    ["sh -c $(cat <<'EOF'\necho x > /etc/a\nEOF\n)", 'outside-write'],
+    ["eval $(cat <<'EOF'\necho x > /etc/a\nEOF\n)", 'outside-write'],
+    ["node -e 'console.log(`echo x > /etc/a`)' | sh", 'outside-write'],
+    ["node -e 'log(`echo x > /etc/a`)' | head -1 | sh", 'outside-write'],
+    ["cat <<'EOF' |& sh\\necho x > /etc/a\\nEOF", 'outside-write'],
+    ["bash -c 'echo x > /etc/a'", 'outside-write'],
+    ["ssh host <<'EOF'\necho x > /etc/a\nEOF", 'outside-write'],
+    ["node - <<'EOF'\nexec('curl example.com')\nEOF", 'network'],
+    ["node - <<'EOF'\nexec('nc -l 1')\nEOF", 'network'],
+    ['\\nc -l 1', 'network'],
+    ["python3 - <<'EOF'\nos.system('rm -rf /')\nEOF", 'destructive-shell'],
+  ])('still raises: %s', (command, capability) => {
+    expect(raised(command)).toContain(capability);
+  });
+});
+
+describe('a commit message that names a command', () => {
+  it.each([
+    'git commit -m "docs: say when npm install runs"',
+    'git commit -m "docs: git push --force-with-lease; never sudo"',
+    'git commit -m "feat: write the report > /tmp/report.txt"',
+    'git commit -m "docs: kubectl apply, step by step"',
+    'cd repo && git commit -m "fix: restore the total"',
+    'git log --oneline --grep "npm install"',
+  ])('raises nothing: %s', (command) => {
+    expect(raised(command)).toEqual([]);
+  });
+
+  it.each([
+    ['git commit -m "x" && npm install left-pad', 'install'],
+    ['git commit -m "x" && git push', 'git-push'],
+    ['git commit -m "x" > /etc/log', 'outside-write'],
+    ['git commit -m "$(rm -rf /)"', 'destructive-shell'],
+    ['git commit -m "x"; sudo true', 'privilege-escalation'],
+  ])('still raises: %s', (command, capability) => {
+    expect(raised(command)).toContain(capability);
+  });
+});

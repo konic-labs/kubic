@@ -1,5 +1,6 @@
 // Literal-pattern detector for destructive shell commands.
 import { isAbsolute, resolve } from 'node:path';
+import { blankText, carriedText } from './carried-text.js';
 import { commandLead, commandWord, MAX_LEAD_WORDS } from './command-words.js';
 import { isInsideRoot } from './confine.js';
 import { infraDestructive } from './infra.js';
@@ -242,9 +243,10 @@ function anySegmentDestructive(command: string): boolean {
 }
 
 export function defaultIsDestructive(
-  command: string,
+  typed: string,
   workspace = '/work',
 ): boolean {
+  const command = blankText(typed, carriedText(typed).git);
   if (rmBlocked(command, workspace)) return true;
   return (
     WHOLE_COMMAND_PATTERNS.some((pattern) => pattern.test(command)) ||

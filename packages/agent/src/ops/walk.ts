@@ -67,9 +67,10 @@ function walkDepthNotice(depthAt: string): string {
 }
 
 function joinPath(root: string, name: string): string {
-  return root === '.' || root === ''
-    ? name
-    : `${root.replace(/\/*$/, '')}/${name}`;
+  if (root === '.' || root === '') return name;
+  let end = root.length;
+  while (root[end - 1] === '/') end -= 1;
+  return `${root.slice(0, end)}/${name}`;
 }
 
 // `lstat` when the seam has it, so symlinks are visible; `stat` otherwise

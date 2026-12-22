@@ -175,6 +175,11 @@ describe('the text of a suite file', () => {
     expect(load(`task = ${typed}\n${GATE}`)?.task).toBe(text);
   });
 
+  it('keeps a # and spaces on the first line of a long text', () => {
+    const typed = 'task = """a "b # c  \nd"""\n';
+    expect(load(typed + GATE)?.task).toBe('a "b # c  \nd');
+  });
+
   it('names the line of what it cannot read', () => {
     const refusal = (text: string) => () => load(text);
     expect(refusal(`task = """\nnever closed\n${GATE}`)).toThrow(

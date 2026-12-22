@@ -349,7 +349,11 @@ export function parseTomlDocument(
     }
     const [rawKey, rawValue] = splitEquals(line, lineNo);
     const path = [...section, ...keyPath(rawKey.trim(), prose, lineNo)];
-    const opening = rawValue.trimStart();
+    // From the line as typed: a `#` in a long text starts no comment.
+    const opening = (lines[index] as string)
+      .trimStart()
+      .slice(rawKey.length + 1)
+      .trimStart();
     if (prose && /^(?:"""|''')/.test(opening)) {
       const long = parseLongText(lines, index, opening);
       setPath(table, path, long.text, lineNo);

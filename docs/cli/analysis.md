@@ -127,7 +127,8 @@ code is:
 The flags are the same as `kubic eval` without `--task` and
 `--trajectory`. Each matrix row runs its suite's own task: the
 plain-language task for a real `--model`, so the matrix scores the model,
-and the scripted task for the faux provider (the default), so it stays
+and the scripted task for the faux provider (the default, which needs
+`KUBIC_PROVIDER=faux` in the environment), so it stays
 deterministic in CI. `--json` prints `{ok, exitCode, results}`.
 
 ### Your own suites: `--suite-file`

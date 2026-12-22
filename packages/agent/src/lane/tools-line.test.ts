@@ -21,7 +21,8 @@ import {
   SystemEntry,
 } from '../pi-boundary.js';
 import type { TestSession } from '../test-support/session-handle.js';
-import { bootLane, type Lane, PROMPT_SECTION } from './boot.js';
+import { bootLane, type Lane } from './boot.js';
+import { PROMPT_SECTION } from './prompt-sections.js';
 
 vi.mock('./interceptors/index.js', () => ({
   policyInterceptorHooks: () => [],

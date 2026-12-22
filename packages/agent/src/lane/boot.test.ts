@@ -27,14 +27,12 @@ import {
 } from '../pi-boundary.js';
 import { PromptCacheError } from '../prompts.js';
 import type { TestSession } from '../test-support/session-handle.js';
+import { bootLane, type Lane, splitModelId } from './boot.js';
 import {
   assemblePrompt,
-  bootLane,
   DEFAULT_ROLE_PROMPT,
-  type Lane,
   PROMPT_SECTION,
-  splitModelId,
-} from './boot.js';
+} from './prompt-sections.js';
 
 vi.mock('./interceptors/index.js', () => ({
   policyInterceptorHooks: () => [],
@@ -298,7 +296,7 @@ describe('lane boot on the durable harness', () => {
       role: DEFAULT_ROLE_PROMPT,
       cwd: '/fake',
       toolNames: Object.keys((await import('../ops/registry.js')).OPERATIONS),
-      metadata: { agent: 'root', lane: 'main', model: 'faux/big' },
+      metadata: { agent: 'root', lane: 'main' },
     });
     const prompts = await committedPrompts(lane);
     expect(prompts).toHaveLength(1);

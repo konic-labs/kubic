@@ -67,10 +67,13 @@ no second process.
   *names*, so every boot re-installs them. Install order is hook order:
   `kubic.policy` (the permission interceptors), `kubic.spans` (timing) and
   finally `kubic` (the operation tools plus the prompt).
-- **One prompt section, byte-stable.** The assembled prompt (role, `cwd:`,
-  `tools:`, `meta:`, then the appended context blocks: the
-  `systemPromptFile` text, the project's `AGENTS.md` files and the skills) is
-  installed as a single untagged `kubic` section. The harness stores
+- **One long prompt section, byte-stable, and one line for the model.** The
+  assembled prompt (role, `cwd:`, `tools:`, `meta:`, then the appended context
+  blocks: the `systemPromptFile` text, the project's `AGENTS.md` files and the
+  skills) is installed as a single untagged `kubic` section. A second section,
+  `model`, names the model that answers now, read from the conversation before
+  each request: after a switch only that line is sent again, with a note that
+  earlier replies may come from another model. The harness stores
   sections as positional `pi.system` entries and re-sends only what
   changed, so an unchanged lane's second turn commits no new system entry
   — the prompt-cache prefix holds by construction. An explicit

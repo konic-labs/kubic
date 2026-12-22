@@ -21,7 +21,8 @@ import {
   SystemEntry,
 } from '../pi-boundary.js';
 import type { TestSession } from '../test-support/session-handle.js';
-import { bootLane, type Lane, PROMPT_SECTION } from './boot.js';
+import { bootLane, type Lane } from './boot.js';
+import { PROMPT_SECTION } from './prompt-sections.js';
 
 vi.mock('./interceptors/index.js', () => ({
   policyInterceptorHooks: () => [],
@@ -162,6 +163,99 @@ function liveModel(lane: Lane): Promise<string | undefined> {
     );
 }
 
+// Every prompt section in the order the model was told about it: one row per
+// committed system entry, `name` -> text.
+async function sentSections(lane: Lane): Promise<Record<string, string>[]> {
+  const page = await lane.conversation.entries(
+    {},
+    200,
+    undefined,
+    BACKGROUND_CONTEXT,
+  );
+  return page.items
+    .filter((entry) => SystemEntry.is(entry))
+    .sort((a, b) => a.id - b.id)
+    .map(
+      (entry) =>
+        (
+          entry.model as unknown as Array<{
+            sections?: Record<string, string>;
+          }>
+        )?.[0]?.sections ?? {},
+    );
+}
+
+describe('the model a prompt names', () => {
+  async function freshLane(extra: { systemPrompt?: string } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'kubic-lane-model-'));
+    DIRS.push(dir);
+    const { faux, models, big } = catalog();
+    faux.setResponses(
+      ['a', 'b', 'c', 'd'].map((text) => fauxAssistantMessage(text)),
+    );
+    const lane = await bootLane({
+      session: handle(
+        await openNodeJsonlStorage(dir, BACKGROUND_CONTEXT),
+        'model',
+      ) as never,
+      models,
+      model: big,
+      env: new FakeExecutionEnv({}),
+      sessionId: 'model',
+      agentId: 'root',
+      ...extra,
+    });
+    LANES.push(lane);
+    return lane;
+  }
+  const switchTo = (lane: Lane, modelId: string) =>
+    lane.conversation.configure(
+      { model: { provider: 'faux', modelId } },
+      BACKGROUND_CONTEXT,
+    );
+
+  it('follows a switch, and sends only that line again', async () => {
+    const lane = await freshLane();
+    await driveOneTurn(lane);
+    await switchTo(lane, 'small');
+    await driveOneTurn(lane);
+    await driveOneTurn(lane);
+    const sent = await sentSections(lane);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.model).toBe('model: faux/big');
+    expect(sent[0]?.[PROMPT_SECTION]).not.toContain('faux/big');
+    expect(Object.keys(sent[1] ?? {})).toEqual(['model']);
+    expect(sent[1]?.model).toBe(
+      'model: faux/small\nThe model changed during this conversation. Earlier replies may come from another one.',
+    );
+  });
+
+  it('names the first model again after a switch back', async () => {
+    const lane = await freshLane();
+    await driveOneTurn(lane);
+    await switchTo(lane, 'small');
+    await driveOneTurn(lane);
+    await switchTo(lane, 'big');
+    await driveOneTurn(lane);
+    const sent = await sentSections(lane);
+    expect(sent.map((row) => row.model?.split('\n')[0])).toEqual([
+      'model: faux/big',
+      'model: faux/small',
+      'model: faux/big',
+    ]);
+  });
+
+  it('adds nothing to a system prompt the caller wrote', async () => {
+    const lane = await freshLane({ systemPrompt: 'only this' });
+    await driveOneTurn(lane);
+    await switchTo(lane, 'small');
+    await driveOneTurn(lane);
+    expect(await sentSections(lane)).toEqual([
+      { [PROMPT_SECTION]: 'only this' },
+    ]);
+  });
+});
+
 describe('resumed session model identity', () => {
   it('an explicit selection switches the stored model and says so', async () => {
     const storage = await sessionOnBig();
@@ -205,9 +299,9 @@ describe('resumed session model identity', () => {
     expect(`${lane.model.provider}/${lane.model.id}`).toBe('faux/big');
     // The prompt metadata names the model the conversation actually runs.
     await driveOneTurn(lane);
-    const prompt = await promptOf(lane);
-    expect(prompt).toContain('model=faux/big');
-    expect(prompt).not.toContain('faux/small');
+    const [sent] = await sentSections(lane);
+    expect(sent?.model).toBe('model: faux/big');
+    expect(await promptOf(lane)).not.toContain('faux/');
     expect(notices).toEqual([
       "model: session keeps its own model 'faux/big' (selected default 'faux/small' not applied; pin a model to switch)",
     ]);

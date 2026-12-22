@@ -1,5 +1,5 @@
 // The system prompt a session committed with its first turn.
-import { PROMPT_SECTION } from '@kubic/agent/lane/boot';
+import { PROMPT_SECTION } from '@kubic/agent/lane/prompt-sections';
 import {
   attachSession,
   openSessionStore,

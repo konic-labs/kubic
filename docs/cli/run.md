@@ -100,7 +100,7 @@ Narrow the run's tool set to these tools — comma-separated and repeatable (`--
 
 #### `--json`
 
-Emit one JSON envelope (`ok`, `exitCode`, `sessionId`, `status`, `result`, `journal`/`usage`/`trajectory` refs — `usage` also carries the run's `input`, `output`, `cacheRead`, `cacheWrite`, `costUsd` and `toolCalls` once a session exists —, `model` — the `provider/id` the session actually ran, present once a session started —, `approvals.posture` — `approvals` or `full-access` — once the policy is installed, `mode` — the mode the run resolved (`autonomous` with `--autonomous`, else `interactive`) —, `fallbacks` — each move along `[model] fallback` as `{from, to, reason}`, when one was made —, optional `error`, and — on a classified failure — `failure: {code, remedy, strategy}`, the failure code with its retry remedy and strategy) instead of human lines. The envelope is deliberately **one compact line** (not pretty-printed), so a script can read it as the last stdout line.
+Emit one JSON envelope (`ok`, `exitCode`, `sessionId`, `status`, `result` — its `summary` is the model's final answer, whole —, `journal`/`usage`/`trajectory` refs — `usage` also carries the run's `input`, `output`, `cacheRead`, `cacheWrite`, `costUsd` and `toolCalls` once a session exists —, `model` — the `provider/id` the session actually ran, present once a session started —, `approvals.posture` — `approvals` or `full-access` — once the policy is installed, `mode` — the mode the run resolved (`autonomous` with `--autonomous`, else `interactive`) —, `fallbacks` — each move along `[model] fallback` as `{from, to, reason}`, when one was made —, optional `error`, and — on a classified failure — `failure: {code, remedy, strategy}`, the failure code with its retry remedy and strategy) instead of human lines. The envelope is deliberately **one compact line** (not pretty-printed), so a script can read it as the last stdout line.
 
 ### Project instructions
 
@@ -144,9 +144,9 @@ runs takes the default path and ends the process immediately.
 
 ### Output
 
-Text output prints `result:`, `session:`, `journal:` (`journal:<id>`),
-`usage:` (`usage:<id>`), `trajectory:` (the absolute path of the run's
-trajectory file) on stdout (the labels are dimmed and the result coloured
+Text output prints `result:` (the model's final answer, whole), `session:`,
+`journal:` (`journal:<id>`), `usage:` (`usage:<id>`), `trajectory:` (the
+absolute path of the run's trajectory file) on stdout (the labels are dimmed and the result coloured
 on a colour terminal; plain text under a pipe or `NO_COLOR`); on failure an
 `error:` line goes to stderr first. Exit code is the terminus map — see
 [exit codes](exit-codes.md).

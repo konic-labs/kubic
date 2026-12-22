@@ -26,9 +26,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function cliConfig(home: string): CliConfigResult {
+function cliConfig(home: string, toml?: string): CliConfigResult {
+  const file = join(home, '.kubic', 'config.toml');
   const runtime = loadRuntimeConfig({
-    bridge: { exists: () => false, readTextFile: () => '' },
+    bridge: {
+      exists: (path) => toml !== undefined && path === file,
+      readTextFile: () => toml ?? '',
+    },
     home,
     cwd: '/nonexistent-cwd',
     enterprisePath: '/nonexistent/enterprise.toml',
@@ -113,6 +117,37 @@ describe('kubic benchmark --suite-file', () => {
     expect(report.suites).toEqual([
       { id: 'greeting', title: 'Write the greeting' },
     ]);
+  });
+
+  it('holds each run to the [run] limits of the config', async () => {
+    const home = tempDir('eval-files-limits-');
+    const config = cliConfig(home, '[run]\nmaxTurns = 1\n');
+    expect(config.runtime?.run.maxTurns).toBe(1);
+    const busy = fauxProvider({
+      provider: 'busy',
+      models: [{ id: 'm', contextWindow: 120000 }],
+    });
+    busy.setResponses([
+      fauxToolUse([fauxToolCall('ls', { path: '.' })]),
+      fauxToolUse([
+        fauxToolCall('write', { path: 'greeting.txt', content: 'hello\n' }),
+      ]),
+      fauxAssistantMessage('done'),
+    ]);
+    const catalog = createModels();
+    catalog.setProvider(busy.provider);
+    vi.stubEnv('HOME', home);
+    const out: string[] = [];
+    await runCompareCommand(
+      { suiteFile: [suiteDir()], models: ['busy/m'], repeat: 1, json: true },
+      {
+        out: (line) => out.push(line),
+        err: (line) => out.push(line),
+        loadSuiteFiles: (paths) => loadSuiteFiles(paths, config),
+        runFileSuite: createFileSuiteRunner({ size: 'smoke' }, config, catalog),
+      },
+    );
+    expect(JSON.parse(out.join('\n')).models[0].passed).toBe(0);
   });
 
   it('refuses a suite file of an untrusted project', () => {

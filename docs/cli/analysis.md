@@ -156,8 +156,10 @@ and the flag repeats. Each suite names its `task`, its starting files (a
 `fixture` directory beside the file and inline `[files]`) and at least one
 gate command (`tests`, `build`, `lint`, `typecheck`); `id` defaults to the
 file name, and `fauxTask` is the scripted task the testing provider runs
-instead of prose. An unknown key, a suite with no gate or a binary fixture
-file is refused by name (exit 2).
+instead of prose. `timeoutMs` bounds each gate command; the run itself is held
+to [`run.timeoutMs`](configuration.md#runtimeoutms) and `run.maxTurns` like
+`kubic run`, so to five minutes when neither is set. An unknown key, a suite
+with no gate or a binary fixture file is refused by name (exit 2).
 
 Every suite runs on every model of `--models a,b` (else `--model`),
 `--repeat` times each (1 to 20, default 1), each run in a fresh temporary

@@ -36,7 +36,7 @@ export interface HeadlessRunOptions {
   // discovery and `--skill <path>` adds one explicitly (repeatable —
   // explicit intent applies even under --no-skills).
   noSkills?: boolean;
-  skills?: string[];
+  skills?: readonly string[];
   // `--invoke-skill <name>` — one explicit skill
   // (hidden included) whose content runs as the turn prompt, with the
   // run's prompt as instructions. Unknown names fail the run closed.

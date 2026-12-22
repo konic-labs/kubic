@@ -34,6 +34,7 @@ import {
   runtimeLaneDeps,
   runtimeRunDeps,
   runtimeSkillsDeps,
+  withRunBounds,
 } from './config/projections.js';
 import { runHeadlessPrompt } from './run/command.js';
 import type { HeadlessRunDeps } from './run/options.js';
@@ -127,7 +128,11 @@ export async function runFixture(
     (selection.provider === FAUX_PROVIDER_ID
       ? fixture.fauxPrompt
       : fixture.task);
-  const result = await runHeadlessPrompt(prompt, {}, deps);
+  const result = await runHeadlessPrompt(
+    prompt,
+    withRunBounds({ prompt }, cliConfig),
+    deps,
+  );
   if (result.trajectoryRef === undefined) {
     throw new EvalRunnerError(
       'missing-usage-rows',

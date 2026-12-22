@@ -25,7 +25,7 @@ export type VerifyCommands = Partial<Record<VerifyGate, string>>;
 /** @internal */
 export const DEFAULT_VERIFY_TIMEOUT_MS = 10 * 60 * 1000;
 
-// Output is only needed to know the command ran; keep the cap small.
+// Only the end of the output is ever used; keep the cap small.
 const VERIFY_OUTPUT_BYTES = 64 * 1024;
 
 export function hasVerifyCommands(
@@ -35,13 +35,23 @@ export function hasVerifyCommands(
   return VERIFY_GATES.some((gate) => (commands[gate] ?? '').trim() !== '');
 }
 
+/** How a gate command ended: its verdict, and what it said. */
+interface GateReport {
+  readonly verdict: GateVerdict;
+  /** `exit code 1`, `no exit within 600 s`, `could not start`. */
+  readonly end: string;
+  readonly output: string;
+}
+
 async function runGate(
   env: ExecutionEnv,
   command: string,
   timeoutMs: number,
-): Promise<GateVerdict> {
+  stopped?: () => boolean,
+): Promise<GateReport> {
   let timedOut = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let watch: ReturnType<typeof setInterval> | undefined;
   try {
     const handle = env.shell.spawn('sh', ['-c', command], {
       provenance: env.provenance,
@@ -51,13 +61,25 @@ async function runGate(
       timedOut = true;
       handle.kill();
     }, timeoutMs);
+    if (stopped !== undefined) {
+      watch = setInterval(() => {
+        if (stopped()) handle.kill();
+      }, 200);
+    }
     const result = await handle.wait();
-    return !timedOut && result.exitCode === 0 ? 'pass' : 'fail';
+    return {
+      verdict: !timedOut && result.exitCode === 0 ? 'pass' : 'fail',
+      end: timedOut
+        ? `no exit within ${timeoutMs / 1000} s`
+        : `exit code ${result.exitCode}`,
+      output: [result.stdout, result.stderr].filter(Boolean).join('\n'),
+    };
   } catch {
     // The command could not run at all: the gate is not green.
-    return 'fail';
+    return { verdict: 'fail', end: 'could not start', output: '' };
   } finally {
-    if (timer !== undefined) clearTimeout(timer);
+    clearTimeout(timer);
+    clearInterval(watch);
   }
 }
 
@@ -70,6 +92,7 @@ export interface GateObserver {
     gate: VerifyGate,
     command: string,
     verdict: GateVerdict,
+    report: GateReport,
   ) => void;
 }
 
@@ -78,7 +101,12 @@ export interface GateObserver {
 export async function runVerifier(
   env: ExecutionEnv,
   commands: VerifyCommands,
-  options: { timeoutMs?: number; observer?: GateObserver } = {},
+  options: {
+    timeoutMs?: number;
+    observer?: GateObserver;
+    /** Asked while a command runs: true ends it, and the gate fails. */
+    stopped?: () => boolean;
+  } = {},
 ): Promise<VerifyResults> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS;
   const results: VerifyResults = {};
@@ -86,9 +114,10 @@ export async function runVerifier(
     const command = commands[gate];
     if (command === undefined || command.trim() === '') continue;
     options.observer?.started?.(gate, command);
-    const verdict = await runGate(env, command, timeoutMs);
-    options.observer?.settled?.(gate, command, verdict);
-    results[gate] = verdict;
+    if (options.stopped?.() === true) break;
+    const report = await runGate(env, command, timeoutMs, options.stopped);
+    options.observer?.settled?.(gate, command, report.verdict, report);
+    results[gate] = report.verdict;
   }
   return results;
 }

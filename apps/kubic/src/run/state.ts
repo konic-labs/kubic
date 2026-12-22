@@ -4,7 +4,7 @@ import type { SessionHandle } from '@kubic/agent/lane/session-store';
 import type { RunMode } from '@kubic/agent/permissions';
 import { BACKGROUND_CONTEXT, type Context } from '@kubic/agent/pi-boundary';
 import { gitHeadOf } from '@kubic/exec/git-clean';
-import { type RunOutcome, RunSpans } from '@kubic/host/run';
+import { type RunOutcome, RunSpans, type VerifyResults } from '@kubic/host/run';
 import type { SessionBoot } from '../session/bootstrap.js';
 import type { ModelFallback } from '../session/fallback.js';
 import type { HeadlessRunDeps, HeadlessRunOptions } from './options.js';
@@ -27,6 +27,10 @@ export interface RunCapture {
   skills: string[];
   entries: unknown[];
   lane?: RunOutcome['lane'];
+  // `[verify] repair`: how often failed gates went back to the model, and the
+  // verdicts on the finished work, when a round already ran them.
+  repairs: number;
+  gates?: VerifyResults | undefined;
   interrupted: boolean;
   // Every provider key the request-time resolver has handed out so far: what
   // the debug channel, the session writes, the result and the trajectory are
@@ -94,6 +98,7 @@ export class RunState {
       startedAt: Date.now(),
       skills: [],
       entries: [],
+      repairs: 0,
       interrupted: false,
       liveSecrets: () => [],
       tally: {

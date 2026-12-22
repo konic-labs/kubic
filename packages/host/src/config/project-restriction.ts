@@ -100,8 +100,8 @@ export function checkProjectRestriction(
       : []),
     ...widenedPermissions(perLayer, project),
     ...Object.keys(project.verify ?? {})
-      .filter((gate) => gate !== 'timeoutMs')
-      .map((gate) => `verify.${gate}`),
+      .filter((key) => key !== 'timeoutMs' && key !== 'repair')
+      .map((key) => `verify.${key}`),
   ];
   if (forbidden.length === 0) return restriction;
   throw new ConfigError(

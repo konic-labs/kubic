@@ -107,6 +107,9 @@ export function runtimeRunDeps(result: CliConfigResult): {
             ...(runtime.verify.timeoutMs === undefined
               ? {}
               : { timeoutMs: runtime.verify.timeoutMs }),
+            ...(runtime.verify.repair === undefined
+              ? {}
+              : { repair: runtime.verify.repair }),
           },
         }
       : {}),

@@ -25,7 +25,6 @@ import {
   renderEffectiveConfig,
 } from '@kubic/host/config';
 import { afterEach, describe, expect, it } from 'vitest';
-import { prodRunDeps } from '../runners/session.js';
 import {
   configRefusalExit,
   doctorConfigProbe,
@@ -42,6 +41,7 @@ import {
   installedPolicyDeps,
   runtimeCompactionDeps,
 } from './projections.js';
+import { prodRunDeps } from './run-deps.js';
 
 const made: string[] = [];
 

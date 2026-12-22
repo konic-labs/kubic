@@ -27,6 +27,8 @@ interface CompareRun {
   readonly costUsd: number;
   readonly tokens: number;
   readonly latencyMs: number;
+  // Why the run did not pass.
+  readonly why?: string;
   // Why the run could not be scored.
   readonly error?: string;
 }
@@ -125,6 +127,7 @@ async function runComparison(
             costUsd: outcome.signals.costUsd,
             tokens: outcome.signals.tokens,
             latencyMs: outcome.signals.latencyMs,
+            ...(outcome.why === undefined ? {} : { why: outcome.why }),
           });
         } catch (error) {
           runs.push({
@@ -152,7 +155,32 @@ function seconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-/** The side-by-side report: per model, then each suite's passes per model. */
+// Each model's reasons with how often and where, the most common first.
+function reasonRows(
+  runs: readonly CompareRun[],
+  summaries: readonly ModelSummary[],
+): string[][] {
+  return summaries.flatMap(({ model }) => {
+    const reasons = new Map<string, string[]>();
+    for (const run of runs) {
+      if (run.model !== model || run.why === undefined) continue;
+      reasons.set(run.why, [...(reasons.get(run.why) ?? []), run.suite]);
+    }
+    return [...reasons]
+      .sort(([, a], [, b]) => b.length - a.length)
+      .map(([why, suites]) => [
+        model,
+        why,
+        String(suites.length),
+        [...new Set(suites)].join(', '),
+      ]);
+  });
+}
+
+/**
+ * The side-by-side report: per model, then each suite's passes per model,
+ * then why runs did not pass.
+ */
 function renderComparison(
   suites: readonly FileSuite[],
   runs: readonly CompareRun[],
@@ -198,7 +226,19 @@ function renderComparison(
     ],
     { fancy, theme },
   );
-  return [models, '', bySuite];
+  const reasons = reasonRows(runs, summaries);
+  if (reasons.length === 0) return [models, '', bySuite];
+  const why = renderTable(
+    reasons,
+    [
+      { header: 'MODEL' },
+      { header: 'DID NOT PASS' },
+      { header: 'RUNS' },
+      { header: 'SUITES' },
+    ],
+    { fancy, theme },
+  );
+  return [models, '', bySuite, '', why];
 }
 
 /** The compare mode of `kubic benchmark`. */

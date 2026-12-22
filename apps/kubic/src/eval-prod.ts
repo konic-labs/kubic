@@ -19,7 +19,7 @@ import { ModelSelectError, parseModelFlag } from '@kubic/agent/model-select';
 import type { MutableModels } from '@kubic/agent/pi-boundary';
 import { EVAL_DEFAULT_MODEL, type EvalOptions } from '@kubic/eval/cli';
 import { EvalRunnerError, type SuiteRunOutcome } from '@kubic/eval/runner';
-import { computeSignals, gatesPass } from '@kubic/eval/signals';
+import { computeSignals, gatesPass, whyNotPassed } from '@kubic/eval/signals';
 import { type EvalSuite, findSuite } from '@kubic/eval/suites';
 import { NodeExecutionEnv } from '@kubic/exec/env';
 import { createNodeFileBridge } from '@kubic/exec/file-bridge';
@@ -29,12 +29,8 @@ import { defaultSessionsRoot } from '@kubic/host/sessions';
 import { parseTrajectoryExportJSON } from '@kubic/trajectory/schema';
 import type { CliConfigResult } from './config/load.js';
 import { projectModelsDeps, projectTrustFor } from './config/load.js';
-import { runtimePolicy } from './config/model-selection.js';
-import {
-  runtimeLaneDeps,
-  runtimeRunDeps,
-  runtimeSkillsDeps,
-} from './config/projections.js';
+import { withRunBounds } from './config/projections.js';
+import { prodRunDeps } from './config/run-deps.js';
 import { runHeadlessPrompt } from './run/command.js';
 import type { HeadlessRunDeps } from './run/options.js';
 
@@ -96,22 +92,14 @@ export async function runFixture(
       `unknown model '${selection.id}' on provider '${selection.provider}' (--model)`,
     );
   }
-  const enterprisePolicy = runtimePolicy(cliConfig);
+  // A run like any `kubic run` under this config, in the fixture's workspace,
+  // with the suite's own gate commands (the fixture's verdict) on top.
   const deps: HeadlessRunDeps = {
+    ...prodRunDeps(cliConfig),
     sessionsRoot: defaultSessionsRoot(),
     models,
     model: selection,
     env: new NodeExecutionEnv(dir),
-    // The same config projections `kubic run` threads, then the suite's own
-    // gate commands (the fixture's verdict) on top.
-    ...runtimeRunDeps(cliConfig),
-    trustProject: projectTrustFor(cliConfig),
-    ...runtimeLaneDeps(cliConfig),
-    ...(enterprisePolicy === undefined
-      ? {}
-      : { modelPolicy: enterprisePolicy }),
-    // The config `skills`, loaded with source 'settings' like `kubic run`.
-    skills: { ...runtimeSkillsDeps(cliConfig) },
     verify: {
       commands: fixture.verify,
       ...(fixture.timeoutMs === undefined
@@ -127,7 +115,11 @@ export async function runFixture(
     (selection.provider === FAUX_PROVIDER_ID
       ? fixture.fauxPrompt
       : fixture.task);
-  const result = await runHeadlessPrompt(prompt, {}, deps);
+  const result = await runHeadlessPrompt(
+    prompt,
+    withRunBounds({ prompt }, cliConfig),
+    deps,
+  );
   if (result.trajectoryRef === undefined) {
     throw new EvalRunnerError(
       'missing-usage-rows',
@@ -138,9 +130,11 @@ export async function runFixture(
     bridge.readTextFile(result.trajectoryRef),
   );
   const signals = computeSignals(exported);
+  const why = whyNotPassed(exported);
   return {
     success: signals.completion && gatesPass(signals),
     signals,
+    ...(why === undefined ? {} : { why }),
     // Reconciliation: one row carrying exactly what the trajectory
     // recorded, so the record's tokens/cost/latency reconcile by
     // construction.

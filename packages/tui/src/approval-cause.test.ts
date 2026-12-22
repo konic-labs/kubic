@@ -91,7 +91,8 @@ describe('the card of a chained command', () => {
         .map((row) => row.replace(/^ ┃/u, ''));
       const from = body.findIndex((row) => row.includes('└'));
       const reason = 'writesoutside~/code/acme-web';
-      const all = squeeze(body.join('')).replace('$', '');
+      // Without the prompt sign before the command.
+      const all = squeeze(body.join('')).slice(1);
       expect(from).toBeGreaterThan(0);
       expect(all.replace('└', '').replace(reason, '')).toBe(squeeze(COMMAND));
     }

@@ -58,8 +58,15 @@ export { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 //     assembled catalogue resolves provider auth against)
 //   why Pi has no alternative: createModels reads auth through this context;
 //     a Kubic-shaped context would not type-check against Pi's resolver
+// JUSTIFICATION:
+//   seam: @earendil-works/pi-ai#AssistantMessage (type)
+//   used by: packages/agent/src/models-config/stall-guard.ts (the message a
+//     response that went silent ends with)
+//   why Pi has no alternative: it is the shape the harness commits and
+//     classifies for retry
 export type {
   ApiKeyAuth,
+  AssistantMessage,
   AuthContext,
   Model,
   ModelThinkingLevel,
@@ -108,6 +115,11 @@ export {
 //     accounting live in Pi's model layer (registry generated, never
 //     hand-edited); Kubic only parses models.json and calls the factory
 // JUSTIFICATION:
+//   seam: @earendil-works/pi-ai#createAssistantMessageEventStream
+//   used by: packages/agent/src/models-config/stall-guard.ts
+//   why Pi has no alternative: the harness reads responses from this stream
+//     type, and Pi has no limit on the silence inside one
+// JUSTIFICATION:
 //   seam: @earendil-works/pi-ai credential store (in-memory; built-ins
 //     resolve their env keys through the assembly's auth context)
 //   used by: apps/kubic composition root (models assembly for `kubic models`)
@@ -121,6 +133,7 @@ export {
 //     different validator than the one production uses
 export {
   clampThinkingLevel,
+  createAssistantMessageEventStream,
   createModels,
   createProvider,
   envApiKeyAuth,

@@ -189,6 +189,19 @@ describe('streamed assistant draft', () => {
 describe('transcript blocks', () => {
   const at = new Date(2026, 9, 6, 14, 1, 52).getTime();
 
+  it('starts with a blank row, so the first prompt stands clear of the header', () => {
+    const view = createTranscriptView();
+    expect(view.render(80)).toEqual([]);
+    view.applyLaneSnapshot(
+      { laneId: 'l' },
+      [{ id: 'u', kind: 'prompt', markdown: '› hello', timestamp: at }],
+      1,
+    );
+    const lines = view.render(80);
+    expect(lines[0]).toBe('');
+    expect(lines[1]).toContain('▌ hello');
+  });
+
   it('draws the prompt block with its edge and time, prose with its mark', () => {
     const view = createTranscriptView();
     view.applyLaneSnapshot(
@@ -204,7 +217,7 @@ describe('transcript blocks', () => {
       ],
       1,
     );
-    const lines = view.render(80);
+    const lines = view.render(80).slice(1);
     expect(formatPromptTime(at)).toBe('14:01:52');
     const left = ' ▌ run npm test and fix the failing test';
     const right = 'you · 14:01:52 ';
@@ -222,7 +235,7 @@ describe('transcript blocks', () => {
       [{ id: 'u', kind: 'prompt', markdown: `› ${'word '.repeat(20)}end` }],
       1,
     );
-    const lines = view.render(40);
+    const lines = view.render(40).slice(1);
     expect(lines.length).toBeGreaterThan(1);
     for (const line of lines) expect(line.startsWith(' ▌ ')).toBe(true);
     expect(lines.join('\n')).not.toContain('you ·');
@@ -236,7 +249,7 @@ describe('transcript blocks', () => {
       [{ id: 'u', kind: 'prompt', markdown: '› hi', timestamp: at }],
       1,
     );
-    const line = view.render(60)[0] ?? '';
+    const line = view.render(60)[1] ?? '';
     expect(visibleWidth(line)).toBe(60);
     expect(line).toContain('\u001b[48;2;');
   });
@@ -253,19 +266,19 @@ describe('thinking and turn receipts', () => {
       [{ id: 't', kind: 'thinking', markdown: thought, durationMs: 4100 }],
       1,
     );
-    const [line] = view.render(120);
+    const [, line] = view.render(120);
     const left =
       '  ⋯ thought for 4.1s — addItem overwrites qty instead of adding to it.';
     expect(line).toBe(
       `${left}${' '.repeat(120 - visibleWidth(left) - 10)}^X expand `,
     );
     // Narrow: the key goes first, the sentence is cut.
-    const [narrow] = view.render(60);
+    const [, narrow] = view.render(60);
     expect(visibleWidth(narrow ?? '')).toBeLessThanOrEqual(60);
     expect(narrow).not.toContain('^X');
     // Expanded: every word, behind the gutter.
     view.toggleExpanded();
-    const open = view.render(60);
+    const open = view.render(60).slice(1);
     expect(open[0]).toBe('  ⋯ thought for 4.1s');
     expect(
       open
@@ -283,7 +296,7 @@ describe('thinking and turn receipts', () => {
       [{ id: 't', kind: 'thinking', markdown: 'Plan first' }],
       1,
     );
-    expect(view.render(80)[0]).toContain('⋯ thinking — Plan first');
+    expect(view.render(80)[1]).toContain('⋯ thinking — Plan first');
   });
 
   it('renders the receipt kinds', () => {

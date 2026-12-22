@@ -267,6 +267,9 @@ export class TranscriptDocument implements Component {
     const out: string[] = welcome.flatMap((line) =>
       line === '' ? [''] : wrapStyled(line, w).map((part) => fit(part, w)),
     );
+    // A blank first row, as the first screen has: the top cell is a bar of its
+    // own and would run into the header.
+    if (out.length === 0 && this.cells.length > 0) out.push('');
     const gap = (): void => {
       if (out.length > 0 && out[out.length - 1] !== '') out.push('');
     };

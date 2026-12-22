@@ -121,6 +121,7 @@ describe('transcript blocks', () => {
         .render(60)
         .map((line) => plain(line).trimEnd()),
     ).toEqual([
+      '',
       ' ▌ list files',
       '',
       '  ◆ Looking now.',
@@ -166,7 +167,7 @@ describe('transcript blocks', () => {
       [{ id: 'c', kind: 'tool', markdown: 'tool bash', toolCallId: 'c' }],
       1,
     );
-    const head = view.render(40)[0] ?? '';
+    const head = view.render(40)[1] ?? '';
     expect(head).toContain('38;2;255;0;77m');
     expect(plain(head)).toContain('running');
   });
@@ -187,7 +188,7 @@ describe('transcript blocks', () => {
       ],
       1,
     );
-    const lines = view.render(30);
+    const lines = view.render(30).slice(1);
     // Collapsed: both rows are CUT at the width (no wrap), and the output's
     // hint says so instead of pretending the row is complete.
     expect(lines).toHaveLength(3);

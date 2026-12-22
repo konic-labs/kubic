@@ -45,6 +45,10 @@ describe('a search pattern is not a write into Kubic state', () => {
     'echo x &> grep x=1 cp f .kubic/"journal"/k',
     "grep '=> .*' a.js | tee '.kubic/audit/a'",
     "if grep -q '=> .*' a.js; then echo x > '.kubic/audit/a'; fi",
+    // A copied descriptor does not end the command.
+    'echo x | tee 2>&1 ".kubic/journal/a"',
+    'cp 2>&1 f .kubic/journal/a',
+    'rm 2>&- .kubic/journal/a',
     // Quoted text that runs, or that can run later.
     "bash -c 'echo x > .kubic/journal/a'",
     'bash -c "grep \'a\' f > .kubic/journal/a"',

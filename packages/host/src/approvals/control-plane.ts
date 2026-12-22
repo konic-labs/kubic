@@ -190,7 +190,11 @@ function bashWriteTargets(
   workspace: string,
   home: string,
 ): string[] {
-  const command = maskSearchPatterns(typed);
+  // `2>&1` names no file, and its `&` would end the command for the scans.
+  const command = maskSearchPatterns(typed).replace(
+    /\d*[<>]&(?:\d+|-)(?![\w./-])/g,
+    (run) => ' '.repeat(run.length),
+  );
   const found: Array<{ raw: string; index: number }> = [];
   for (const match of command.matchAll(ALL_REDIRECT_TARGETS)) {
     const raw = match[2] ?? '';

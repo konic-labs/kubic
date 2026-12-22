@@ -59,7 +59,7 @@ export { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 //   why Pi has no alternative: createModels reads auth through this context;
 //     a Kubic-shaped context would not type-check against Pi's resolver
 // JUSTIFICATION:
-//   seam: @earendil-works/pi-ai#AssistantMessage (type)
+//   seam: @earendil-works/pi-ai#AssistantMessage, AssistantMessageEvent (types)
 //   used by: packages/agent/src/models-config/stall-guard.ts (the message a
 //     response that went silent ends with)
 //   why Pi has no alternative: it is the shape the harness commits and
@@ -67,6 +67,7 @@ export { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 export type {
   ApiKeyAuth,
   AssistantMessage,
+  AssistantMessageEvent,
   AuthContext,
   Model,
   ModelThinkingLevel,

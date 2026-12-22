@@ -49,7 +49,7 @@ function guarded(
       return out;
     },
   } as unknown as MutableModels;
-  guardStalls(models, { firstMs: 120, betweenMs: 40 });
+  guardStalls(models, { quietMs: 240, pauseMs: 120, endMs: 40 });
   return { models, seen };
 }
 
@@ -74,7 +74,7 @@ describe('a response that goes silent', () => {
     const result = await events.result();
     expect(result.stopReason).toBe('error');
     expect(result.errorMessage).toBe(
-      'timeout: p stopped sending in the middle of a response (0.04 s without data)',
+      'timeout: p stopped sending in the middle of a response (0.12 s without data)',
     );
     // What had arrived is kept, for the record of the attempt.
     expect(result.content).toEqual([{ type: 'text', text: 'Let me' }]);
@@ -84,7 +84,7 @@ describe('a response that goes silent', () => {
   it('waits longer for the first word than between words', async () => {
     const slow = guarded(async (out) => {
       out.push({ type: 'start', partial: message('') });
-      await sleep(80);
+      await sleep(180);
       out.push(delta('ok'));
       out.push({ type: 'done', reason: 'stop', message: message('ok') });
     });
@@ -97,16 +97,57 @@ describe('a response that goes silent', () => {
       .streamSimple(MODEL, { messages: [] })
       .result();
     expect(lost.errorMessage).toBe(
-      'timeout: p did not start a response (0.12 s without data)',
+      'timeout: p did not start a response (0.24 s without data)',
     );
     expect(lost.content).toEqual([]);
+  });
+
+  // The pieces of one call to `write`, the last ones left out.
+  const call = (pieces: number, sent = pieces) => {
+    const text = '{"path":"a.txt","content":"abcdefghijklmnopqrstuvwxyz"}';
+    const size = Math.ceil(text.length / pieces);
+    const partial = message('');
+    return [
+      { type: 'toolcall_start', contentIndex: 0, partial } as const,
+      ...Array.from(
+        { length: sent },
+        (_, i) =>
+          ({
+            type: 'toolcall_delta',
+            contentIndex: 0,
+            delta: text.slice(i * size, (i + 1) * size),
+            partial,
+          }) as const,
+      ),
+    ];
+  };
+  const thinking = {
+    type: 'thinking_delta',
+    contentIndex: 0,
+    delta: 'Let me',
+    partial: message(''),
+  } as const;
+
+  it.each([
+    ['a complete call that came in pieces', call(8), 0.04],
+    ['a complete call that came at once', call(1), 0.12],
+    ['a call that is not complete', call(8, 7), 0.24],
+    ['thinking', [thinking], 0.24],
+    ['a call, then thinking', [...call(8), thinking], 0.24],
+    ['a call, then text', [...call(8), delta('so')], 0.12],
+  ])('gives %s its own limit', async (_what, events, seconds) => {
+    const { models } = guarded((out) => {
+      for (const event of events) out.push(event);
+    });
+    const result = await models.streamSimple(MODEL, { messages: [] }).result();
+    expect(result.errorMessage).toContain(`(${seconds} s without data)`);
   });
 
   it('counts anything the provider sends as a sign of life', async () => {
     const { models } = guarded(async (out, options) => {
       out.push(delta('a'));
       for (let i = 0; i < 6; i += 1) {
-        await sleep(20);
+        await sleep(50);
         await options?.onProviderStreamEvent?.({ type: 'ping' }, MODEL);
       }
       out.push({ type: 'done', reason: 'stop', message: message('a') });
@@ -119,10 +160,10 @@ describe('a response that goes silent', () => {
     expect(own).toHaveBeenCalledTimes(6);
   });
 
-  it('takes both limits from the request’s own timeout', async () => {
+  it('takes every limit from the request’s own timeout', async () => {
     const { models } = guarded(async (out) => {
       out.push(delta('a'));
-      await sleep(80);
+      await sleep(180);
       out.push({ type: 'done', reason: 'stop', message: message('a') });
     });
     const ask = (timeoutMs: number) =>

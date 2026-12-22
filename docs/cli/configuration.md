@@ -196,7 +196,7 @@ writes nothing.
 - `[roles.<name>]`, one table per name: `model`, `tools`, `requires`, `thinking`, `models`, `escalate`, `timeoutMs`, `maxRetries`, `maxRetryDelayMs`, `cacheRetention`
 - `[ui]`: `theme`, `statusBar`
 - `[session]`: `store`, `dir`, `retentionDays`, `autoCompact`, `reserveTokens`, `keepRecentTokens`
-- `[verify]`: `tests`, `build`, `lint`, `typecheck`, `timeoutMs`
+- `[verify]`: `tests`, `build`, `lint`, `typecheck`, `timeoutMs`, `repair`
 - `[run]`: `timeoutMs`, `maxTurns`
 - `[telemetry]`: `enabled`, `endpoint`, `content`
 - `[cost]`: `team`

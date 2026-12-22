@@ -36,7 +36,6 @@ import {
 import { prodRunDeps } from '../config/run-deps.js';
 import { runHeadlessPrompt } from '../run/command.js';
 import { headlessApprovalDeps } from '../run/headless-approvals.js';
-import type { HeadlessRunDeps } from '../run/options.js';
 import { createRunProgress } from '../run/progress.js';
 import type { TuiDepsInput } from '../tui/deps.js';
 import { tuiDepsWithDefaults } from '../tui/deps.js';

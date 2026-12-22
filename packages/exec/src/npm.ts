@@ -1,9 +1,9 @@
-// Runs npm, for `kubic update`. The user's own npm: its configuration (a
+// Runs npm, and then the Kubic it installed, for `kubic update`. The user's own npm: its configuration (a
 // mirror, a proxy, credentials) decides where packages come from.
 //
 // Lives in exec: only packages/exec spawns processes.
 
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -82,3 +82,22 @@ export const runNpm: NpmRun = (args, options) =>
       },
     );
   });
+
+/**
+ * Runs the Kubic installed at `root` on this terminal, and resolves once it
+ * has ended. Whether it did its work is for its own output to say.
+ */
+export function runInstalled(
+  root: string,
+  args: readonly string[],
+): Promise<void> {
+  return new Promise((resolve) => {
+    const child = spawn(
+      process.execPath,
+      [join(root, 'bin', 'kubic.js'), ...args],
+      { stdio: 'inherit' },
+    );
+    child.on('error', () => resolve());
+    child.on('close', () => resolve());
+  });
+}

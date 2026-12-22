@@ -500,7 +500,9 @@ describe('a model refusal names the real source of the pin', () => {
   it('labels a KUBIC_MODEL pin (KUBIC_MODEL), not --model', async () => {
     expect(
       await refusal(cliConfig({}, { env: { KUBIC_MODEL: 'anthropic/zzz-1' } })),
-    ).toBe("unknown model 'zzz-1' on provider 'anthropic' (KUBIC_MODEL)");
+    ).toBe(
+      "unknown model 'zzz-1' on provider 'anthropic' (KUBIC_MODEL); for a newer model, run kubic update --models",
+    );
   });
 
   it('labels a --model pin (--model)', async () => {
@@ -508,7 +510,9 @@ describe('a model refusal names the real source of the pin', () => {
       await refusal(
         cliConfig({}, { cliModel: { provider: 'anthropic', id: 'zzz-1' } }),
       ),
-    ).toBe("unknown model 'zzz-1' on provider 'anthropic' (--model)");
+    ).toBe(
+      "unknown model 'zzz-1' on provider 'anthropic' (--model); for a newer model, run kubic update --models",
+    );
   });
 
   it('labels a config [model] pin by the layer that set it', async () => {
@@ -519,7 +523,7 @@ describe('a model refusal names the real source of the pin', () => {
         }),
       ),
     ).toBe(
-      "unknown model 'zzz-1' on provider 'anthropic' ([model] in project config)",
+      "unknown model 'zzz-1' on provider 'anthropic' ([model] in project config); for a newer model, run kubic update --models",
     );
   });
 
@@ -556,7 +560,7 @@ describe('a model refusal names the real source of the pin', () => {
     );
     expect(result.terminus).toBe('provider_probe_failed');
     expect(result.error?.message).toBe(
-      "unknown model 'zzz-1' on provider 'anthropic' (role model)",
+      "unknown model 'zzz-1' on provider 'anthropic' (role model); for a newer model, run kubic update --models",
     );
   });
 
@@ -572,6 +576,8 @@ describe('a model refusal names the real source of the pin', () => {
           },
         ),
       ),
-    ).toBe("unknown model 'zzz-1' on provider 'anthropic' (--model)");
+    ).toBe(
+      "unknown model 'zzz-1' on provider 'anthropic' (--model); for a newer model, run kubic update --models",
+    );
   });
 });

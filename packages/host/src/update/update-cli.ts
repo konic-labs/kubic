@@ -1,4 +1,5 @@
-// `kubic update`: installs the latest published Kubic over the running one.
+// `kubic update`: installs the latest published Kubic over the running one,
+// then fetches the newest model lists.
 // npm does the work, both the question what the latest version is and the
 // install, so a registry mirror, a proxy and npm's own integrity checks apply
 // as they did when Kubic was installed.
@@ -11,11 +12,15 @@ import {
 import { nextActions, statusMark } from '@kubic/core/cli/kit';
 import type { NpmResult, NpmRun } from '@kubic/exec/npm';
 import { type CliIo, diagnosticsOf, themeOf } from '../cli/index.js';
+import type { RefreshedList } from '../models/index.js';
 import type { Install } from './install.js';
+import { reportModelLists } from './model-lists.js';
 
 export interface UpdateCommandOptions {
   // Say what is available, change nothing.
   readonly check?: boolean;
+  // Fetch the model lists and leave Kubic as it is.
+  readonly models?: boolean;
 }
 
 export interface UpdateDeps extends CliIo {
@@ -27,7 +32,11 @@ export interface UpdateDeps extends CliIo {
   readonly npm: NpmRun;
   // The version on disk at the running install's place.
   readonly installedVersion: () => string;
-  // Shown while npm works, on a terminal.
+  // Fetches the model lists of the providers that are set up.
+  readonly refreshLists: () => Promise<readonly RefreshedList[]>;
+  // Has the Kubic that was just installed fetch them.
+  readonly refreshWithInstalled: () => Promise<void>;
+  // Shown while npm or a request works, on a terminal.
   readonly progress?: {
     start(text: string): void;
     stop(): void;
@@ -108,6 +117,16 @@ export async function runUpdateCommand(
     return { exitCode: EXIT_FAILED };
   };
 
+  const updateLists = async (): Promise<boolean> => {
+    deps.progress?.start('fetching the model lists');
+    const lists = await deps.refreshLists();
+    deps.progress?.stop();
+    return reportModelLists(lists, { out: deps.out, warn: log.warn, theme });
+  };
+  if (options.models === true) {
+    return { exitCode: (await updateLists()) ? EXIT_OK : EXIT_FAILED };
+  }
+
   deps.progress?.start('asking npm for the latest version');
   const latest = await latestVersion(deps);
   deps.progress?.stop();
@@ -121,6 +140,8 @@ export async function runUpdateCommand(
         ? `kubic ${version} is the latest version`
         : `kubic ${version} is newer than the latest release, ${latest}`,
     );
+    // Kubic itself is up to date: a list that is missing does not undo that.
+    if (options.check !== true) await updateLists();
     return { exitCode: EXIT_OK };
   }
   const command = install.kind === 'npm' ? 'kubic update' : install.command;
@@ -132,7 +153,10 @@ export async function runUpdateCommand(
   if (install.kind !== 'npm') {
     return refuse(
       `kubic ${latest} is available, but Kubic cannot update this install: ${install.reason}`,
-      [`update it with: ${command}`],
+      [
+        `update it with: ${command}`,
+        'only the model lists: kubic update --models',
+      ],
     );
   }
 
@@ -163,5 +187,6 @@ export async function runUpdateCommand(
     `${deps.fancy === true ? `${statusMark(theme, 'ok')} ` : ''}updated kubic ${version} to ${latest}`,
   );
   deps.out(nextActions(theme, [['what changed', `${RELEASES}v${latest}`]]));
+  await deps.refreshWithInstalled();
   return { exitCode: EXIT_OK };
 }

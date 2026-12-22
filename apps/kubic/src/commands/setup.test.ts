@@ -46,13 +46,19 @@ describe('kubic doctor', () => {
 });
 
 describe('kubic update', () => {
-  it('parses --check, and takes nothing else', async () => {
+  it('parses --check and --models, one at a time', async () => {
     expect((await kubic(['update'])).calls).toEqual([
       { key: 'update', input: {} },
     ]);
     expect((await kubic(['update', '--check'])).calls).toEqual([
       { key: 'update', input: { check: true } },
     ]);
+    expect((await kubic(['update', '--models'])).calls).toEqual([
+      { key: 'update', input: { models: true } },
+    ]);
+    expect(await usageError(['update', '--models', '--check'])).toContain(
+      'cannot be used with',
+    );
     expect(await usageError(['update', '0.2.0'])).toContain('too many');
   });
 });

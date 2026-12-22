@@ -13,6 +13,7 @@
 import { suggest } from '@kubic/core/suggest';
 import { isThinkingLevel, THINKING_LEVELS } from './models-config/index.js';
 import {
+  builtinProviders,
   clampThinkingLevel,
   getSupportedThinkingLevels,
   type Model,
@@ -107,6 +108,14 @@ export function defaultModelOf(
   return (capable ?? all[0]) as AnyModel | undefined;
 }
 
+// A model newer than this Kubic is one command away. Not for a models.json
+// provider, whose models the user lists.
+function newerModelsHint(provider: string): string {
+  return builtinProviders().some(({ id }) => id === provider)
+    ? 'for a newer model, run kubic update --models'
+    : '';
+}
+
 export function selectModel(
   models: MutableModels,
   explicit?: ModelSelection,
@@ -136,8 +145,12 @@ export function selectModel(
         sel.id,
         models.getModels(sel.provider).map((candidate) => candidate.id),
       );
+      const hints = [
+        close === undefined ? '' : `did you mean '${close}'?`,
+        newerModelsHint(sel.provider),
+      ].filter((hint) => hint !== '');
       throw new ModelSelectError(
-        `unknown model '${sel.id}' on provider '${sel.provider}' (${origin})${close === undefined ? '' : `; did you mean '${close}'?`}`,
+        `unknown model '${sel.id}' on provider '${sel.provider}' (${origin})${hints.length === 0 ? '' : `; ${hints.join(' or, ')}`}`,
       );
     }
     return model as AnyModel;

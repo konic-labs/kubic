@@ -65,6 +65,12 @@ and names what to set. With nothing usable the run exits 6
 (`provider_probe_failed`). Pin the model you mean, e.g.
 `[model] provider = "anthropic"`, `id = "claude-sonnet-4-6"`.
 
+### Models that came out after your release
+
+`kubic models` lists what this Kubic knows. For a model that is newer than your
+release, run `kubic update --models`: it fetches the newest
+[model lists](update.md#model-lists) of the built-in providers you use.
+
 Usage errors (unknown option, `--resolve` without a value, an unknown
 provider) exit 2 on stderr. `--help`/`-h` prints the generated help and exits 0.
 

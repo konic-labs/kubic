@@ -176,6 +176,14 @@ describe('kubic update', () => {
       'npm error',
       'npm error Your cache folder contains root-owned files',
       'npm error   sudo chown -R 501:20 "/home/me/.npm"',
+      'npm error errno EACCES',
+      'npm error path /home/me/.npm/_cacache',
+      'npm error Error: EACCES: permission denied, rename',
+      'npm error     at async Object.rename (node:internal/fs/promises:1491:10)',
+      'npm error     at async Install.exec (/x/install.js:158:5) {',
+      'npm error   errno: -13,',
+      "npm error   type: 'system'",
+      'npm error }',
       'npm error A complete log of this run can be found in: /home/me/x.log',
       '',
     ].join('\n');
@@ -188,9 +196,10 @@ describe('kubic update', () => {
     expect(out).toEqual([]);
     expect(err).toEqual([
       'kubic was not updated: 0.3.0 is still installed',
-      'npm error code EACCES',
-      'npm error Your cache folder contains root-owned files',
-      'npm error   sudo chown -R 501:20 "/home/me/.npm"',
+      'npm: code EACCES',
+      'npm: Your cache folder contains root-owned files',
+      'npm:   sudo chown -R 501:20 "/home/me/.npm"',
+      'npm: Error: EACCES: permission denied, rename',
     ]);
   });
 

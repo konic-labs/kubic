@@ -39,7 +39,10 @@ const INSTALL_MS = 10 * 60_000;
 const RELEASE = /^(\d+)\.(\d+)\.(\d+)$/u;
 const RELEASES = 'https://github.com/konic-labs/kubic/releases/tag/';
 
-/** Below 0 when `a` is older than `b`. A pre-release is older than its release. */
+/**
+ * Below 0 when `a` is older than `b`. A pre-release is older than its release.
+ * @internal
+ */
 export function compareVersions(a: string, b: string): number {
   const parts = (version: string): number[] => {
     const [release = '', ...pre] = version.split('-');
@@ -54,7 +57,12 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-// npm's own words about a failure, without its blank lines and log path.
+// Lines npm prints for its own developers: the stack, the error object as
+// code, and where the log is.
+const NPM_NOISE =
+  /^(\s+at |\s+\w+: .*,?$|\s*[{}]$|(errno|syscall|path|dest) |A complete log of this run)/u;
+
+// npm's own words about a failure, without the lines that explain nothing.
 function npmSays(result: NpmResult): string[] {
   if (result.problem === 'missing') {
     return ['npm was not found: it comes with Node.js'];
@@ -63,14 +71,10 @@ function npmSays(result: NpmResult): string[] {
     return ['npm took too long and was stopped'];
   return result.stderr
     .split('\n')
-    .map((line) => line.trimEnd())
-    .filter(
-      (line) =>
-        line !== '' &&
-        !/^npm (error|ERR!)$/u.test(line) &&
-        !line.includes('A complete log of this run'),
-    )
-    .slice(0, 16);
+    .map((line) => line.trimEnd().replace(/^npm (error|ERR!) ?/u, ''))
+    .filter((line) => line !== '' && !NPM_NOISE.test(line))
+    .slice(0, 12)
+    .map((line) => `npm: ${line}`);
 }
 
 async function latestVersion(

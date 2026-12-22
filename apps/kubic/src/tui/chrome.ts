@@ -58,6 +58,7 @@ export function createLoopApp(
     fileRoot: boot.cwd ?? process.cwd(),
     // The workspace as the approval card names it.
     cwdLabel: tildePath(boot.cwd ?? process.cwd()),
+    foldTurns: deps.foldTurns !== false,
     // The boot's skill names complete `/skill:` in the
     // editor's popup.
     ...(boot.skillInvocation === undefined

@@ -1,7 +1,8 @@
-// The rows of the transcript's collapsible cells: reasoning, a tool call
-// with its result, and a compaction summary. Collapsed, each says what it
-// hides and which key expands it.
+// The rows of a prompt and of the transcript's collapsible cells: reasoning, a
+// tool call with its result, and a compaction summary. Collapsed, each says
+// what it hides and which key expands it.
 
+import { FOCUS_EDGE } from '@kubic/core/ui/glyphs';
 import type { TuiTheme } from './theme.js';
 import { renderToolCard } from './tool-card.js';
 import type { ToolCallState, TranscriptEntry } from './transcript-entry.js';
@@ -9,12 +10,15 @@ import { TOOL_OUTPUT_PREVIEW_LINES } from './transcript-entry.js';
 import {
   firstSentence,
   fit,
-  formatThinkingTime,
+  formatPromptTime,
+  PROMPT_MARK,
   stripPrefix,
   THINKING_MARK,
 } from './transcript-text.js';
 import { visibleWidth } from './tui-boundary.js';
+import { formatThinkingTime } from './turn-receipt.js';
 import { leftRight, wrapStyled } from './ui/line.js';
+import { fillLine } from './ui/surface.js';
 
 // Reasoning collapses to its first sentence; ^X shows
 // all of it, italic, behind the gutter.
@@ -148,4 +152,34 @@ function pushBlockRows(
       ),
     );
   }
+}
+
+// The operator's own turn — a full-width bg2 block with the accent edge, the
+// text fg0 bold, and `you · HH:MM:SS` on the right when the entry carries its
+// time.
+export function promptRows(
+  markdown: string,
+  width: number,
+  theme: TuiTheme,
+  timestamp?: number,
+): string[] {
+  const ui = theme.ui;
+  const text = stripPrefix(markdown, `${PROMPT_MARK} `);
+  const stamp =
+    timestamp === undefined ? '' : `you · ${formatPromptTime(timestamp)}`;
+  const edge = ui.fg('accent')(` ${FOCUS_EDGE} `);
+  const body = ui.style({ fg: 'fg0', bold: true });
+  const room = Math.max(
+    1,
+    width - 3 - (stamp === '' ? 1 : visibleWidth(stamp) + 2),
+  );
+  const lines = text === '' ? [''] : wrapStyled(text, room);
+  return lines.map((line, index) => {
+    const left = `${edge}${body(line)}`;
+    const row =
+      index === 0 && stamp !== ''
+        ? leftRight(left, `${ui.fg('fg2')(stamp)} `, width)
+        : left;
+    return fillLine(ui, row, width, 'bg2');
+  });
 }

@@ -132,6 +132,7 @@ describe('steering an approval in the TUI', () => {
         createTerminal: () => fake.terminal,
         colorLevel: 'none',
         approvalArmingMs: 0,
+        foldTurns: false,
         bootLane: fauxLaneBoot(root, models, env),
       },
     );
@@ -171,6 +172,7 @@ describe('steering an approval in the TUI', () => {
         createTerminal: () => fake.terminal,
         colorLevel: 'none',
         approvalArmingMs: 0,
+        foldTurns: false,
         bootLane: fauxLaneBoot(root, models, env),
       },
     );

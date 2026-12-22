@@ -1,6 +1,8 @@
 # The states of a tool card: a failure, a clipped result, a search that found
-# nothing, a file change, and all of them expanded.
+# nothing, a file change, and all of them expanded. The turns stay open, so
+# that the cards show.
 size 110 48
+sh mkdir -p $KHOME/.kubic && printf '[ui]\nfoldTurns = false\n' > $KHOME/.kubic/config.toml
 sh git init -q -b main . && printf 'one\ntwo\nthree\n' > notes.txt && git add . && git -c user.email=kshot@example.com -c user.name=kshot commit -qm init
 start node $REPO/bin/kubic.js tui
 waitfor faux/echo

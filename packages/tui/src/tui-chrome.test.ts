@@ -302,8 +302,9 @@ describe('turn receipts and thinking time on the app', () => {
     app.setBusy(false);
     let doc = app.transcript.render(120).join('\n');
     expect(doc).toMatch(
-      /✓ turn \d+\.\ds · 1 file \+1 −1 · \$0\.00 +\^O review diff {3}\/undo revert/,
+      /✓ 1 file changed {2}in \d+\.\ds · \$0\.00 +\^O review diff {3}\/undo revert/,
     );
+    expect(doc).toMatch(/└ src\/cart\.js {3}\+1 −1 {3}██/);
     // The next turn's prompt lands after the receipt; a late entry of the
     // settled turn would still sit above it.
     app.setBusy(true);
@@ -313,8 +314,8 @@ describe('turn receipts and thinking time on the app', () => {
       user('u2', 3, 'second'),
     ]);
     doc = app.transcript.render(120).join('\n');
-    expect(doc.indexOf('✓ turn')).toBeGreaterThan(doc.indexOf('one'));
-    expect(doc.indexOf('✓ turn')).toBeLessThan(doc.indexOf('second'));
+    expect(doc.indexOf('✓ 1 file')).toBeGreaterThan(doc.indexOf('one'));
+    expect(doc.indexOf('✓ 1 file')).toBeLessThan(doc.indexOf('second'));
     app.setTurnOutcome('failed', { detail: 'provider exploded\nstack' });
     expect(app.transcript.render(120).join('\n')).toContain('✕ turn failed · ');
     expect(app.transcript.render(120).join('\n')).toContain(
@@ -336,5 +337,150 @@ describe('turn receipts and thinking time on the app', () => {
     expect(app.transcript.render(100).join('\n')).toMatch(
       /⋯ thought for 4\.\ds — Weigh it\./,
     );
+  });
+});
+
+describe('finished turns on the app', () => {
+  const entry = (id: string, seq: number, message: object) => ({
+    id,
+    seq,
+    type: 'message' as const,
+    message: message as { role: string; content: unknown[] },
+  });
+  const say = (id: string, seq: number, text: string) =>
+    entry(id, seq, { role: 'assistant', content: [{ type: 'text', text }] });
+  const ask = (id: string, seq: number, text: string) =>
+    entry(id, seq, { role: 'user', content: [{ type: 'text', text }] });
+  const ran = (id: string, seq: number, command: string, output: string) => [
+    entry(id, seq, {
+      role: 'assistant',
+      content: [
+        {
+          type: 'toolCall',
+          id: `c-${id}`,
+          name: 'bash',
+          arguments: { command },
+        },
+      ],
+    }),
+    entry(`${id}r`, seq + 1, {
+      role: 'toolResult',
+      toolCallId: `c-${id}`,
+      toolName: 'bash',
+      content: [{ type: 'text', text: output }],
+    }),
+  ];
+  const ok = '[bash exit 0 (bash)]\n(no output)';
+  const present = (id: string) => ({
+    lane: {
+      status: 'running',
+      queued: [],
+      tools: [
+        {
+          toolCallId: `c-${id}`,
+          toolName: 'bash',
+          status: 'ok',
+          durationMs: 3100,
+        },
+      ],
+    },
+    usage: { costUsd: 0, inputTokens: 0, outputTokens: 0 },
+  });
+  const change = (over: object) => ({
+    path: 'src/cart.js',
+    op: 'edit' as const,
+    toolCallId: 'c',
+    sessionId: 's',
+    timestamp: Date.now(),
+    unattributed: false,
+    reversible: true,
+    before: 'a\n',
+    after: 'a\nb\n',
+    ...over,
+  });
+  const text = (app: ReturnType<typeof seed>): string =>
+    app.transcript.render(120).join('\n');
+
+  it('folds a resumed session, and each turn once it is over', () => {
+    const app = seed();
+    const old = [
+      ask('u1', 1, 'first'),
+      ...ran('t1', 2, 'ls', ok),
+      say('a1', 4, 'one'),
+    ];
+    app.applyLaneEntries(old);
+    expect(text(app)).toContain('▸ 1 tool: bash');
+    app.setBusy(true);
+    const running = [
+      ...old,
+      ask('u2', 5, 'second'),
+      ...ran('t2', 6, 'pwd', ok),
+    ];
+    app.applyLaneEntries(running);
+    expect(text(app)).toContain('● bash  pwd');
+    app.applyLaneEntries([...running, say('a2', 8, 'two')]);
+    app.setTurnOutcome('completed', {});
+    app.setBusy(false);
+    expect(text(app)).not.toContain('● bash  pwd');
+    expect(text(app)).toContain('two');
+  });
+
+  it('leaves a failed turn open until the next prompt', () => {
+    const app = seed();
+    app.setBusy(true);
+    const work = [ask('u1', 1, 'first'), ...ran('t1', 2, 'ls', ok)];
+    app.applyLaneEntries(work);
+    app.setTurnOutcome('failed', { detail: 'no answer' });
+    app.setBusy(false);
+    expect(text(app)).toContain('● bash  ls');
+    app.setBusy(true);
+    app.applyLaneEntries([...work, ask('u2', 4, 'again')]);
+    expect(text(app)).toContain('▸ 1 tool: bash');
+    expect(text(app)).toContain('✕ turn failed');
+  });
+
+  it('counts a file against what it held when the turn began', () => {
+    const app = seed();
+    app.applyLaneEntries([]);
+    const turn = (at: string, after: string): string => {
+      app.setBusy(true);
+      app.applyLaneEntries([ask(at, 1, at), say(`a${at}`, 2, 'done')]);
+      app.setJournalChanges([change({ after, timestamp: Date.now() + 5 })]);
+      app.setTurnOutcome('completed', {});
+      app.setBusy(false);
+      return text(app);
+    };
+    expect(turn('u1', 'a\nb\n')).toMatch(/src\/cart\.js {3}\+1 {3}█\n?/);
+    // The journal still counts from the first content: `a` only.
+    expect(turn('u2', 'a\nb\nc\n')).toMatch(/src\/cart\.js {3}\+1 {3}█\s/);
+  });
+
+  it('names the checks of the turn, and what /undo cannot restore', () => {
+    const app = seed();
+    app.applyLaneEntries([]);
+    app.setBusy(true);
+    app.applyPresentation(present('t1') as never);
+    app.applyLaneEntries([
+      ask('u1', 1, 'test'),
+      ...ran('t1', 2, 'npm test', ok),
+      say('a1', 4, 'done'),
+    ]);
+    app.setJournalChanges([
+      change({
+        path: 'dist/a.js',
+        unattributed: true,
+        reversible: false,
+        before: null,
+        op: 'create',
+      }),
+      change({}),
+    ]);
+    app.setTurnOutcome('completed', {});
+    const rows = text(app);
+    expect(rows).toMatch(
+      /✓ npm test 3\.1s {5}▲ \/undo cannot restore 1 file: dist\/a\.js/,
+    );
+    expect(rows.indexOf('src/cart.js')).toBeLessThan(rows.indexOf('dist/a.js'));
+    expect(rows).toMatch(/dist\/a\.js {5}\+2 {3}██ {3}new/);
   });
 });

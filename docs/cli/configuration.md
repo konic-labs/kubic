@@ -194,7 +194,7 @@ writes nothing.
 - `[permissions]`: `filesystem`, `shell`, `network`, `git`, `credentials`
 - `[journal]`: `retentionDays`, `maxBytes`, `outOfScope`
 - `[roles.<name>]`, one table per name: `model`, `tools`, `requires`, `thinking`, `models`, `escalate`, `timeoutMs`, `maxRetries`, `maxRetryDelayMs`, `cacheRetention`
-- `[ui]`: `theme`, `statusBar`
+- `[ui]`: `theme`, `foldTurns`, `statusBar`
 - `[session]`: `store`, `dir`, `retentionDays`, `autoCompact`, `reserveTokens`, `keepRecentTokens`
 - `[verify]`: `tests`, `build`, `lint`, `typecheck`, `timeoutMs`, `repair`
 - `[run]`: `timeoutMs`, `maxTurns`
@@ -356,6 +356,10 @@ The role document's own Pi-agent keys: `name` aliases `role` (a document disagre
 ### `ui.theme`
 
 TUI theme (token themes). `auto` (the default) asks the terminal for its background after the first frame and takes `light` on a light one, else `dark`; a terminal that does not answer gets `dark`, and a `/theme` pick wins over a late answer. Or a built-in name — `default` or `dark` (the shipped Konic brand palette), `light` (for light terminal backgrounds) or `terminal` (your terminal's own colours: no backgrounds of its own, semantic colours on the ANSI palette slots) — or a path to a JSON theme file, read relative to the current directory (an absolute path is taken as typed). Resolved and validated **before the alt-screen opens**: a missing file, malformed JSON, an unknown key or colour, an unknown `extends` base, or a value that is not `#rrggbb` is one `error: theme '<ref>': …` line on stderr and exit 2 (the message never quotes the file). A theme assigns colours to the design-token roles: `bg0`–`bg3` surfaces, `fg0`–`fg3` text levels, `accent`/`accentBg`, `ok`/`okBg`, `warn`/`warnBg`, `err`/`errBg`, `info`, `add`/`addBg`, `del`/`delBg`, `addWordBg`/`delWordBg` (the changed words of a diff line). Schema (v2): `{ "name": "mine", "extends": "dark", "colors": { "accent": "#00aaff", "bg2": "#202030" } }` — any subset of roles; the rest come from `extends` (`default`/`dark` when absent). A v1 file (exactly the seven keys `accent`, `warm`, `success`, `error`, `warning`, `muted`, `prompt`) is still accepted and mapped onto the dark palette (`accent`→accent, `success`→ok, `error`→err, `warning`→warn, `muted`→fg2, `prompt`→fg0; `warm` is accepted and unused); a file cannot mix v1 keys with `extends`. Every colour is downgraded to the terminal's colour level (truecolor RGB, else the nearest xterm-256 entry, else the nearest ANSI colour — surfaces drop their background at 16 colours except the selection — and the identity under `NO_COLOR`). Unset ⇒ `auto`.
+
+### `ui.foldTurns`
+
+Whether the transcript folds a finished turn to one line that says which tools ran, what failed and which files changed. The prompt and the answer always stay. `Ctrl+X` opens every turn, and `x` in block mode opens one. `false` keeps every turn open. Unset ⇒ `true`.
 
 ### `ui.statusBar`
 

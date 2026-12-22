@@ -167,19 +167,68 @@ lines   ^X expand` footer.
   result's details, so the model never pays for it; a session recorded before
   it shows the operation's own count instead (`✓ 2 replacements`).
 
-`Ctrl+X` expands every card and wraps its lines in full. Collapsed, a block
+`Ctrl+X` expands every card, opens every [finished turn](#finished-turns) and
+wraps the lines in full. Collapsed, a block
 shows its first five lines, each cut at the terminal width, with a `… +N lines
 · lines clipped (ctrl+x to expand)` hint whenever anything is hidden. Expanded,
 every line wraps under a hanging indent, and the call's argument summary
 wraps too.
 
+#### Finished turns
+
+A turn that is over folds to one line under its prompt, and its answer stays:
+
+```text
+ ▌ make slugify handle accents, then run the tests
+  ▸ 5 tools: read 2, edit, bash 2 ✕ exit 1   src/slug.js +2      9.1s · $0.012
+```
+
+The line counts the calls by tool, says how each failed one ended, and names
+the changed files with their lines added and removed, as many as fit. It stands
+for the turn's tool cards, its reasoning and what the model said between calls;
+the text after the last call is the answer. A turn without a tool call has
+nothing to fold.
+
+- `Ctrl+X` opens every finished turn (`▾`) with its cards expanded, and folds
+  them again. In [block mode](#block-mode) the line is a block of its own: `x`
+  opens that turn alone, and `Enter` shows it whole in the viewer.
+- The running turn stays open. One that failed or was cancelled stays open
+  until your next prompt.
+- A turn folds only while the view follows the end, so nothing moves under
+  you while you read further up.
+- The turns of a resumed session are folded from the start. Their lines have no
+  time and cost, which the session does not record per turn.
+
+`foldTurns = false` in the `[ui]` section keeps every turn open.
+
 #### Turn receipts
 
-Every settled turn ends with a receipt: `✓ turn 18.4s · 4 tools · 1 file +1
-−1 · $0.031`, with `^O review diff   /undo revert` when it changed files
-(counted from the journal rows the turn recorded), or `✕ turn failed · 2.1s ·
-<reason>`, or `○ turn cancelled · 0.8s`. Receipts are drawn by this TUI
-process only; they are not written to the session.
+Every settled turn ends with a receipt. One line does for a turn that changed
+nothing: `✓ turn 18.4s · 4 tools · $0.031`, `✕ turn failed · 2.1s · <reason>` or
+`○ turn cancelled · 0.8s`. A turn that changed files says which:
+
+```text
+  ✓ 3 files changed  in 41.0s · 9 tools · $0.021     ^O review diff   /undo revert
+  │ src/tags.js        +5 −12   █████████████████
+  │ src/tags.test.js   +8       ████████   new
+  │ old.js             −3       ███   deleted
+  └ ✓ npm test 3.1s     ✕ npm run lint 1.4s     ▲ /undo cannot restore 2 files: dist/
+```
+
+- The files come from the journal, those the tools wrote first, at most six of
+  them. Their lines are counted against what the file held when the turn began,
+  and the bars share one scale.
+- The checks are the tests, linters and builds among the turn's own commands,
+  the last three of them, each with its latest result. `○ npm test ran before
+  the last change` means a file was edited after it. `○ npm test ran, result
+  unknown` means the exit code belongs to something after it, as in `npm test |
+  tail`, and the output held no test totals either.
+- `▲ /undo cannot restore …` names files a command changed that the journal
+  holds no earlier content of.
+
+Once the next prompt is sent, a completed turn's receipt moves into its folded
+line. Receipts are drawn by this TUI process only; they are not written to the
+session.
 
 ### The notice row
 
@@ -279,9 +328,9 @@ hidden. Sized to its content, at most six rows:
 ### Block mode
 
 `Esc` on an idle, empty editor walks the transcript by blocks: each prompt,
-answer, thinking, tool card and turn receipt. The last block is selected
-first, with an accent `▌` edge on every row, and the transcript scrolls to
-keep it in view.
+answer, thinking, tool card, finished turn and turn receipt. The last block is
+selected first, with an accent `▌` edge on every row, and the transcript
+scrolls to keep it in view.
 
 - `↑`/`↓` or `k`/`j` move a block, and `g`/`G` jump to the first and last.
 - `y` copies the block (a tool card's full output, an answer's markdown, a

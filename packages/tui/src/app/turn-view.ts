@@ -23,6 +23,7 @@ import { applyTreeSnapshot } from '../tree.js';
 import type { JournalChangeLike } from '../view-panel.js';
 import type { AppCore } from './core.js';
 import { laneActivityLine } from './notice-row.js';
+import { turnChecks, turnFiles } from './turn-facts.js';
 
 // A thinking cell's generation time is measured only for entries
 // this app saw arrive live, and only when the gap is plausible (a resumed
@@ -83,6 +84,12 @@ export class TurnView {
   private lastLaneCells: TranscriptEntry[] = [];
   private receiptBase = { at: Date.now(), rows: 0 };
   private journalRows: ReadonlyArray<JournalChangeLike> = [];
+  // The journal when the turn began: what each file held then.
+  private journalBase: ReadonlyArray<JournalChangeLike> = [];
+  // How many turns are over, and one that failed or was cancelled last: it
+  // stays open until the next prompt.
+  private settledTurns = 0;
+  private openTurn = 0;
 
   constructor(core: AppCore) {
     this.core = core;
@@ -224,6 +231,7 @@ export class TurnView {
         at: Date.now(),
         rows: core.status.getState().rows.length,
       };
+      this.journalBase = this.journalRows;
     }
     this.busy = next;
     // A settled turn ends any cancel; a new one clears the
@@ -266,17 +274,25 @@ export class TurnView {
       this.receiptBase.at,
     );
     const rows = core.status.getState().rows;
-    const changed = this.journalRows.filter((row) => row.timestamp >= start);
-    const files = new Set(changed.map((row) => row.path)).size;
-    const counts = journalLineCounts(changed);
+    const { files, unrestorable } = turnFiles(
+      this.journalRows,
+      this.journalBase,
+      start,
+    );
+    const checks = turnChecks(this.lastLaneCells, (id) => {
+      const time = this.toolTimes.get(id);
+      return time !== undefined && time.seenAt >= start ? time : undefined;
+    });
     const detail = info.detail?.split('\n', 1)[0]?.trim();
     const receipt: TurnReceipt = {
       outcome,
       elapsedMs: Math.max(0, now - start),
       tools: [...this.toolTimes.values()].filter((time) => time.seenAt >= start)
         .length,
-      files,
-      ...(counts === undefined ? {} : counts),
+      files: files.length,
+      changes: files,
+      checks,
+      unrestorable,
       costUsd: rows
         .slice(this.receiptBase.rows)
         .reduce((sum, row) => sum + row.usage.cost.total, 0),
@@ -296,6 +312,10 @@ export class TurnView {
       },
     });
     this.receiptBase = { at: now, rows: rows.length };
+    this.journalBase = this.journalRows;
+    if (outcome === 'completed') this.settledTurns = this.promptCells;
+    else this.openTurn = this.promptCells;
+    core.transcript.setSettledTurns(this.settledTurns);
     this.revision += 1;
     core.transcript.applyLaneSnapshot(
       { laneId: core.session.sessionId },
@@ -360,8 +380,18 @@ export class TurnView {
     // transcript replaces its cells instead of appending duplicates.
     this.revision += 1;
     const cells = this.timedCells(entries);
-    this.historyPending = false;
     this.lastLaneCells = cells;
+    // The echoed prompt is dropped once the lane has committed a NEW
+    // prompt cell (counted, not matched by text: an identical resubmit
+    // must not clear on the previous turn's cell).
+    this.promptCells = cells.filter((cell) => cell.kind === 'prompt').length;
+    // The turns of an earlier process are over.
+    if (this.historyPending && !this.busy) this.settledTurns = this.promptCells;
+    if (this.promptCells > this.openTurn) {
+      this.settledTurns = Math.max(this.settledTurns, this.openTurn);
+    }
+    core.transcript.setSettledTurns(this.settledTurns);
+    this.historyPending = false;
     core.transcript.applyLaneSnapshot(
       { laneId: core.session.sessionId },
       this.withReceipts(cells),
@@ -371,10 +401,6 @@ export class TurnView {
     // notices stop being it (a stale notice list must never be
     // re-applied by the next `/help`).
     this.noticeCells = [];
-    // The echoed prompt is dropped once the lane has committed a NEW
-    // prompt cell (counted, not matched by text: an identical resubmit
-    // must not clear on the previous turn's cell).
-    this.promptCells = cells.filter((cell) => cell.kind === 'prompt').length;
     this.toolCells = cells.filter((cell) => cell.kind === 'tool').length;
     // A session with history never shows the first screen.
     if (this.promptCells > 0) core.session.hideWelcome();
@@ -490,6 +516,10 @@ export class TurnView {
     this.receipts = [];
     this.lastLaneCells = [];
     this.journalRows = [];
+    this.journalBase = [];
+    this.settledTurns = 0;
+    this.openTurn = 0;
+    core.transcript.setSettledTurns(0);
     this.receiptBase = { at: Date.now(), rows: usageRows };
     this.toolCells = 0;
     this.turnToolsBase = 0;
@@ -497,35 +527,4 @@ export class TurnView {
     this.failed = false;
     this.cancelling = false;
   }
-}
-
-// Lines added and removed across a turn's journal rows — a
-// multiset count (exact for the usual in-place edit), nothing when the
-// content is unknown on both sides.
-function journalLineCounts(
-  rows: ReadonlyArray<JournalChangeLike>,
-): { readonly added: number; readonly removed: number } | undefined {
-  let added = 0;
-  let removed = 0;
-  let known = false;
-  for (const row of rows) {
-    if (row.before === null && row.after === null) continue;
-    known = true;
-    // A final newline ends the last line; it is not an empty line.
-    const lines = (text: string | null): string[] =>
-      text === null || text === ''
-        ? []
-        : (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n');
-    const before = lines(row.before);
-    const after = lines(row.after);
-    const pool = new Map<string, number>();
-    for (const line of before) pool.set(line, (pool.get(line) ?? 0) + 1);
-    for (const line of after) {
-      const left = pool.get(line) ?? 0;
-      if (left > 0) pool.set(line, left - 1);
-      else added += 1;
-    }
-    for (const left of pool.values()) removed += left;
-  }
-  return known ? { added, removed } : undefined;
 }

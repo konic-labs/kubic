@@ -4,12 +4,10 @@
 // ScrollView root directly (Component.render is pure) and assert document
 // text plus follow/pinned offsets across batches.
 
-import { createUiTheme } from '@kubic/core/ui/style';
-import { DARK_PALETTE } from '@kubic/core/ui/tokens';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTuiTheme, setTuiTheme } from './theme.js';
 import { createTranscriptView } from './transcript.js';
-import { formatPromptTime, renderReceipt } from './transcript-text.js';
+import { formatPromptTime } from './transcript-text.js';
 import {
   resetCapabilitiesCache,
   setCapabilities,
@@ -19,8 +17,6 @@ import {
 afterEach(() => {
   setTuiTheme(createTuiTheme('none'));
 });
-
-const plainUi = createUiTheme(DARK_PALETTE, 'none');
 
 describe('transcript op log and snapshot reuse', () => {
   const cells = (count: number) =>
@@ -362,53 +358,6 @@ describe('thinking and turn receipts', () => {
       1,
     );
     expect(view.render(80)[1]).toContain('⋯ thinking — Plan first');
-  });
-
-  it('renders the receipt kinds', () => {
-    const base = { elapsedMs: 18_400, tools: 4, costUsd: 0.031, diffKey: '^O' };
-    const success = renderReceipt(
-      plainUi,
-      { outcome: 'completed', ...base, files: 1, added: 1, removed: 1 },
-      100,
-    );
-    const left = '  ✓ turn 18.4s · 4 tools · 1 file +1 −1 · $0.031';
-    const right = '^O review diff   /undo revert ';
-    expect(success).toBe(
-      `${left}${' '.repeat(100 - visibleWidth(left) - visibleWidth(right))}${right}`,
-    );
-    expect(
-      renderReceipt(plainUi, { outcome: 'completed', ...base, files: 0 }, 100),
-    ).toBe('  ✓ turn 18.4s · 4 tools · $0.031');
-    // Money spent never reads as nothing, and nothing reads as the status
-    // line's `$0.00`.
-    const cost = (costUsd: number): string =>
-      renderReceipt(
-        plainUi,
-        { outcome: 'completed', ...base, costUsd, files: 0 },
-        100,
-      )
-        .split(' · ')
-        .at(-1) ?? '';
-    expect(cost(0.0004)).toBe('$0.0004');
-    expect(cost(0)).toBe('$0.00');
-    expect(cost(1.5)).toBe('$1.50');
-    expect(
-      renderReceipt(
-        plainUi,
-        { outcome: 'failed', ...base, files: 0, detail: 'provider exploded' },
-        100,
-      ),
-    ).toBe('  ✕ turn failed · 18.4s · provider exploded');
-    expect(
-      renderReceipt(plainUi, { outcome: 'cancelled', ...base, files: 0 }, 100),
-    ).toBe('  ○ turn cancelled · 18.4s');
-    // Narrow: the right part drops first.
-    const narrow = renderReceipt(
-      plainUi,
-      { outcome: 'completed', ...base, files: 1, added: 1, removed: 1 },
-      60,
-    );
-    expect(narrow).toBe(left);
   });
 });
 

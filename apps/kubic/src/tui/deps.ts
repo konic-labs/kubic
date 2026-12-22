@@ -77,6 +77,8 @@ type TuiConfigProjection = {
   // JSON theme path), threaded from the same config load `kubic run`
   // consumes. Absent means the shipped brand palette.
   theme?: string;
+  // `[ui] foldTurns`: false keeps finished turns open in the transcript.
+  foldTurns?: boolean;
   // The project-trust check for skills discovery,
   // threaded from the same config report `kubic run` consumes — a store
   // grant checked per ancestor on the interactive lane.
@@ -161,6 +163,7 @@ export function tuiBootOptions(
     // The `[ui] theme` reference (resolved by runTuiCommand
     // before the alt-screen opens).
     theme: provided.theme,
+    foldTurns: provided.foldTurns,
     // The per-path trust check and the skills roots it gates.
     skills: provided.skills,
     trustProject: provided.trustProject,

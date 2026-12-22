@@ -105,6 +105,9 @@ export function prodTuiDeps(
     ...(cliConfig.runtime?.config.ui?.theme === undefined
       ? {}
       : { theme: cliConfig.runtime.config.ui.theme }),
+    ...(cliConfig.runtime?.config.ui?.foldTurns === undefined
+      ? {}
+      : { foldTurns: cliConfig.runtime.config.ui.foldTurns }),
     // The same per-path check gates the project models.json
     // and each ancestor skill root on the interactive lane.
     trustProject: projectTrustFor(cliConfig),

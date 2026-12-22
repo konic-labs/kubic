@@ -110,6 +110,8 @@ export interface TuiAppSeed {
   readonly fileRoot?: string;
   // The workspace as the approval card shows it (`~/proj`).
   readonly cwdLabel?: string;
+  // Whether a finished turn folds to one line; absent means it does.
+  readonly foldTurns?: boolean;
 }
 
 export interface TuiInputResult {

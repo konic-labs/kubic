@@ -12,6 +12,6 @@ waitfor APPROVAL 10000
 idle 900
 snap approval-card
 key Escape
-waitfor denied by the user
+waitfor ✕ denied
 idle
 snap denied

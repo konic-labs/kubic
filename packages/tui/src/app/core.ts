@@ -70,6 +70,7 @@ export class AppCore {
       // and the expand key's real cap.
       toolState: (toolCallId: string) => this.turn.toolStateOf(toolCallId),
       expandKey: () => keyCap(keys.label('transcript.expand')),
+      foldTurns: seed.foldTurns !== false,
       ...(projectFileUrl === undefined ? {} : { fileUrl: projectFileUrl }),
     });
     this.editor = new PromptEditor();

@@ -1,9 +1,10 @@
 // The transcript: the session's committed lane entries as cells (prompts,
-// prose, tool cards, thinking, compactions and per-turn receipts), followed by
-// the draft of the message still streaming. The ScrollView owns scrolling (it
-// follows the end until the user scrolls away); this module owns the
-// document. Each cell's markdown and finished rows are cached while its text,
-// width and theme are unchanged, so a steady frame parses nothing.
+// prose, tool cards, thinking, compactions, per-turn receipts and the lines
+// finished turns fold to), followed by the draft of the message still
+// streaming. The ScrollView owns scrolling (it follows the end until the user
+// scrolls away); this module owns the document. Each cell's markdown and
+// finished rows are cached while its text, width and theme are unchanged, so a
+// steady frame parses nothing.
 
 import type { LaneImagePart } from '@kubic/core/presentation';
 import { sanitizeLaneText } from './lane-text.js';
@@ -65,6 +66,8 @@ export interface TranscriptView {
   // The queued follow-ups (`pi.inbox`), newest last. A fresh
   // call REPLACES the rows — the inbox event is a snapshot, not a delta.
   setQueuedPrompts(prompts: readonly string[]): void;
+  // How many turns are over: their calls fold to one line each.
+  setSettledTurns(count: number): void;
   toggleExpanded(): boolean;
   readonly expanded: boolean;
   // Block mode — the blocks of the last render, the selection
@@ -97,6 +100,8 @@ export interface TranscriptViewOptions {
   // approval) and the expand key's cap for the card footers.
   readonly toolState?: (toolCallId: string) => ToolCallState | undefined;
   readonly expandKey?: () => string;
+  // False keeps finished turns open (default: they fold to one line).
+  readonly foldTurns?: boolean;
   // Resolves a project path to its `file://` URL.
   readonly fileUrl?: (path: string) => string | undefined;
 }
@@ -146,6 +151,7 @@ export function createTranscriptView(
     primary: true,
     overscroll: 'chain',
   });
+  document.folds.following = () => scroll.isFollowingEnd;
   const entries: TranscriptEntry[] = [];
   // The live object per id: a re-applied snapshot reuses it, and the
   // delta path mutates it in place.
@@ -278,6 +284,9 @@ export function createTranscriptView(
       // tab breaks the width math. Sanitized at ingress, exactly like the
       // pending echo and the journal rows.
       document.queued = prompts.map((prompt) => sanitizeLaneText(prompt));
+    },
+    setSettledTurns(count: number): void {
+      if (options.foldTurns !== false) document.folds.settled = count;
     },
     toggleExpanded(): boolean {
       document.expanded = !document.expanded;

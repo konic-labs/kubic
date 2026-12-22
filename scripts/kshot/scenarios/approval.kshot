@@ -10,9 +10,14 @@ waitfor APPROVAL 10000
 idle 900
 snap approval-card
 key Escape
+waitfor ✕ denied
+idle
+snap denied-folded
+key C-x
 waitfor denied by the user
 idle
 snap denied
+key C-x
 type faux:tool bash {"command":"rm -rf dist"}
 key Enter
 waitfor edit command 10000
@@ -22,6 +27,9 @@ waitfor edit the command
 key C-u
 type cat absent
 key Enter
-waitfor edited by you 10000
+waitfor ✕ exit 1 10000
+waitfor ✓ turn
+key C-x
+waitfor edited by you
 idle
 snap edited

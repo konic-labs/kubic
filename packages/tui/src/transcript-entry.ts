@@ -15,18 +15,20 @@ export type TranscriptEntryKind =
   | 'compaction'
   // The model's reasoning (Pi ThinkingContent), collapsed.
   | 'thinking'
-  // A settled turn's one-line receipt (UI only, never stored).
+  // A settled turn's receipt (UI only, never stored).
   | 'receipt';
 
 // What block mode walks and copies — one block per prompt,
-// answer, thinking, tool card, compaction and receipt, as last drawn.
+// answer, thinking, tool card, compaction and receipt, and one per finished
+// turn's folded calls, as last drawn.
 export type TranscriptBlockKind =
   | 'prompt'
   | 'prose'
   | 'thinking'
   | 'tool'
   | 'compaction'
-  | 'receipt';
+  | 'receipt'
+  | 'fold';
 
 export interface TranscriptBlock {
   readonly id: string;
@@ -40,14 +42,34 @@ export interface TranscriptBlock {
   readonly metaText: string;
 }
 
+/** One file a turn changed, with its lines added and removed when known. */
+export interface ReceiptFile {
+  readonly path: string;
+  readonly added?: number;
+  readonly removed?: number;
+  readonly state?: 'new' | 'deleted';
+}
+
+/** A test, lint or build the turn ran, and how it ended. */
+export interface ReceiptCheck {
+  readonly command: string;
+  /** `unknown`: a later part of the command decided its exit code. */
+  readonly result: 'passed' | 'failed' | 'unknown';
+  readonly durationMs?: number;
+  /** A file changed after it ran, so its result says nothing about now. */
+  readonly stale?: boolean;
+}
+
 // What a settled turn did — the receipt cell's data.
 export interface TurnReceipt {
   readonly outcome: 'completed' | 'cancelled' | 'failed';
   readonly elapsedMs: number;
   readonly tools: number;
   readonly files: number;
-  readonly added?: number;
-  readonly removed?: number;
+  readonly changes?: readonly ReceiptFile[];
+  readonly checks?: readonly ReceiptCheck[];
+  /** Changed files the journal has no earlier content of. */
+  readonly unrestorable?: readonly string[];
   readonly costUsd: number;
   /** The failure's own text (first line). */
   readonly detail?: string;

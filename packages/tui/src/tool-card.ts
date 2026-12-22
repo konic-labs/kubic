@@ -282,6 +282,33 @@ function readMeta(name: string, output: string): string {
   return `${count} line${count === 1 ? '' : 's'}`;
 }
 
+function errorWord(refused: RegExpExecArray | null): string {
+  if (refused === null) return 'failed';
+  return refused[1] === undefined ? 'blocked' : 'denied';
+}
+
+/** How a finished call failed, in a word or two; undefined when it did not. */
+export function failureWord(
+  output: string,
+  isError: boolean,
+): string | undefined {
+  const shell = parseShellText(output.replace(EDITED, ''));
+  if (shell?.flags.includes('timed out') === true) return 'timed out';
+  if (shell?.flags.includes('aborted') === true) return 'aborted';
+  if (shell?.exitCode !== undefined) {
+    return shell.exitCode === 0 ? undefined : `exit ${shell.exitCode}`;
+  }
+  return isError ? errorWord(REFUSED.exec(output)) : undefined;
+}
+
+/** The test totals a finished shell call printed, if it printed any. */
+export function testSummaryOf(output: string): string | undefined {
+  const shell = parseShellText(output.replace(EDITED, ''));
+  return shell === undefined
+    ? undefined
+    : testSummary([...shell.stdout, ...shell.stderr]);
+}
+
 // The header's state: its mark, and the outcome on the right.
 function headerState(
   ui: UiTheme,
@@ -323,13 +350,7 @@ function headerState(
           : ui.fg('err')(`${FAIL} exit ${shell.exitCode}`),
       );
     } else if (card.isError === true) {
-      const word =
-        refused === null
-          ? 'failed'
-          : refused[1] === undefined
-            ? 'blocked'
-            : 'denied';
-      parts.push(ui.fg('err')(`${FAIL} ${word}`));
+      parts.push(ui.fg('err')(`${FAIL} ${errorWord(refused)}`));
     } else if (card.display?.kind === 'diff') {
       parts.push(
         `${ui.fg('add')(`+${card.display.added}`)} ${ui.fg('del')(`−${card.display.removed}`)}`,

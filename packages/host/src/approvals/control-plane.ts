@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { withSetPaths } from '@kubic/agent/lane/interceptors';
 import { cdEvents, cwdAt } from './shell/cd.js';
 import { expandBraces, globReaches, pathSegments } from './shell/glob.js';
 import {
@@ -181,8 +182,18 @@ export function writeTargets(
   }
   if (toolName !== 'bash' || typeof args.command !== 'string') return [];
   const command = args.command;
-  return memoised(WRITE_TARGETS_MEMO, `${workspace}\0${home}\0${command}`, () =>
-    bashWriteTargets(command, workspace, home),
+  return memoised(
+    WRITE_TARGETS_MEMO,
+    `${workspace}\0${home}\0${command}`,
+    () => {
+      // As typed, and with the variables whose value is certain written out:
+      // only there does `t=.git; echo x > $t/config` name the git folder.
+      const texts = new Set([command, withSetPaths(command)]);
+      const targets = [...texts].flatMap((text) =>
+        bashWriteTargets(text, workspace, home),
+      );
+      return [...new Set(targets)];
+    },
   );
 }
 
@@ -226,9 +237,11 @@ function bashWriteTargets(
   const ws = resolve(workspace);
   const targets = new Set<string>();
   for (const { raw, index } of found) {
-    const token = shellUnquote(raw.replace(/[)`]+$/, ''));
-    targets.add(pathAtCwd(token, ws, workspace));
-    targets.add(pathAtCwd(token, cwdAt(trail, index, workspace), workspace));
+    const written = shellUnquote(raw.replace(/[)`]+$/, ''));
+    for (const token of expandBraces(written) ?? [written]) {
+      targets.add(pathAtCwd(token, ws, workspace));
+      targets.add(pathAtCwd(token, cwdAt(trail, index, workspace), workspace));
+    }
   }
   return [...targets];
 }

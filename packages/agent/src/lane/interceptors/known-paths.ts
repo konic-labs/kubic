@@ -29,7 +29,8 @@ const ASSIGNMENT = new RegExp(
   'g',
 );
 // Before an assignment these can make it one that does not run, or runs in a
-// shell of its own; anywhere, `eval` and a sourced file can change a variable.
+// shell of its own; anywhere, `eval` and a sourced file can change a variable,
+// and with `shopt` a glob can name `.git`.
 const MAY_SKIP =
   /\b(?:if|case|while|until|for|select|function)\b|[(){}]|\[\[(?![\s\S]*\]\])/;
 // Where a chain of `&&` ends, so that what follows runs whatever came before.
@@ -44,7 +45,7 @@ const OTHER_ENVIRONMENT =
 // An escaped character, a double-quoted run, or a single-quoted one (group 1).
 const QUOTED = /\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'([^']*)'/g;
 const MAY_CHANGE =
-  /(?<![\w./-])(?:eval|source)(?![\w./-])|(?:^|[;&|\n])[ \t]*\.[ \t]/;
+  /(?<![\w./-])(?:eval|source|shopt|setopt|GLOBIGNORE)(?![\w./-])|(?:^|[;&|\n])[ \t]*\.[ \t]/;
 
 // The folder `mktemp` made for a variable, by a name of its own.
 const MADE = 'mktemp-';
@@ -58,11 +59,22 @@ export function belowMade(scratch: string, path: string): boolean {
   return first?.startsWith(MADE) === true && rest.length > 0;
 }
 
-/** The command with the variables whose value is certain written out. */
+/** The command with the paths whose value is certain written out. */
 export function withKnownPaths(command: string, folder?: string): string {
   if (!command.includes('$') || MAY_CHANGE.test(command)) return command;
-  const typed = command;
-  command = withLoopFiles(withFoundFiles(typed));
+  return withVariables(withLoopFiles(withFoundFiles(command)), folder);
+}
+
+/**
+ * The same for the variables set to a plain path alone. A loop and a listing
+ * name no hidden file, so a check for `.git` and `.kubic` needs no more.
+ */
+export function withSetPaths(command: string): string {
+  if (!command.includes('$') || MAY_CHANGE.test(command)) return command;
+  return withVariables(command, undefined);
+}
+
+function withVariables(command: string, folder: string | undefined): string {
   const scratch = isSessionFolder(command) ? folder : undefined;
   const known = new Map<string, string>();
   if (scratch !== undefined) known.set('TMPDIR', scratch);

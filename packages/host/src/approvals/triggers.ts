@@ -31,6 +31,7 @@ import type { Capability } from './policy.js';
 import { KUBIC_STATE_WRITE } from './policy.js';
 import { cdEvents, cwdAt, settledCd } from './shell/cd.js';
 import { gitConfigMutation, gitPushOrRemoteMutation } from './shell/git.js';
+import { expandBraces } from './shell/glob.js';
 import {
   COPY_TARGET,
   FD_DUPLICATION,
@@ -150,6 +151,16 @@ function underKubicHome(path: string, home: string | undefined): boolean {
 }
 
 function shellTargetOutside(
+  target: string,
+  cwd: string | null,
+  ctx: TriggerContext,
+): boolean {
+  // `{a,/etc/x}` is two paths, and too many to list are not known.
+  const paths = expandBraces(target);
+  return paths?.some((path) => pathOutside(path, cwd, ctx)) ?? true;
+}
+
+function pathOutside(
   target: string,
   cwd: string | null,
   ctx: TriggerContext,

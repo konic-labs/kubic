@@ -16,6 +16,10 @@ const FOLDER = new RegExp(`^${FILE_WORD}$`);
 const TAKES_AWAY =
   /(?<![\w.-])(?:rm|rmdir|unlink|shred|truncate|mv|dd)(?![\w.-])/;
 
+// One of the listing programs under another meaning.
+const REDEFINES =
+  /\b(?:find|grep|rg|git)\s*\(\s*\)\s*(?:[{([]|[a-z]+\b)|\bfunction\s+(?:find|grep|rg|git)\b|\balias\b/;
+
 const FIND_TESTS = new Set(
   '-type -name -iname -path -ipath -not ! -o -or -a -and -maxdepth -mindepth -size -mtime -newer -empty'.split(
     ' ',
@@ -23,7 +27,13 @@ const FIND_TESTS = new Set(
 );
 
 export function withFoundFiles(command: string): string {
-  if (!command.includes('$(') || TAKES_AWAY.test(command)) return command;
+  if (
+    !command.includes('$(') ||
+    TAKES_AWAY.test(command) ||
+    REDEFINES.test(command)
+  ) {
+    return command;
+  }
   return command.replace(
     LISTING,
     (whole, inner: string) => listedBelow(inner) ?? whole,

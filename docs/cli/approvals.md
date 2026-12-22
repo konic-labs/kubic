@@ -282,7 +282,9 @@ documented heuristics:
   unknown. A variable the command sets once, before its first use and in a
   step nothing skips, to one plain path (`t=.check; cp a "$t/a"`) or to one
   right below `$TMPDIR` is read as that path. Text in quotes, a comment or a
-  here-document that looks like such a step sets nothing. The variable of a loop over plain names or globs below the
+  here-document that looks like such a step sets nothing. A brace list is read
+  as each path it stands for (`touch {a,/etc/x}` raises, `mkdir src/{a,b}`
+  does not). The variable of a loop over plain names or globs below the
   current folder (`for f in src/*.js; do sed -i … "$f"; done`) is read as one of
   them, inside the loop. The files a plain listing finds below such folders
   (`sed -i … $(grep -rl old src)`, also with `find`, `rg -l` and
@@ -303,7 +305,10 @@ documented heuristics:
   out before any detector looks: `git commit -m "fix: restore the total"`
   raises nothing. Program text is left out of the write checks: what follows
   `node -e`, `python3 -c` or `perl -e`, and the here-document of an
-  interpreter, `cat` or `tee`, so `x => /a/` names no file. The words follow
+  interpreter, `cat` or `tee`, so `x => /a/` names no file. Text that runs
+  shell commands (`os.system`, `subprocess`, `child_process`, backticks in
+  Perl and Ruby) or that is a shell script (a `.sh` file, a `sh` first line, a
+  file the command makes executable) is judged as written. The words follow
   the shell's quoting; a command with quoting the scan does not model, a
   substitution in the text, or a way to hand it to a shell (`| sh`, `eval`,
   `<(…)`) is judged as written.
@@ -332,9 +337,9 @@ documented heuristics:
   `roles` — or into the state directory itself — is refused, not just asked
   (`rm .kubic/journa?/*`, `rm -rf .kubic/*`, `rm .kub*`, `rm .kubic/{journal,x}/y`);
   it is deliberately conservative (a leading `*` may match a dotfile, and a
-  brace list past 32 expansions that names `.kubic` is refused). Still
-  misses, by design: a path built from a variable set elsewhere (`D=.kubic; echo
-  x > $D/roles/r.md`), a script file, an interpreter (`python3 -c`, `node -e`),
+  brace list past 32 expansions that names `.kubic` is refused). A variable the
+  command sets to a plain path is followed (`D=.kubic; echo x > $D/roles/r.md`
+  asks). Still misses, by design: a variable set elsewhere, a script file, an interpreter (`python3 -c`, `node -e`),
   `time cd`, `eval cd`, a subshell `cd` that undoes an earlier
   one (`cd .kubic; (cd ..); echo x > config.toml`), a symlink, and a `cd` chain
   that started from an unknown place before reaching `.kubic` (`cd $X && cd

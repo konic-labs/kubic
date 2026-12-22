@@ -61,6 +61,8 @@ const REDIRECTION = /(?:\d+|&)?(?:>>?\|?|<)\s*[^\s<>]+/g;
 // `-r`, `-f` in any cluster, and every abbreviation GNU rm takes for
 // `--recursive`, `--force` and `--no-preserve-root`.
 const RM_FORCED = /^-(?:[a-z]*[rf]|-(?:r|f|no-p))/i;
+// `{-rf,a}`, `-{r,f}` and `$'\x2drf'`: the shell makes the option.
+const HIDDEN_OPTION = /\{(?:[^}]*,)?-|^-[^=]*\{|\$'[^']*\\/;
 const HOME_PATH = /^(?:~[\w.-]*|\$HOME|\$\{HOME[^}]*\})(?:\/|$)/;
 
 // A recursive or forced rm, or one with a target outside the workspace or
@@ -77,7 +79,10 @@ function rmArgumentsBlocked(
   let forced = false;
   let elsewhere = false;
   for (const [word] of args.replace(REDIRECTION, ' ').matchAll(SHELL_WORD)) {
-    const target = word.replace(/\\([\s\S])|["']/g, '$1');
+    if (HIDDEN_OPTION.test(word)) return true;
+    const target = word
+      .replace(/\$(?=['"])/g, '')
+      .replace(/\\([\s\S])|["']/g, '$1');
     if (options && target.startsWith('-') && target !== '-') {
       if (target === '--') options = false;
       else if (RM_FORCED.test(target)) forced = true;

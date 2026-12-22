@@ -12,9 +12,24 @@
 // a command that may hand it to a shell after all.
 
 // Whatever could run a program's text as shell commands: a pipe into something
-// that runs its input, `eval`, a process substitution.
-const MAY_FEED_A_SHELL =
-  /(?<!\|)\|(?!\||&?\s*(?:head|tail|grep|sort|uniq|wc|cat|tee|jq|sed|cut|less)\b)|\beval\b|[<>]\(/;
+// that runs its input, a shell, `eval`, a sourced file, a process
+// substitution, or a program that is not what its name says.
+const MAY_FEED_A_SHELL = new RegExp(
+  [
+    String.raw`(?<!\|)\|(?!\||&?\s*(?:head|tail|grep|sort|uniq|wc|cat|tee|jq|sed|cut|less)\b)`,
+    String.raw`(?<![\w./-])(?:[\w./-]*/)?(?:ba|da|z|k|a|fi)?sh(?![\w.-])`,
+    String.raw`(?<![\w./-])(?:eval|source|function|alias)(?![\w./-])`,
+    String.raw`(?:^|[;&|\n(])[ \t]*\.[ \t]`,
+    String.raw`[<>]\(|\w\s*\(\s*\)\s*(?:[{([]|[a-z]+\b)`,
+  ].join('|'),
+);
+// Program text that starts shell commands itself: a write can stand in it.
+const RUNS_COMMANDS =
+  /child_process|\bsubprocess\b|\bsystem\b|popen|\bpty\b|\bspawn|\bexec[lv]|\bexeca\b|\$`|\bDeno\.(?:Command|run)\b/;
+// How perl and ruby do it besides.
+const RUNS_COMMANDS_SHORT = /`|%x|\bqx\b|\bexec\b|\bopen\b/;
+// A line that writes a shell script or a makefile.
+const NAMES_A_SCRIPT = /\.(?:ba|da|z|k)?sh\b|\b[Mm]akefile\b|\.mk\b/;
 const REDEFINES_GIT = /\bgit\s*\(\s*\)|\bfunction\s+git\b|\balias\b/;
 const ASSIGNMENT = /^\w+=/;
 // The programs that take their own text as an argument, with the option.
@@ -55,7 +70,11 @@ export function carriedText(command: string): CarriedText {
   scan.run();
   return {
     git: REDEFINES_GIT.test(command) ? [] : scan.git,
-    code: MAY_FEED_A_SHELL.test(blankText(command, scan.code)) ? [] : scan.code,
+    code: MAY_FEED_A_SHELL.test(
+      blankText(blankText(command, scan.code), scan.git),
+    )
+      ? []
+      : scan.code,
   };
 }
 
@@ -171,7 +190,9 @@ class TextScan {
     this.at = end;
     // `$x` is a value the command does not show, `a$(…)` a command in it.
     const plain = !raw.startsWith('$') && this.command[end] !== '(';
-    if (plain && this.isCode()) this.code.push([start, end]);
+    if (plain && this.isCode() && !this.runsCommands(raw)) {
+      this.code.push([start, end]);
+    }
     if (plain) {
       const from = text ? start : start + this.joinedText(raw);
       if (text || from > start) this.git.push([from, end]);
@@ -216,6 +237,26 @@ class TextScan {
     );
   }
 
+  private runsCommands(text: string): boolean {
+    return (
+      RUNS_COMMANDS.test(text) ||
+      (/^(perl|ruby)$/.test(this.program) && RUNS_COMMANDS_SHORT.test(text))
+    );
+  }
+
+  // Whether the here-document `cat` or `tee` writes is for a shell to run: its
+  // first line says so, or else the line that opens it, or a `chmod`.
+  private isScript(text: string, opener: number, body: number): boolean {
+    if (!/^(cat|tee)$/.test(this.program)) return false;
+    const runner = /^#!([^\n]*)/.exec(text)?.[1];
+    if (runner !== undefined) return /sh\b/.test(runner);
+    const line = this.command.lastIndexOf('\n', opener) + 1;
+    return (
+      NAMES_A_SCRIPT.test(this.command.slice(line, body)) ||
+      /\bchmod\b/.test(this.command)
+    );
+  }
+
   // How much of `raw` is the option its text is joined to; 0 for none.
   private joinedText(raw: string): number {
     if (MESSAGE_COMMANDS.has(this.subcommand))
@@ -238,12 +279,16 @@ class TextScan {
     const close = this.lines.indexOf(`\n${name}\n`, body - 1);
     if (close < 0) return false;
     const end = close + 1;
-    if (quote === '' && /[\\`]|\$\(/.test(this.command.slice(body, end))) {
-      return false;
-    }
+    const text = this.command.slice(body, end);
+    if (quote === '' && /[\\`]|\$\(/.test(text)) return false;
     if (this.readsInput && MESSAGE_COMMANDS.has(this.subcommand)) {
       this.git.push([body, end]);
-    } else if (this.depth === 0 && READS_TEXT.test(this.program)) {
+    } else if (
+      this.depth === 0 &&
+      READS_TEXT.test(this.program) &&
+      !this.runsCommands(text) &&
+      !this.isScript(text, this.at, body)
+    ) {
       this.code.push([body, end]);
     }
     this.at = end + (name?.length ?? 0);

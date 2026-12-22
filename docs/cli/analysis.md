@@ -156,7 +156,8 @@ and the flag repeats. Each suite names its `task`, its starting files (a
 `fixture` directory beside the file and inline `[files]`) and at least one
 gate command (`tests`, `build`, `lint`, `typecheck`); `id` defaults to the
 file name, and `fauxTask` is the scripted task the testing provider runs
-instead of prose. An unknown key, a suite with no gate or a binary fixture
+instead of prose. A text can go over several lines, between `"""` (with
+escapes) or `'''` (as typed), and a file name with a dot stands in quotes. An unknown key, a suite with no gate or a binary fixture
 file is refused by name (exit 2).
 
 Every suite runs on every model of `--models a,b` (else `--model`),

@@ -260,17 +260,74 @@ function appendArrayTable(
   return fresh;
 }
 
-export function parseTomlDocument(text: string): Record<string, unknown> {
+// A text over several lines, from its opening `"""` or `'''` in `opening` on,
+// and the index of the line it ends in.
+function parseLongText(
+  lines: readonly string[],
+  index: number,
+  opening: string,
+): { text: string; last: number } {
+  const basic = opening.startsWith('"');
+  const quote = opening.slice(0, 3);
+  const body = [opening.slice(3), ...lines.slice(index + 1)]
+    .map((line) => line.replace(/\r$/, ''))
+    .join('\n');
+  let end = 0;
+  while (end < body.length && !body.startsWith(quote, end)) {
+    end += basic && body[end] === '\\' ? 2 : 1;
+  }
+  if (end >= body.length) {
+    throw new ConfigError(`line ${index + 1}: the text never ends`);
+  }
+  // Up to two quotes right before the closing ones belong to the text.
+  for (let more = 0; more < 2 && body[end + 3] === quote[0]; more += 1)
+    end += 1;
+  const last = index + body.slice(0, end).split('\n').length - 1;
+  const [after = ''] = body.slice(end + 3).split('\n');
+  if (stripTrailingComment(after).trim() !== '') {
+    throw new ConfigError(
+      `line ${last + 1}: expected nothing after the text's closing ${quote}`,
+    );
+  }
+  const raw = body.slice(0, end).replace(/^\n/, '');
+  if (!basic) return { text: raw, last };
+  // A backslash at a line's end takes the break and the next indent out.
+  const joined = raw.replace(/\\(?:\\|[ \t]*\n\s*)/g, (run) =>
+    run === '\\\\' ? run : '',
+  );
+  return { text: unescapeDouble(joined, index + 1), last };
+}
+
+export interface TomlDialect {
+  // Also texts over several lines and quoted names, for files people write
+  // by hand. Never for config: its checks join names with dots, so a quoted
+  // `"model.id"` would read like the key `id` of `[model]`.
+  readonly prose?: boolean;
+}
+
+function keyPath(key: string, prose: boolean, lineNo: number): string[] {
+  const quoted = prose ? /^(["']).+\1$/.test(key) : false;
+  if (quoted) return [parseScalar(key, lineNo) as string];
+  if (!/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(key)) {
+    throw new ConfigError(`line ${lineNo}: bad key '${key}'`);
+  }
+  return key.split('.');
+}
+
+export function parseTomlDocument(
+  text: string,
+  { prose = false }: TomlDialect = {},
+): Record<string, unknown> {
   const root: Record<string, unknown> = {};
   let section: string[] = [];
   // The table key lines land in: `root` for ordinary sections, the newest
   // element for an `[[array-of-tables]]` header.
   let table: Record<string, unknown> = root;
   const lines = text.split('\n');
-  lines.forEach((rawLine, index) => {
+  for (let index = 0; index < lines.length; index += 1) {
     const lineNo = index + 1;
-    const line = stripTrailingComment(rawLine).trim();
-    if (line === '') return;
+    const line = stripTrailingComment(lines[index] as string).trim();
+    if (line === '') continue;
     const arrayHeader = /^\[\[([A-Za-z0-9_.-]+)\]\]$/.exec(line);
     if (arrayHeader !== null) {
       section = [];
@@ -279,28 +336,27 @@ export function parseTomlDocument(text: string): Record<string, unknown> {
         (arrayHeader[1] as string).split('.'),
         lineNo,
       );
-      return;
+      continue;
     }
     const header = /^\[([A-Za-z0-9_.-]+)\]$/.exec(line);
     if (header) {
       section = (header[1] as string).split('.');
       table = root;
-      return;
+      continue;
     }
     if (line.startsWith('[')) {
       throw new ConfigError(`line ${lineNo}: bad section header`);
     }
     const [rawKey, rawValue] = splitEquals(line, lineNo);
-    const key = rawKey.trim();
-    if (!/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(key)) {
-      throw new ConfigError(`line ${lineNo}: bad key '${key}'`);
+    const path = [...section, ...keyPath(rawKey.trim(), prose, lineNo)];
+    const opening = rawValue.trimStart();
+    if (prose && /^(?:"""|''')/.test(opening)) {
+      const long = parseLongText(lines, index, opening);
+      setPath(table, path, long.text, lineNo);
+      index = long.last;
+      continue;
     }
-    setPath(
-      table,
-      [...section, ...key.split('.')],
-      parseScalar(rawValue, lineNo),
-      lineNo,
-    );
-  });
+    setPath(table, path, parseScalar(rawValue, lineNo), lineNo);
+  }
   return root;
 }

@@ -187,6 +187,34 @@ describe('kubic benchmark --suite-file', () => {
     expect(seen[0]).toContain('Always answer in haiku.');
   });
 
+  it('never shows the model the check it is scored by', async () => {
+    const home = tempDir('eval-files-score-');
+    const config = cliConfig(home, '[verify]\ntests = "false"\nrepair = 3\n');
+    let asked = 0;
+    const idle = fauxProvider({
+      provider: 'idle',
+      models: [{ id: 'm', contextWindow: 120000 }],
+    });
+    const reply = () => {
+      asked += 1;
+      return fauxAssistantMessage('done');
+    };
+    idle.setResponses([reply, reply, reply]);
+    const catalog = createModels();
+    catalog.setProvider(idle.provider);
+    vi.stubEnv('HOME', home);
+    await runCompareCommand(
+      { suiteFile: [suiteDir()], models: ['idle/m'], repeat: 1, json: true },
+      {
+        out: () => undefined,
+        err: () => undefined,
+        loadSuiteFiles: (paths) => loadSuiteFiles(paths, config),
+        runFileSuite: createFileSuiteRunner({ size: 'smoke' }, config, catalog),
+      },
+    );
+    expect(asked).toBe(1);
+  });
+
   it('refuses a suite file of an untrusted project', () => {
     const home = tempDir('eval-files-home-');
     const project = tempDir('eval-files-project-');

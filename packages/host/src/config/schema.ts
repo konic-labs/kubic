@@ -47,6 +47,7 @@ export type KeyCheck =
   // `provider/id` rungs, no wildcards.
   | 'escalate'
   | 'maxEscalations'
+  | 'repairs'
   // A `provider/id` ref.
   | 'roleModel'
   // `provider/id` or `provider/*` entries, or `{ id, thinking? }` tables.
@@ -722,6 +723,16 @@ export const CONFIG_SECTIONS = [
         },
         example: '600000',
       },
+      {
+        name: 'repair',
+        check: 'repairs',
+        default: '0',
+        runtime: {
+          effect:
+            'how many times a kubic run gives a failed gate back to the model to fix',
+        },
+        example: '2',
+      },
     ],
     docs: [
       {
@@ -736,6 +747,10 @@ export const CONFIG_SECTIONS = [
       {
         keys: ['verify.timeoutMs'],
         text: 'Per-command bound for the `[verify]` gates, a positive integer of milliseconds up to 2147483647 (default 600000). A command still running at the bound is killed and its gate is `fail`.',
+      },
+      {
+        keys: ['verify.repair'],
+        text: 'How many times a `kubic run` gives failed gates back to the model, 0 to 5 (default 0). When the model says it is done, the gates run; a failed one is sent to it with its command, exit code and the end of its output, secrets removed, and the model may fix its work. The rounds count against the time, turn and spend limits of the run, and the last verdict is the one recorded. `kubic benchmark` never does this: a suite scores with its gates.',
       },
     ],
   },

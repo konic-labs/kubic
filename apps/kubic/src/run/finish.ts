@@ -2,26 +2,14 @@
 // fields, the session's own usage, the secret scrub, the `[verify]` gates,
 // the trajectory, the telemetry export and the run-end hooks.
 import { DEFAULT_RUN_ROLE } from '@kubic/core/run-role';
-import { NodeExecutionEnv } from '@kubic/exec/env';
-import { withDetachedCheckout } from '@kubic/exec/git-clean';
-import {
-  appendToLedger,
-  auditLedgerDirFor,
-  verifyCommandAudit,
-} from '@kubic/host/audit';
 import { readSessionRunUsage } from '@kubic/host/cost';
 import { runRunEndHooks } from '@kubic/host/hooks';
 import { dataProtectionOf } from '@kubic/host/policy';
-import {
-  type GateObserver,
-  type HeadlessRunResult,
-  hasVerifyCommands,
-  runVerifier,
-  verifierLabels,
-} from '@kubic/host/run';
+import type { HeadlessRunResult } from '@kubic/host/run';
 import { matchableSecrets, redactSecretValues } from '@kubic/host/secret-refs';
 import { defaultSessionsRoot } from '@kubic/host/sessions';
 import { approvalCounts, exportRunTelemetry } from '@kubic/host/telemetry';
+import { gateLabels } from './gates.js';
 import type { RunReport, RunState } from './state.js';
 import { persistRunTrajectory } from './trajectory.js';
 
@@ -47,7 +35,7 @@ export async function finishRun(
   const { sessionId, sessionsRoot } = state.capture;
   if (sessionId === undefined || sessionsRoot === undefined) return settled;
   const cwd = state.capture.cwd ?? state.deps.env?.cwd;
-  const evalLabels = await verifyGates(state, sessionId, cwd);
+  const evalLabels = await gateLabels(state, cwd);
   const { capture, deps } = state;
   let trajectoryRef: string | undefined;
   try {
@@ -212,86 +200,6 @@ async function withUsage(
   } catch {
     return result;
   }
-}
-
-// Gates after settlement: the configured `[verify]`
-// commands run in the run's worktree — the same workspace the lane ran
-// in — and their verdicts become the trajectory's `signal:*` labels. A
-// run that never reached a workspace (a refused boot) has nothing to
-// verify, so its gates stay unknown. A verifier failure never changes
-// the run's own result; it is reported on the warning channel.
-async function verifyGates(
-  state: RunState,
-  sessionId: string,
-  cwd: string | undefined,
-): Promise<Record<string, string>> {
-  if (cwd === undefined) return {};
-  try {
-    if (hasVerifyCommands(state.deps.verify?.commands)) {
-      return await verifyRun(cwd, state, sessionId);
-    }
-  } catch (error) {
-    state.sinks.warn(
-      `verify: gates not recorded for session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  return {};
-}
-
-// The `[verify]` commands run in
-// the run's worktree, then — when the run started from a git revision — in
-// a throwaway detached checkout of that revision, so a gate that passed
-// before the run and fails after it is recorded as a regression. The
-// checkout is removed whatever happens; outside git no regression is
-// claimed. Each command is shell from the config, run outside the approval
-// interceptors, so each run of one is announced on stderr when it starts
-// and lands a `verify:<gate>` row in the workspace's audit ledger.
-async function verifyRun(
-  cwd: string,
-  state: RunState,
-  sessionId: string,
-): Promise<Record<string, string>> {
-  const { deps, base } = state;
-  const commands = deps.verify?.commands ?? {};
-  const observer = (baseline: boolean): GateObserver => ({
-    started: (gate, command) =>
-      state.sinks.notice(
-        `verify: running the ${gate} gate${baseline ? ' at the base revision' : ''}: ${command}`,
-      ),
-    settled: (gate, command, verdict) =>
-      appendToLedger(
-        auditLedgerDirFor(cwd),
-        verifyCommandAudit({
-          sessionId,
-          workspace: cwd,
-          base: base?.revision ?? 'none',
-          gate,
-          command,
-          verdict,
-          baseline,
-        }),
-        (message) =>
-          state.sinks.warn(`audit: verify:${gate} not recorded: ${message}`),
-      ),
-  });
-  const options = (baseline: boolean) => ({
-    ...(deps.verify?.timeoutMs === undefined
-      ? {}
-      : { timeoutMs: deps.verify.timeoutMs }),
-    observer: observer(baseline),
-  });
-  const current = await runVerifier(
-    deps.env ?? new NodeExecutionEnv(cwd),
-    commands,
-    options(false),
-  );
-  const baseline =
-    base === null
-      ? null
-      : await withDetachedCheckout(cwd, base.revision, (checkout) =>
-          runVerifier(new NodeExecutionEnv(checkout), commands, options(true)),
-        );
-  return verifierLabels(current, baseline ?? undefined);
 }
 
 // The run's agent id: the configured `[agent].name`, else 'root'. It tags

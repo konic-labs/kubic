@@ -393,6 +393,10 @@ The gate commands (see [Gate verification](#gate-verification-verify)). After ea
 
 Per-command bound for the `[verify]` gates, a positive integer of milliseconds up to 2147483647 (default 600000). A command still running at the bound is killed and its gate is `fail`.
 
+### `verify.repair`
+
+How many times a `kubic run` gives failed gates back to the model, 0 to 5 (default 0). When the model says it is done, the gates run; a failed one is sent to it with its command, exit code and the end of its output, secrets removed, and the model may fix its work. The rounds count against the time, turn and spend limits of the run, and the last verdict is the one recorded. `kubic benchmark` never does this: a suite scores with its gates.
+
 ### `run.timeoutMs`
 
 Wall-clock bound for a headless `kubic run` (and the bare `kubic "<prompt>"`), a positive integer of milliseconds up to 2147483647 (default 300000). `--timeout` wins over it. A run still going at the bound settles `status: timeout` and exits 1.
@@ -564,6 +568,14 @@ after it settles, before it writes its trajectory:
    gate and, when a baseline was comparable, `signal:regression` (`pass` =
    no gate regressed, `fail` = at least one did). Outside a git checkout no
    regression is claimed.
+
+With `repair = 2` a gate that fails is not only recorded. The model gets the
+command, its exit code and the last 60 lines of its output, and may fix its
+work; then the gates run again, for at most two rounds. stderr names each round
+(`verify: tests failed; giving it back to the model (1 of 2)`), and the label
+`verify:repairs` records how many there were. Gates that fail before the run
+too are given back as well: the model is told to leave alone what its change
+did not cause.
 
 `kubic eval --trajectory`, the reference verifier and the RL exporters read
 these labels; see the signal and quality rules in

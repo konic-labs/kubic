@@ -155,13 +155,15 @@ export interface SessionConfig {
 // Gate commands: each runs as `sh -c <command>` in the
 // run's worktree after the run settles, and its exit status becomes the
 // trajectory's `signal:<gate>` label (0 = pass). An absent gate stays
-// `unknown`. timeoutMs bounds each command (a timeout is a fail).
+// `unknown`. timeoutMs bounds each command (a timeout is a fail), and
+// `repair` is how often a failed gate goes back to the model.
 export interface VerifyConfig {
   tests?: string;
   build?: string;
   lint?: string;
   typecheck?: string;
   timeoutMs?: number;
+  repair?: number;
 }
 
 // `[run]`: the headless run bounds a config sets when the flags do not.

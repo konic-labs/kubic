@@ -119,6 +119,44 @@ const CODE_BY_SUBMISSION_REASON: Record<string, FailureCode> = {
   no_model: 'provider_auth',
 };
 
+/**
+ * A provider's error as a person reads it. Providers answer with JSON, which
+ * arrives behind the status code: `429: {"type":…,"message":"Usage limit
+ * reached"}` is `429: Usage limit reached`. Anything else stays as it is.
+ */
+export function providerErrorText(error: string): string {
+  const start = error.indexOf('{');
+  if (start < 0) return error;
+  let body: unknown;
+  try {
+    body = JSON.parse(error.slice(start));
+  } catch {
+    return error;
+  }
+  const { error: inner, message } = body as Record<string, unknown>;
+  const said =
+    typeof inner === 'object' && inner !== null
+      ? (inner as Record<string, unknown>).message
+      : (inner ?? message);
+  return typeof said === 'string' && said.trim() !== ''
+    ? `${error.slice(0, start)}${said}`
+    : error;
+}
+
+// One failure in Kubic's words. What it counts as is read from everything the
+// provider sent; the message is the readable part, unless that alone would
+// count as something else.
+function classified(
+  kind: ResultErrorKind,
+  code: string,
+  sent: string,
+): { code: FailureCode; message: string } {
+  const failure = classifyFailure(kind, code, sent).code;
+  const text = providerErrorText(sent);
+  const same = classifyFailure(kind, code, text).code === failure;
+  return { code: failure, message: same ? text : sent };
+}
+
 function detailText(detail: JsonValue | undefined): string | undefined {
   if (detail === undefined || detail === null) return undefined;
   if (typeof detail === 'string') return detail === '' ? undefined : detail;
@@ -132,11 +170,11 @@ export function classifySubmissionFailure(
   reason: string,
   detail?: JsonValue,
 ): SubmissionFailure {
-  const message = detailText(detail) ?? `lane settled ${reason}`;
+  const sent = detailText(detail) ?? `lane settled ${reason}`;
   const kind = KIND_BY_SUBMISSION_REASON[reason] ?? 'process';
-  const classified = classifyFailure(kind, reason, message);
+  const { code, message } = classified(kind, reason, sent);
   return {
-    code: CODE_BY_SUBMISSION_REASON[reason] ?? classified.code,
+    code: CODE_BY_SUBMISSION_REASON[reason] ?? code,
     message,
     error: {
       kind,
@@ -150,11 +188,11 @@ export function classifySubmissionFailure(
 // error, a closed harness, a programming error) as the same vocabulary: the
 // message is the Error's own, so the report never invents a detail.
 export function classifyThrownError(error: unknown): SubmissionFailure {
-  const code = error instanceof Error ? error.name : 'Error';
-  const message = error instanceof Error ? error.message : String(error);
-  const kind = errorKindOf(code, message);
-  const classified = classifyFailure(kind, code, message);
-  return { code: classified.code, message, error: { kind, message } };
+  const name = error instanceof Error ? error.name : 'Error';
+  const sent = error instanceof Error ? error.message : String(error);
+  const kind = errorKindOf(name, sent);
+  const { code, message } = classified(kind, name, sent);
+  return { code, message, error: { kind, message } };
 }
 
 export function settleTerminalStatus(

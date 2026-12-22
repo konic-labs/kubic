@@ -1,40 +1,23 @@
-// A model response that goes silent. A provider can keep the connection open
-// and send nothing more: no error arrives, so nothing retries, and a run waits
-// until its own time limit ends it. The guard gives such a response up as a
-// timeout, which the harness retries like any other lost connection.
+// A model response that goes silent for good. A provider can keep the
+// connection open and send nothing more: no error arrives, so nothing
+// retries, and the turn waits for ever. The guard gives such a response up as
+// a timeout, which the harness retries like any other lost connection.
 //
-// How long a silence may last depends on what came before it. Some providers
-// send nothing while the model thinks, or while it writes the arguments of a
-// tool call, for minutes: such a silence says little. After text it says more.
-// After a tool call that arrived piece by piece and is complete, only the end
-// of the response or the next part can follow, and a provider that streams
-// that finely sends either within seconds. Every event the provider sends
-// counts as a sign of life, its pings included. A request's own `timeoutMs`
-// replaces all three limits.
+// The limit is long on purpose. Providers pause for minutes and then go on:
+// while the model thinks, while they hold back the arguments of a tool call,
+// and even after a complete one, where pauses of three minutes were measured
+// in answers that then ended normally. Cut short, such an answer is lost, and
+// the retry often pauses again. Every event the provider sends counts as a
+// sign of life, its pings included. A request's own `timeoutMs` replaces the
+// limit.
 
 import {
   type AssistantMessage,
-  type AssistantMessageEvent,
   createAssistantMessageEventStream,
   type MutableModels,
 } from '../pi-boundary.js';
 
-interface StallLimits {
-  /** Before the first word, while thinking, and inside a tool call. */
-  readonly quietMs: number;
-  /** After text, and after a tool call that arrived in one piece. */
-  readonly pauseMs: number;
-  /** After a complete tool call that arrived in many pieces. */
-  readonly endMs: number;
-}
-
-const LIMITS: StallLimits = {
-  quietMs: 600_000,
-  pauseMs: 120_000,
-  endMs: 30_000,
-};
-// Fewer pieces do not show that the provider streams arguments as they come.
-const PIECES = 5;
+const SILENCE_MS = 600_000;
 
 type StreamSimple = MutableModels['streamSimple'];
 type Model = Parameters<StreamSimple>[0];
@@ -42,13 +25,14 @@ type Model = Parameters<StreamSimple>[0];
 /** Every response of `models` ends as a timeout once it goes silent. */
 export function guardStalls(
   models: MutableModels,
-  limits: StallLimits = LIMITS,
+  silenceMs = SILENCE_MS,
 ): void {
   const open = models.streamSimple.bind(models) as StreamSimple;
   models.streamSimple = ((model, context, options) => {
     const giveUp = new AbortController();
     const out = createAssistantMessageEventStream();
-    const heard = new Heard(limits);
+    const allowed = options?.timeoutMs ?? silenceMs;
+    let heardAt = performance.now();
     let last: AssistantMessage | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let over = false;
@@ -72,10 +56,9 @@ export function guardStalls(
     // timer, when it fires, waits on for what is left.
     const watch = (ms: number): void => {
       timer = setTimeout(() => {
-        const allowed = options?.timeoutMs ?? heard.allowedMs();
-        const left = allowed - heard.silentMs();
+        const left = heardAt + allowed - performance.now();
         if (left > 0) {
-          watch(Math.min(left, limits.endMs));
+          watch(left);
           return;
         }
         fail(
@@ -97,11 +80,11 @@ export function guardStalls(
           ? giveUp.signal
           : AbortSignal.any([signal, giveUp.signal]),
       onProviderStreamEvent: (data, from) => {
-        heard.something();
+        heardAt = performance.now();
         return options?.onProviderStreamEvent?.(data, from);
       },
     });
-    watch(Math.min(options?.timeoutMs ?? limits.endMs, limits.endMs));
+    watch(allowed);
     void (async () => {
       try {
         for await (const event of source) {
@@ -109,7 +92,7 @@ export function guardStalls(
           if (event.type === 'done' || event.type === 'error') settle();
           else {
             last = event.partial;
-            heard.event(event);
+            heardAt = performance.now();
           }
           out.push(event);
         }
@@ -122,57 +105,6 @@ export function guardStalls(
     })();
     return out;
   }) as StreamSimple;
-}
-
-// What a response sent last, and when.
-class Heard {
-  private readonly limits: StallLimits;
-  private at = performance.now();
-  private part: 'none' | 'text' | 'thinking' | 'call' = 'none';
-  private call = '';
-  private pieces = 0;
-
-  constructor(limits: StallLimits) {
-    this.limits = limits;
-  }
-
-  something(): void {
-    this.at = performance.now();
-  }
-
-  event(event: AssistantMessageEvent): void {
-    this.something();
-    if (event.type === 'text_delta') this.part = 'text';
-    else if (event.type.startsWith('thinking_')) this.part = 'thinking';
-    else if (event.type === 'toolcall_start') {
-      this.part = 'call';
-      this.call = '';
-      this.pieces = 0;
-    } else if (event.type === 'toolcall_delta') {
-      this.part = 'call';
-      this.call += event.delta;
-      this.pieces += 1;
-    }
-  }
-
-  silentMs(): number {
-    return performance.now() - this.at;
-  }
-
-  allowedMs(): number {
-    if (this.part === 'text') return this.limits.pauseMs;
-    if (this.part !== 'call' || !isJson(this.call)) return this.limits.quietMs;
-    return this.pieces < PIECES ? this.limits.pauseMs : this.limits.endMs;
-  }
-}
-
-function isJson(text: string): boolean {
-  try {
-    JSON.parse(text);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function emptyMessage(model: Model): AssistantMessage {

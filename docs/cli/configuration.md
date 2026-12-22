@@ -315,7 +315,7 @@ The file-layer thinking default. A session starts with the winner of `--thinking
 
 ### `model.timeoutMs`, `model.maxRetries`, `model.maxRetryDelayMs`, `model.cacheRetention`
 
-Request options for every model request (`settings.stream`): `timeoutMs` bounds one provider request (a positive integer of milliseconds): how long the provider may stay silent before the request is given up and retried (unset: ten minutes before the first word, while the model thinks and inside an unfinished tool call, two minutes after text, thirty seconds after a complete tool call that arrived in pieces), `maxRetries` caps the provider/SDK retries inside one request attempt and `maxRetryDelayMs` caps the delay a server may ask for before a retry (non-negative integers: `0` disables retries / the cap), and `cacheRetention` is the prompt cache preference (`none`, `short`, `long`). `[roles.<name>]` layers each of them per key for runs as that role. A mistyped value is refused by name at load.
+Request options for every model request (`settings.stream`): `timeoutMs` bounds one provider request (a positive integer of milliseconds): how long the provider may stay silent before the request is given up and retried (unset: ten minutes; providers can pause for some minutes in an answer that then ends normally), `maxRetries` caps the provider/SDK retries inside one request attempt and `maxRetryDelayMs` caps the delay a server may ask for before a retry (non-negative integers: `0` disables retries / the cap), and `cacheRetention` is the prompt cache preference (`none`, `short`, `long`). `[roles.<name>]` layers each of them per key for runs as that role. A mistyped value is refused by name at load.
 
 ### `approvals.route`
 

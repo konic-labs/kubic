@@ -704,9 +704,10 @@ The TUI runs the same session as `kubic run`, with the same context:
 
 Colour follows the Konic palette on truecolor terminals, falls back to 256 and
 16 colours, and is off for `NO_COLOR`, `TERM=dumb` or a stdout that is not a
-terminal (`FORCE_COLOR=0..3` overrides). `[ui] theme` takes a built-in name
-(`default` or `dark`, the brand palette; `light`; or `terminal`, for the
-terminal's own colours) or the path of a JSON theme file of design-token
+terminal (`FORCE_COLOR=0..3` overrides). The palette follows the terminal: the
+TUI asks it for its background and takes the light palette on a light one.
+`[ui] theme` sets it instead: a built-in name (`default` or `dark`, the brand
+palette; `light`; or `terminal`, for the terminal's own colours) or the path of a JSON theme file of design-token
 roles, resolved and checked before the screen opens: a missing or invalid file
 is one `error: theme '<ref>': …` line on stderr and exit 2. A custom theme's
 truecolor values are reduced to the terminal's colour level like the built-in

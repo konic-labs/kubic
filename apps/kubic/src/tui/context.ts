@@ -14,6 +14,7 @@ import type { TuiTheme } from '@kubic/tui/theme';
 import type { TuiApp } from '@kubic/tui/tui-app';
 import type { Terminal } from '@kubic/tui/tui-boundary';
 import type { TuiChrome } from './chrome.js';
+import { isAutoTheme } from './commands/appearance.js';
 import type { JournalPanelFeed } from './commands/journal.js';
 import type { ContextMeter } from './context-meter.js';
 import type { TuiLifecycle } from './lifecycle.js';
@@ -107,6 +108,8 @@ export class TuiContext {
   // The theme `/theme` keeps for this session (`default` is the dark brand
   // palette's other name).
   activeTheme: string;
+  // Set by `/theme`: the terminal's answer about its background is ignored.
+  themePicked = false;
   // The `[policy]` spend caps over this process's turns, and the stop a cap
   // called for: once set, no prompt is sent again.
   spend: SpendWatch | undefined;
@@ -130,9 +133,7 @@ export class TuiContext {
     this.boot = init.boot;
     const configured = init.deps.theme;
     this.activeTheme =
-      configured === undefined || configured === '' || configured === 'default'
-        ? 'dark'
-        : configured;
+      isAutoTheme(configured) || configured === 'default' ? 'dark' : configured;
   }
 
   // A frame now, unless the loop is stopping.

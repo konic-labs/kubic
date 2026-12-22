@@ -48,6 +48,8 @@ function openThemePicker(ctx: TuiContext, argument: string): TuiCommandOutcome {
     keepTheme(ctx, argument);
     return 'command';
   }
+  // An answer about the background that comes now would repaint a preview.
+  ctx.themePicked = true;
   const before = ctx.activeTheme;
   const configured = configuredTheme(ctx);
   const opened = ctx.app.openPicker({
@@ -77,12 +79,17 @@ function openThemePicker(ctx: TuiContext, argument: string): TuiCommandOutcome {
   return 'command';
 }
 
+// `[ui] theme` unset or `auto`: the palette that suits the terminal.
+export function isAutoTheme(
+  ref: string | undefined,
+): ref is undefined | '' | 'auto' {
+  return ref === undefined || ref === '' || ref === 'auto';
+}
+
 // The configured `[ui] theme` file, when it names one (not a built-in).
 function configuredTheme(ctx: TuiContext): string | undefined {
   const theme = ctx.deps.theme;
-  return theme !== undefined && theme !== '' && !isThemeBuiltin(theme)
-    ? theme
-    : undefined;
+  return !isAutoTheme(theme) && !isThemeBuiltin(theme) ? theme : undefined;
 }
 
 function themeChoices(ctx: TuiContext): string[] {
@@ -107,6 +114,7 @@ function applyTheme(ctx: TuiContext, name: string): boolean {
 }
 
 function keepTheme(ctx: TuiContext, name: string): void {
+  ctx.themePicked = true;
   ctx.activeTheme = name;
   ctx.app.appendNotice([
     `theme: ${name} for this session — to keep it: [ui] theme = "${name}" in ~/.kubic/config.toml`,
@@ -125,8 +133,9 @@ export function resolveTuiTheme(
   level: ColorLevel,
   files: FileBridge,
 ): TuiTheme {
-  if (ref === undefined || ref === '' || isThemeBuiltin(ref)) {
-    const name = ref === undefined || ref === '' ? 'dark' : ref;
+  if (isAutoTheme(ref) || isThemeBuiltin(ref)) {
+    // `auto` starts dark and follows the terminal's answer (auto-theme.ts).
+    const name = isAutoTheme(ref) ? 'dark' : ref;
     return createThemeFromPalette(builtinThemePalette(name), level, name);
   }
   let text: string;

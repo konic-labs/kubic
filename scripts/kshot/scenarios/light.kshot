@@ -1,4 +1,4 @@
-# The light theme over a real session: a batch of calls, an answer with a
+# A light terminal, whose background picks the light theme, over a real session: a batch of calls, an answer with a
 # table and code, a diff, an approval, the palette, the panel and the tree.
 size 110 44
 terminal light
@@ -13,8 +13,6 @@ scrub \b\d+ms\b => 12ms
 start sh -c 'cd $KHOME/code/acme-web && exec node $REPO/bin/kubic.js tui'
 waitfor PREFLIGHT
 idle
-type /theme light
-key Enter
 idle 500
 snap first-screen
 type what does slugify get wrong?

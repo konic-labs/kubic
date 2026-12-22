@@ -46,6 +46,7 @@ import {
 } from '@kubic/tui/theme';
 import type { Terminal } from '@kubic/tui/tui-boundary';
 import { loadHighlighter } from '@kubic/tui/ui/highlight';
+import { matchTerminalBackground } from './auto-theme.js';
 import { ToolSelectionError } from './boot.js';
 import { createLoopApp, TuiChrome } from './chrome.js';
 import {
@@ -335,6 +336,7 @@ async function openScreen(ctx: TuiContext, terminal: Terminal): Promise<void> {
   );
   ctx.lifecycle.attachFatal();
   screen.render();
+  matchTerminalBackground(ctx);
   ctx.chrome.startClock();
   ctx.chrome.refreshWorkspace();
   ctx.chrome.loadRecentSessions();

@@ -84,8 +84,9 @@ transcript, panels, approvals), with the key each has now.
 
 ## The screen
 
-Top to bottom: the header, the agent tree (when open), the transcript, the
-notice row, the editor, the status line and the key-hint row.
+Top to bottom: the header, the agent tree (when open), the transcript (with the
+[rail](#the-rail) beside it on a wide terminal), the notice row, the editor, the
+status line and the key-hint row.
 
 ### The header
 
@@ -230,6 +231,44 @@ Once the next prompt is sent, a completed turn's receipt moves into its folded
 line. Receipts are drawn by this TUI process only; they are not written to the
 session.
 
+### The rail
+
+A terminal of at least 150 columns and 24 rows shows a rail to the right of the
+transcript, from the first prompt on:
+
+```text
+│  NOW
+│  ◆ npm test · 3s
+│  then: say so in the README too
+│
+│  FILES  this session
+│  src/slug.js                         +2
+│  src/tags.js                     +5 −12
+│  ^O review   /undo last turn
+│
+│  CONTEXT
+│  ━━─────────────────────────────────   3%
+│  6.1k of 200k tokens
+│
+│  SPEND
+│  $0.020 this session
+```
+
+- **NOW**: the calls that run, with their time, and the next queued prompt.
+- **FILES**: each file that is not as the session found it, with the lines
+  added and removed since then. When they do not all fit, the latest ones show.
+  An open diff or journal panel names the files itself, so the section goes.
+- **CONTEXT**: the status line's gauge, with `compacts next` once the next turn
+  will compact.
+- **SPEND**: the session's cost, and what was spent against each
+  [spend cap](enterprise.md#spend-caps) the policy sets.
+
+The status line leaves out what the rail says: the context, the cost and the
+journal count. Below 150 columns there is no rail, and nothing else differs.
+Selecting text in the transcript never takes in the rail, and the transcript
+printed when you quit has the whole width. `rail = false` in the `[ui]` section
+turns it off.
+
 ### The notice row
 
 The row above the editor, which the rest of this page calls the footer,
@@ -301,7 +340,8 @@ on larger ones), so the warning means the next turn will compact.
 The journal count is the session journal's changes, hidden at zero. As the
 terminal narrows, the window size drops first, then the journal count, the
 gauge cells, the thinking level and the context segment; the model name is
-cut last, and the cost and the state never drop.
+cut last, and the cost and the state never drop. Beside the [rail](#the-rail) the
+line keeps only the model, the thinking level and the state.
 
 A resumed session starts from what it has already spent: the status line is
 seeded from the session's `pi.usage` ledger before the first frame, so `$0.00`

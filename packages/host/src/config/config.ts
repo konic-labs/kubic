@@ -133,6 +133,7 @@ interface RoleConfig {
 interface UiConfig {
   theme?: string;
   foldTurns?: boolean;
+  rail?: boolean;
   statusBar?: boolean;
 }
 

@@ -57,6 +57,22 @@ describe('spend caps', () => {
     expect(room.add(0.25)).toContain('daily spend limit reached');
   });
 
+  it('says what was spent against each cap', () => {
+    const watch = new SpendWatch(
+      {
+        run: { usd: 1, layer: 'global' },
+        daily: { usd: 10, layer: 'global' },
+      },
+      9,
+    );
+    watch.add(0.25);
+    expect(watch.limits()).toEqual([
+      { spentUsd: 0.25, capUsd: 1, per: 'run' },
+      { spentUsd: 9.25, capUsd: 10, per: 'day' },
+    ]);
+    expect(new SpendWatch({}, 0).limits()).toEqual([]);
+  });
+
   it('reads the day of the session store, skipping a live session', async () => {
     const root = tempDir('spend-sessions-');
     const lane = await bootFauxLane({

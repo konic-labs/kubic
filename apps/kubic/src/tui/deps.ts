@@ -79,6 +79,8 @@ type TuiConfigProjection = {
   theme?: string;
   // `[ui] foldTurns`: false keeps finished turns open in the transcript.
   foldTurns?: boolean;
+  // `[ui] rail`: false leaves the transcript the whole width.
+  rail?: boolean;
   // The project-trust check for skills discovery,
   // threaded from the same config report `kubic run` consumes — a store
   // grant checked per ancestor on the interactive lane.
@@ -164,6 +166,7 @@ export function tuiBootOptions(
     // before the alt-screen opens).
     theme: provided.theme,
     foldTurns: provided.foldTurns,
+    rail: provided.rail,
     // The per-path trust check and the skills roots it gates.
     skills: provided.skills,
     trustProject: provided.trustProject,

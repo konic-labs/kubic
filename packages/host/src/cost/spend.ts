@@ -165,6 +165,29 @@ export class SpendWatch {
     return this.spent;
   }
 
+  /** The spend each cap is held against, for display. */
+  limits(): Array<{
+    readonly spentUsd: number;
+    readonly capUsd: number;
+    readonly per: 'run' | 'day';
+  }> {
+    const { run, daily } = this.caps;
+    return [
+      ...(run === undefined
+        ? []
+        : [{ spentUsd: this.spent, capUsd: run.usd, per: 'run' as const }]),
+      ...(daily === undefined
+        ? []
+        : [
+            {
+              spentUsd: this.today + this.spent,
+              capUsd: daily.usd,
+              per: 'day' as const,
+            },
+          ]),
+    ];
+  }
+
   blocked(): string | undefined {
     const daily = this.caps.daily;
     if (daily === undefined || this.today < daily.usd) return undefined;

@@ -1,13 +1,15 @@
 // The layout root, a VStack. Rows top to bottom: the one-row header; the
 // TreeView (sized to its content, hidden below 80 columns and wherever the
-// caller turns it off); the ScrollView transcript (grow 1, follow-end); the
+// caller turns it off); the ScrollView transcript (grow 1, follow-end), with
+// the rail beside it on a wide terminal; the
 // diff / journal panel (its title rule, a body sized to its content up to a
 // cap, its closing rule; present only while open); the transient notice row
 // (0–2 rows); the editor; the one-row status line; the key-hint row. Slots
 // are Components; this module owns arrangement only.
 
+import { RAIL_CELLS } from './rail.js';
 import type { Component } from './tui-boundary.js';
-import { VStack } from './tui-boundary.js';
+import { HStack, VStack } from './tui-boundary.js';
 
 /** @internal */
 export const NARROW_COLUMNS = 80;
@@ -18,7 +20,7 @@ export const PANEL_MAX_ROWS = 16;
 
 // Structural viewport (matches Pi's LayoutViewport {width, height} without
 // importing its layout internals through the seam).
-interface Viewport {
+export interface Viewport {
   width: number;
   height: number;
 }
@@ -37,6 +39,11 @@ export interface LayoutSlots {
   // way.
   treeVisible?: () => boolean;
   transcript: Component;
+  // A column beside the transcript, where the terminal is wide enough.
+  rail?: {
+    component: Component;
+    visible: (viewport: Viewport) => boolean;
+  };
   status: Component;
   editor: Component;
   // The transient notice row above the editor (turn outcome,
@@ -91,8 +98,28 @@ export function buildLayoutRoot(slots: LayoutSlots): VStack {
       grow: 1,
       shrink: 1,
       minSize: 3,
+      visible: (viewport) => slots.rail?.visible(viewport) !== true,
     },
   );
+  if (slots.rail !== undefined) {
+    const { component, visible } = slots.rail;
+    rows.push({
+      component: new HStack(
+        [
+          { component: slots.transcript, basis: 0, grow: 1, shrink: 1 },
+          { component, basis: RAIL_CELLS, shrink: 0 },
+        ],
+        { gap: 0, align: 'stretch' },
+      ),
+      // Sizes that start from a number are not measured: measuring would
+      // render the whole transcript once more, at another width.
+      basis: 3,
+      grow: 1,
+      shrink: 1,
+      minSize: 3,
+      visible,
+    });
+  }
   if (slots.panel !== undefined) {
     // Read through the slot, not a captured boolean: the callback runs per
     // render, so a toggle takes effect on the next frame.

@@ -1,0 +1,47 @@
+{
+  "provider": "demo",
+  "model": "scripted",
+  "replies": [
+    {
+      "text": "I'll read the slug module first.",
+      "tools": [
+        {
+          "name": "read",
+          "arguments": {
+            "path": "src/slug.js"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Accents split a word. I'll strip them before the replace.",
+      "tools": [
+        {
+          "name": "edit",
+          "arguments": {
+            "path": "src/slug.js",
+            "oldText": "    .toLowerCase()\n",
+            "newText": "    .normalize('NFKD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .toLowerCase()\n"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Now the tests.",
+      "tools": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "sleep 4; node test/slug.test.js"
+          }
+        }
+      ]
+    },
+    {
+      "text": "slugify keeps accented letters whole now. Both tests pass."
+    },
+    {
+      "text": "The README has the new behaviour."
+    }
+  ]
+}

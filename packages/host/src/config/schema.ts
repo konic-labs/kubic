@@ -585,6 +585,16 @@ export const CONFIG_SECTIONS = [
         example: 'true',
       },
       {
+        name: 'rail',
+        check: 'boolean',
+        default: 'true',
+        runtime: {
+          effect:
+            'whether the TUI shows the rail beside the transcript from 150 columns on; `false` leaves the transcript the whole width',
+        },
+        example: 'true',
+      },
+      {
         name: 'statusBar',
         check: 'boolean',
         runtime: {
@@ -601,6 +611,10 @@ export const CONFIG_SECTIONS = [
       {
         keys: ['ui.foldTurns'],
         text: 'Whether the transcript folds a finished turn to one line that says which tools ran, what failed and which files changed. The prompt and the answer always stay. `Ctrl+X` opens every turn, and `x` in block mode opens one. `false` keeps every turn open. Unset ⇒ `true`.',
+      },
+      {
+        keys: ['ui.rail'],
+        text: 'Whether a terminal of 150 columns or more shows the [rail](tui.md#the-rail) beside the transcript: what runs, the files the session changed, the context and the cost. `false` leaves the transcript the whole width. Unset ⇒ `true`.',
       },
       {
         keys: ['ui.statusBar'],

@@ -1,0 +1,23 @@
+# From 150 columns on, the rail stands beside the transcript: while a command
+# runs with a prompt queued, after the turn, and next to the diff panel.
+size 160 40
+model wide.json
+sh sh $REPO/scripts/kshot/scenarios/acme-web.sh $KHOME/code/acme-web
+scrub (sleep 4; node test/slug\.test\.js) · \d+s => \1 · 2s
+start sh -c 'cd $KHOME/code/acme-web && exec node $REPO/bin/kubic.js tui'
+waitfor PREFLIGHT
+idle
+snap first
+type make slugify handle accents, then run the tests
+key Enter
+waitfor running · 1. 15000
+type say so in the README too
+key Enter
+waitfor then: say so
+snap running
+waitfor The README has 20000
+idle
+snap answered
+key C-o
+idle
+snap diff

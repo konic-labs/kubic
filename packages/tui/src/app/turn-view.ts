@@ -15,6 +15,7 @@ import {
 import { sanitizeLaneText } from '../lane-text.js';
 import type { StatusTurnState } from '../status-bar.js';
 import type {
+  ReceiptFile,
   ToolCallState,
   TranscriptEntry,
   TurnReceipt,
@@ -84,6 +85,8 @@ export class TurnView {
   private lastLaneCells: TranscriptEntry[] = [];
   private receiptBase = { at: Date.now(), rows: 0 };
   private journalRows: ReadonlyArray<JournalChangeLike> = [];
+  private changedFiles: readonly ReceiptFile[] | undefined;
+  queued: readonly string[] = [];
   // The journal when the turn began: what each file held then.
   private journalBase: ReadonlyArray<JournalChangeLike> = [];
   // How many turns are over, and one that failed or was cancelled last: it
@@ -337,6 +340,41 @@ export class TurnView {
 
   setJournalRows(rows: ReadonlyArray<JournalChangeLike>): void {
     this.journalRows = rows;
+    this.changedFiles = undefined;
+  }
+
+  // The files that are not as the session found them. Counted once per
+  // journal update: the rail reads this on every frame.
+  sessionFiles(): readonly ReceiptFile[] {
+    this.changedFiles ??= turnFiles(
+      this.journalRows.filter(
+        (row) => !row.reversible || row.before !== row.after,
+      ),
+      [],
+      0,
+    ).files;
+    return this.changedFiles;
+  }
+
+  // The calls that run now, oldest first: a command as it is, another tool by
+  // its name and target.
+  runningCalls(): Array<{ readonly text: string; readonly ms: number }> {
+    const now = Date.now();
+    return [...this.toolTimes].flatMap(([id, time]) => {
+      if (!time.running) return [];
+      const cell = this.lastLaneCells.find(
+        (one) => one.kind === 'tool' && one.toolCallId === id,
+      );
+      const detail = (cell?.detail ?? '').split('\n', 1)[0] ?? '';
+      const name = sanitizeLaneText(time.toolName);
+      const text =
+        detail === ''
+          ? name
+          : time.toolName === 'bash'
+            ? detail
+            : `${name} ${detail}`;
+      return [{ text, ms: Math.max(0, now - time.seenAt) }];
+    });
   }
 
   applyPresentation(state: KubicPresentationState): void {
@@ -352,6 +390,7 @@ export class TurnView {
         outputTokens: state.usage.outputTokens,
       },
     });
+    this.queued = lane.queued.map((prompt) => sanitizeLaneText(prompt));
     core.transcript.setQueuedPrompts(lane.queued);
     // The cards' facts. A call that left the snapshot while
     // still marked running was cut off with its turn: it runs no more.
@@ -518,6 +557,7 @@ export class TurnView {
     this.promptCells = 0;
     this.promptCellsAtSubmit = 0;
     core.transcript.setPendingPrompt(undefined);
+    this.queued = [];
     core.transcript.setQueuedPrompts([]);
     core.tree.reset(undefined, true);
     core.session.title = undefined;
@@ -526,7 +566,7 @@ export class TurnView {
     this.historyPending = true;
     this.receipts = [];
     this.lastLaneCells = [];
-    this.journalRows = [];
+    this.setJournalRows([]);
     this.journalBase = [];
     this.settledTurns = 0;
     this.openTurn = 0;

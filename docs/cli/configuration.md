@@ -194,7 +194,7 @@ writes nothing.
 - `[permissions]`: `filesystem`, `shell`, `network`, `git`, `credentials`
 - `[journal]`: `retentionDays`, `maxBytes`, `outOfScope`
 - `[roles.<name>]`, one table per name: `model`, `tools`, `requires`, `thinking`, `models`, `escalate`, `timeoutMs`, `maxRetries`, `maxRetryDelayMs`, `cacheRetention`
-- `[ui]`: `theme`, `foldTurns`, `statusBar`
+- `[ui]`: `theme`, `foldTurns`, `rail`, `statusBar`
 - `[session]`: `store`, `dir`, `retentionDays`, `autoCompact`, `reserveTokens`, `keepRecentTokens`
 - `[verify]`: `tests`, `build`, `lint`, `typecheck`, `timeoutMs`, `repair`
 - `[run]`: `timeoutMs`, `maxTurns`
@@ -360,6 +360,10 @@ TUI theme (token themes). `auto` (the default) asks the terminal for its backgro
 ### `ui.foldTurns`
 
 Whether the transcript folds a finished turn to one line that says which tools ran, what failed and which files changed. The prompt and the answer always stay. `Ctrl+X` opens every turn, and `x` in block mode opens one. `false` keeps every turn open. Unset ⇒ `true`.
+
+### `ui.rail`
+
+Whether a terminal of 150 columns or more shows the [rail](tui.md#the-rail) beside the transcript: what runs, the files the session changed, the context and the cost. `false` leaves the transcript the whole width. Unset ⇒ `true`.
 
 ### `ui.statusBar`
 

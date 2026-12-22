@@ -13,3 +13,15 @@ key Escape
 waitfor denied by the user
 idle
 snap denied
+type faux:tool bash {"command":"rm -rf dist"}
+key Enter
+waitfor edit command 10000
+idle 900
+key e
+waitfor edit the command
+key C-u
+type cat absent
+key Enter
+waitfor edited by you 10000
+idle
+snap edited

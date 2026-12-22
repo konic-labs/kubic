@@ -7,7 +7,7 @@ waitfor faux/echo
 idle
 type faux:tool read {"path":"missing.txt"}
 key Enter
-waitfor read returned
+waitfor read failed
 idle
 type faux:tool bash {"command":"seq 1 40; echo oops >&2; exit 3"}
 key Enter

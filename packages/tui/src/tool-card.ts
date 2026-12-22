@@ -39,6 +39,11 @@ const WAITING_MARK = '◆';
 // the policy) denied says so.
 const REFUSED = /^(?:\[error\] )?Tool call blocked: (not approved: )?/u;
 
+// The note that opens the result of a command the user edited before it ran:
+// what ran. The header keeps the command the model proposed.
+const EDITED =
+  /^\[edited by the user — ran: ([\s\S]*?) \(proposed: [\s\S]*?\)\]\n+/u;
+
 /** Workspace reads: a successful one folds to a single line. */
 const READ_TOOLS: ReadonlySet<string> = new Set([
   'read',
@@ -345,10 +350,15 @@ function headerState(
 
 export function renderToolCard(
   ui: UiTheme,
-  card: ToolCardInput,
+  input: ToolCardInput,
   width: number,
 ): string[] {
   const w = Math.max(1, Math.floor(width));
+  const edited = EDITED.exec(input.output ?? '');
+  const card =
+    edited === null
+      ? input
+      : { ...input, output: input.output?.slice(edited[0].length) ?? '' };
   const done = card.output !== undefined;
   const shell =
     card.output === undefined ? undefined : parseShellText(card.output);
@@ -404,6 +414,10 @@ export function renderToolCard(
     out.push(leftRight(`${name}${target}`, right, w));
   }
   if (!done) return out;
+  if (edited !== null) {
+    const ran = `edited by you, ran: ${(edited[1] ?? '').replace(/\s*\n\s*/gu, ' ')}`;
+    out.push(fitLine(`${gutter}${ui.fg('fg1')(ran)}`, w));
+  }
   const key =
     card.expandKey === undefined || card.expandKey === ''
       ? ''

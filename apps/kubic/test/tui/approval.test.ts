@@ -80,7 +80,7 @@ function fauxLaneBoot(
       session,
       models,
       model,
-      env: new FakeExecutionEnv({}),
+      env: new FakeExecutionEnv({}, { allowUnscripted: true }),
       sessionId: id,
       agentId: 'root',
       journal: new FileJournalStore(join(root, id, 'journal')),

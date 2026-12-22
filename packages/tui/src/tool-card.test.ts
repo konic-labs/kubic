@@ -311,6 +311,36 @@ describe('tool cards', () => {
     expect(card('[error] Tool failed')[0]).toContain('✕ failed');
   });
 
+  it('says what ran when the user edited the command, and how it ended', () => {
+    const note =
+      '[edited by the user — ran: npm test (proposed: rm -rf dist)]\n';
+    const card = (record: string): string[] =>
+      renderToolCard(
+        plain,
+        {
+          name: 'bash',
+          target: 'rm -rf dist',
+          output: `${note}${record}`,
+          expanded: false,
+        },
+        80,
+      );
+    expect(
+      card(
+        '[bash exit 1 (bash)]\n--- stdout ---\nlooking\n--- stderr ---\nError: boom\n',
+      ),
+    ).toEqual([
+      between('  ● bash  rm -rf dist', '✕ exit 1 ', 80),
+      '  │ edited by you, ran: npm test',
+      '  │ Error: boom',
+      '  └ +1 line',
+    ]);
+    expect(card('[bash exit 0 (bash)]\n(no output)\n')).toEqual([
+      between('  ● bash  rm -rf dist', '✓ exit 0 ', 80),
+      '  │ edited by you, ran: npm test',
+    ]);
+  });
+
   it('cuts the target before the outcome on a narrow terminal', () => {
     const lines = renderToolCard(
       plain,

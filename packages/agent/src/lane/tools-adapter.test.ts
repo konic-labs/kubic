@@ -457,11 +457,17 @@ describe('kubicToolsToPiTools', () => {
         }),
       },
     });
-    const out = await text('bash', { command: 'x' }, toolContext({ env }));
+    const { text: out, isError } = await run(
+      'bash',
+      { command: 'x' },
+      toolContext({ env }),
+    );
     expect(out).toMatch(/^\[bash exit 2 \((bash|sh)\)\]\n/);
     expect(out).toContain('--- stdout ---\nline "one"\nline two\n');
     expect(out).toContain('--- stderr ---\nwarn\n');
     expect(out).not.toContain('\\n');
+    // The command failed, the call did not.
+    expect(isError).toBeUndefined();
   });
 
   it('other tools keep their structured JSON result', async () => {
@@ -477,8 +483,7 @@ describe('kubicToolsToPiTools', () => {
   it('an unexpected throw stays an internal error result and never rejects', async () => {
     // readFailure names known fs failures and propagates anything else
     // unchanged, so a raw seam fault reaches callOperation's catch and
-    // becomes code 'internal' content — the promise resolves, pi-durable
-    // only marks a throw as an error result.
+    // becomes code 'internal' content: the promise resolves.
     const base = new FakeExecutionEnv({});
     const fault = (): never => {
       throw new Error('disk on fire');
@@ -488,7 +493,7 @@ describe('kubicToolsToPiTools', () => {
     });
     const out = await run('read', { path: 'x.txt' }, toolContext({ env }));
     expect(out.text).toBe('error internal: disk on fire');
-    expect(out.isError).toBeUndefined();
+    expect(out.isError).toBe(true);
     expect(out.details).toEqual({
       ok: false,
       toolCallId: 'call-1',
@@ -520,9 +525,9 @@ describe('kubicToolsToPiTools', () => {
   it('an op error stays a model-readable error line', async () => {
     const out = await run('read', { path: 'missing.txt' });
     expect(out.text).toBe('error not_found: read: no such file: missing.txt');
-    // A structured refusal is content, not a fault: pi-durable only marks a
-    // throw as an error result.
-    expect(out.isError).toBeUndefined();
+    // The flag is what every reader but the model goes by: the card, the
+    // hooks, the spans and the exports.
+    expect(out.isError).toBe(true);
     expect(out.details).toEqual({
       ok: false,
       toolCallId: 'call-1',

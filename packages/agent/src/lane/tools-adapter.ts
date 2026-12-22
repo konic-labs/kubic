@@ -387,7 +387,12 @@ export function kubicToolsToPiTools(
         const text = out.ok
           ? renderToolText(op.name, out.result)
           : `error ${out.error.code}: ${out.error.message}`;
-        return { output: [{ type: 'text', text }], details };
+        return {
+          output: [{ type: 'text', text }],
+          details,
+          // The card, the hooks, the spans and the exports go by this flag.
+          ...(out.ok ? {} : { isError: true }),
+        };
       },
     }),
   );

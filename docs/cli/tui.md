@@ -142,8 +142,11 @@ queued` until its turn comes, since calls run one at a time; `◆ … waiting fo
 you` while an approval holds it; `○ … not finished` when its turn ended
 first), the tool name and its target (the command or path), and on the right
 the outcome (`✓ exit 0` or `✕ exit 1`, `truncated` when the output was
-clipped) and the duration. A call that was refused reads `✕ denied` (an
-approval) or `✕ blocked` (a policy guard) with the reason under it. Then
+clipped) and the duration. A call that could not do its work, such as a read of
+a file that is not there, reads `✕ failed` with the error under it. A call that
+was refused reads `✕ denied` (an approval) or `✕ blocked` (a policy guard) with
+the reason under it. A command you edited on its approval card keeps the
+proposed command in its header and opens with what ran instead. Then
 up to five body lines behind a `│` gutter (for a failure the error lines
 first, for a test run its tally, `tests 4 · pass 3 · fail 1`) and a `└ +35
 lines   ^X expand` footer.

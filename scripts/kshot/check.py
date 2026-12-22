@@ -13,7 +13,8 @@ Usage: check.py [SCENARIO ...] [--update] [--jobs N]
 whose screen changed, and removes those of a snap or scenario that is gone.
 
 What differs on every run is not compared: a clock, a timing, a short id, a
-version, the spinner's frame and the temporary directories. Where a row holds
+version, the spinner's frame and the temporary directories; nor are the token
+counts, which every reworded tool description moves. Where a row holds
 one, runs of spaces count as one, so a timing that grows a digit moves
 nothing. Exits 1 when a screen differs, is new or is missing, or a scenario
 fails.
@@ -36,7 +37,7 @@ APPROVED = os.path.join(HERE, 'approved')
 OUT = os.path.join(kshot.REPO, '.kshot')
 REPORT = os.path.join(OUT, 'report.html')
 
-# Text that differs on every run.
+# Text that differs on every run, and the token counts.
 VOLATILE = re.compile('|'.join((
     r'(?:/[^\s/]+)*/?kshot-(?:work|home)-\w+(?:/[^\s]*)?',
     r'\b[0-9a-z]{4}…[0-9a-z]{4}\b',
@@ -44,6 +45,7 @@ VOLATILE = re.compile('|'.join((
     r'\b\d+:\d\d(?::\d\d)?\b',
     r'\b\d+(?:\.\d+)?m?s\b',
     r'\b\d+\.\d+\.\d+\b',
+    r'↑ [\d.]+[kM]? ↓ [\d.]+[kM]? tok',
     r'[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]',
 )))
 HOLE = '¤'

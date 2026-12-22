@@ -37,6 +37,7 @@ class ChangedRowsTest(unittest.TestCase):
                 ('⠋ Working · 0:02', '⠧ Working · 1:12'),
                 ('session 01a1…b6b8', 'session 0193…a7c2'),
                 ('kubic 0.1.5', 'kubic 0.12.0'),
+                ('0:01 · ↑ 2.9k ↓ 8 tok · 1 tool', '0:01 · ↑ 3k ↓ 12 tok · 1 tool'),
                 ('cwd /private/var/T/kshot-work-ab12_x/src', 'cwd /tmp/kshot-work-zz99zz'),
                 ('■ KUBIC │ kshot-work-ab12_x', '■ KUBIC │ kshot-work-q5x143t2')):
             self.assertEqual(self.changed(before, after), [], before)

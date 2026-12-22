@@ -241,8 +241,8 @@ snap with its approved screen in `scripts/kshot/approved/`, cell by cell: the
 characters, their colours and their weight. It prints the rows that differ and
 writes `.kshot/report.html`, which shows each changed screen before and after
 with those rows marked. What differs on every run (a clock, a timing, a session
-id, the version, the spinner, the temporary directories) is not compared. It
-needs tmux and Python 3, not Pillow.
+id, the version, the spinner, the temporary directories) is not compared, nor
+are the token counts. It needs tmux and Python 3, not Pillow.
 
 Run it after any change to `packages/tui`, look at the report, and commit the
 approved screens you meant to change with the change that caused them. A

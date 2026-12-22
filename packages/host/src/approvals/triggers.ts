@@ -99,7 +99,11 @@ export interface TriggerContext {
   // the safe default, so a hand-built context still challenges credential
   // paths instead of silently allowing them.
   credentials?: CredentialLevel;
-  isDestructive: (command: string, workspace: string) => boolean;
+  isDestructive: (
+    command: string,
+    workspace: string,
+    scratch?: string,
+  ) => boolean;
   isNetworkCommand: (command: string) => boolean;
   isOutsideWorkspace: (path: string) => boolean;
   // The user's home directory: any write target under `<home>/.kubic`
@@ -204,7 +208,7 @@ export function detectTriggers(
     // below reuse the same spans.
     const spans = substitutionSpans(command);
     const spanClosers = new Set(spans.map((span) => span.closer));
-    if (ctx.isDestructive(command, ctx.workspace))
+    if (ctx.isDestructive(command, ctx.workspace, ctx.scratch))
       found.push('destructive-shell');
     if (
       networkGated(ctx.network) &&
@@ -282,7 +286,7 @@ export function detectTriggers(
     for (const nested of indirectCues(command, spans)) {
       const payload = unwrapIndirection(nested);
       if (payload === '') continue;
-      if (ctx.isDestructive(payload, ctx.workspace)) {
+      if (ctx.isDestructive(payload, ctx.workspace, ctx.scratch)) {
         found.push('destructive-shell');
       }
       if (networkGated(ctx.network) && ctx.isNetworkCommand(payload)) {
@@ -297,8 +301,10 @@ export function detectTriggers(
     }
     // A nested shell runs its text as a command of its own. Each level is
     // shorter than the one around it, so this ends.
+    // Its `$TMPDIR` may be another one, so it is not taken for the session's.
+    const { scratch: _own, ...elsewhere } = ctx;
     for (const inner of nestedCommands(command)) {
-      found.push(...detectTriggers('bash', { command: inner }, ctx));
+      found.push(...detectTriggers('bash', { command: inner }, elsewhere));
     }
   }
   // In-workspace credential files: confinement already keeps
@@ -470,8 +476,7 @@ export function triggerContextFor(
     ...(requires === undefined ? {} : { requires: [...requires] }),
     network: classes.network,
     credentials: classes.credentials,
-    isDestructive: (command, root) =>
-      defaultIsDestructive(command, root, scratch),
+    isDestructive: defaultIsDestructive,
     isNetworkCommand,
     ...(scratch === undefined ? {} : { scratch }),
     isOutsideWorkspace: (path: string) =>

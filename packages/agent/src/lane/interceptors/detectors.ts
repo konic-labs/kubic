@@ -52,18 +52,30 @@ function executed(
   };
 }
 
+// A word of a command, its quoted runs included; a quote that nothing closes
+// is an ordinary character.
+const SHELL_WORD =
+  /(?:[^\s"'\\]|\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|["'\\])+/g;
+const REDIRECTION = /(?:\d+|&)?(?:>>?\|?|<)\s*[^\s<>]+/g;
+// `-r`, `-f` in any cluster, and every abbreviation GNU rm takes for
+// `--recursive`, `--force` and `--no-preserve-root`.
+const RM_FORCED = /^-(?:[a-z]*[rf]|-(?:r|f|no-p))/i;
+const HOME_PATH = /^(?:~[\w.-]*|\$HOME|\$\{HOME[^}]*\})(?:\/|$)/;
+
 // A recursive or forced rm, or one with a target outside the workspace or
 // on a sensitive path. Every target token is inspected — checking only the
 // first lets `rm notes.txt /etc/passwd` through.
 function rmArgumentsBlocked(args: string, workspace: string): boolean {
-  if (/-[a-zA-Z]*[rf]/i.test(args)) return true;
-  const tokens = args
-    .replace(/-[a-zA-Z]+\s*/g, ' ')
-    .replace(/--\S+\s*/g, ' ')
-    .split(/\s+/)
-    .filter((token) => token !== '');
   const root = resolve(workspace);
-  for (const target of tokens) {
+  let options = true;
+  for (const [word] of args.replace(REDIRECTION, ' ').matchAll(SHELL_WORD)) {
+    const target = word.replace(/\\([\s\S])|["']/g, '$1');
+    if (options && target.startsWith('-') && target !== '-') {
+      if (target === '--') options = false;
+      else if (RM_FORCED.test(target)) return true;
+      continue;
+    }
+    if (HOME_PATH.test(target)) return true;
     const resolved = isAbsolute(target)
       ? resolve(target)
       : resolve(workspace, target);

@@ -312,14 +312,11 @@ describe('privilege escalation + indirection', () => {
 
   it('pins the stated gap: interpreter-based verbs stay unraised', () => {
     const ctx = triggerContext();
-    // `bash -c` / `python3 -c` / `node -e` hand the verb over as DATA to
+    // `python3 -c` / `node -e` hand the verb over as DATA to
     // another interpreter — a literal pattern cannot see it. These are the
     // documented gaps (module header + docs/cli/configuration.md), pinned
     // here so a future unwrap that closes them flips this test loudly
     // instead of drifting silently.
-    expect(
-      detectTriggers('bash', { command: 'bash -c "rm -rf /"' }, ctx),
-    ).toEqual([]);
     expect(
       detectTriggers(
         'bash',

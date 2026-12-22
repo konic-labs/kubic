@@ -49,16 +49,11 @@ export type AnyModel = Model<string>;
 // first id the catalogue still lists wins. Pi's catalogue order is not a
 // preference (it starts with gpt-4 for openai and a deep-research preview for
 // google), so the implicit pick and `kubic setup` take these instead.
-const CURATED_DEFAULTS: Readonly<Record<string, readonly string[]>> = {
+/** @internal */
+export const CURATED_DEFAULTS: Readonly<Record<string, readonly string[]>> = {
   anthropic: ['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6'],
   openai: ['gpt-6.1-sol', 'gpt-6-sol', 'gpt-5.5', 'gpt-5.3-codex', 'gpt-5'],
-  'azure-openai-responses': [
-    'gpt-6.1-sol',
-    'gpt-6-sol',
-    'gpt-5.5',
-    'gpt-5.3-codex',
-    'gpt-5',
-  ],
+  azure: ['gpt-6.1-sol', 'gpt-6-sol', 'gpt-5.5', 'gpt-5.3-codex', 'gpt-5'],
   'openai-codex': ['gpt-6.1-sol', 'gpt-6-sol', 'gpt-5.5'],
   google: ['gemini-3.1-pro-preview', 'gemini-2.5-pro'],
   'google-vertex': ['gemini-3.1-pro-preview', 'gemini-2.5-pro'],
@@ -79,6 +74,11 @@ const CURATED_DEFAULTS: Readonly<Record<string, readonly string[]>> = {
   mistral: ['devstral-latest', 'mistral-medium-latest'],
   deepseek: ['deepseek-v4-pro', 'deepseek-flash'],
   groq: ['openai/gpt-oss-120b'],
+};
+
+// Built-in providers that had another name in an earlier Kubic.
+const RENAMED_PROVIDERS: Readonly<Record<string, string>> = {
+  'azure-openai-responses': 'azure',
 };
 
 // What the fallback for a curated provider skips when none of its curated
@@ -140,10 +140,13 @@ export function selectModel(
     const provider = models.getProvider(sel.provider);
     if (provider === undefined) {
       // Name the closest registered provider, if any.
-      const [close] = suggest(
-        sel.provider,
-        models.getProviders().map((candidate) => candidate.id),
-      );
+      const [close] =
+        sel.provider in RENAMED_PROVIDERS
+          ? [RENAMED_PROVIDERS[sel.provider]]
+          : suggest(
+              sel.provider,
+              models.getProviders().map((candidate) => candidate.id),
+            );
       throw new ModelSelectError(
         `unknown provider '${sel.provider}' (${origin})${close === undefined ? '' : `; did you mean '${close}'?`}`,
       );

@@ -104,6 +104,18 @@ describe('built-in providers', () => {
     });
   });
 
+  it('does not count an Azure key without a resource as usable, and doctor says why', async () => {
+    const key = { AZURE_OPENAI_API_KEY: 'x' };
+    const assembled = await assemble(key);
+    expect(assembled.providers.get('azure')?.usable).toBe(false);
+    expect(
+      providerProbesOf(assembled).find((probe) => probe.id === 'azure')
+        ?.warning,
+    ).toContain('AZURE_OPENAI_RESOURCE_NAME');
+    const whole = await assemble({ ...key, AZURE_OPENAI_RESOURCE_NAME: 'r' });
+    expect(whole.providers.get('azure')?.usable).toBe(true);
+  });
+
   it("reads Bedrock's region from the active profile in the AWS config file", async () => {
     const config = join(tempDir('mb-'), 'config');
     writeFileSync(

@@ -501,13 +501,13 @@ project config setting it is refused.
 [policy]
 allowed_regions = ["eu-*", "europe-*", "westeurope"]
 
-[providers.azure-openai-responses]
+[providers.azure]
 region = "westeurope"
 
 [model]
 provider = "amazon-bedrock"
 id = "anthropic.claude-sonnet-5-5"
-fallback = ["google-vertex/claude-sonnet-5-5", "azure-openai-responses/gpt-5"]
+fallback = ["google-vertex/claude-sonnet-5-5", "azure/gpt-5"]
 ```
 
 `allowed_regions` lists the regions a model endpoint may run in, as region

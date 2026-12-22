@@ -24,6 +24,7 @@ import {
   trustRunner,
 } from './runners/setup.js';
 import type { ProdRunnerIo, ProdRunners } from './runners/shared.js';
+import { updateRunner } from './runners/update.js';
 
 export function createProdRunners(io: ProdRunnerIo): ProdRunners {
   return {
@@ -35,6 +36,7 @@ export function createProdRunners(io: ProdRunnerIo): ProdRunners {
     skills: skillsRunner(io),
     trust: trustRunner(io),
     keys: keysRunner(io),
+    update: updateRunner(io),
     run: runRunner(io),
     tui: tuiRunner(io),
     doctor: doctorRunner(io),

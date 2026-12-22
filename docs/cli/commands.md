@@ -43,9 +43,9 @@ USAGE      kubic                       open the TUI (on a terminal)
            kubic "<prompt>"            run one prompt, like kubic run -p
            kubic <command> [options]
 
-SESSION    run · tui · resume · attach · sessions                work with the agent
-CHANGES    diff · undo · log · status · commit · git · journal   review and revert what it did
-SETUP      setup · models · config · trust · doctor · skills     providers, project, health
+SESSION    run · tui · resume · attach · sessions                              work with the agent
+CHANGES    diff · undo · log · status · commit · git · journal                 review and revert what it did
+SETUP      setup · models · keys · config · trust · doctor · skills · update   providers, project, health
 ANALYSIS   cost · eval · benchmark · replay · export · policy · audit
 
 EXAMPLES   kubic "fix the failing test"
@@ -102,6 +102,7 @@ isolation, no containment — approvals plus the journal are the controls.
 | [Doctor and debug](doctor-and-debug.md) | `kubic doctor` |
 | [The GitHub Action](github-action.md) | `uses: konic-labs/kubic@…` in a workflow |
 | [Skills](skills.md) | `kubic skills` |
+| [Updating](update.md) | `kubic update` |
 | [Analysis](analysis.md) | `kubic cost`, `eval`, `benchmark`, `replay`, `export`, `policy`, `audit` |
 
 ## See also

@@ -1,5 +1,5 @@
 // The setup group's commander surface (doctor, skills, models, setup,
-// config, trust): every flag parses into the typed options the runner
+// config, trust, update): every flag parses into the typed options the runner
 // receives, and every usage error exits 2 on stderr without reaching a
 // runner. Runners are fakes: the handlers' own behaviour is pinned in their
 // host test files; this file pins argv → options and the exit-code mapping.
@@ -42,6 +42,18 @@ describe('kubic doctor', () => {
     expect(await usageError(['doctor', '--skip'])).toContain(
       'argument missing',
     );
+  });
+});
+
+describe('kubic update', () => {
+  it('parses --check, and takes nothing else', async () => {
+    expect((await kubic(['update'])).calls).toEqual([
+      { key: 'update', input: {} },
+    ]);
+    expect((await kubic(['update', '--check'])).calls).toEqual([
+      { key: 'update', input: { check: true } },
+    ]);
+    expect(await usageError(['update', '0.2.0'])).toContain('too many');
   });
 });
 

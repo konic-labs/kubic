@@ -34,6 +34,7 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
       'trust',
       'doctor',
       'skills',
+      'update',
     ],
     summary: 'providers, project, health',
   },

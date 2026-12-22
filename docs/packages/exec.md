@@ -27,6 +27,7 @@ a cwd guardrail against accidental escapes, not a sandbox boundary.
 | `@kubic/exec/sandbox` | The bash tool's OS sandbox: Seatbelt profiles, bubblewrap arguments and the seccomp filter that closes local sockets, the credential paths, and detecting a sandbox that can start |
 | `@kubic/exec/hook-runner` | Runs an admin hook command with the call on stdin, in its own process group, killed as a group on timeout |
 | `@kubic/exec/mcp-stdio` | Starts an allowlisted stdio MCP server and frames its JSON-RPC messages |
+| `@kubic/exec/npm` | Runs the user's npm, for `kubic update` |
 | `@kubic/exec/keychain` | The OS credential store: the macOS keychain through `security`, the Secret Service through `secret-tool` |
 | `@kubic/exec/tls-fetch` | A `fetch` with a client certificate and an extra CA, for a provider behind mutual TLS |
 | `@kubic/exec/windows-shell` | The POSIX bash the bash tool runs through on Windows: `KUBIC_BASH`, Git Bash, then WSL |

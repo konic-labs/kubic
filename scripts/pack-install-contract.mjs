@@ -13,9 +13,11 @@
 //      flag the public registry sets, and forwards every other request to the
 //      public registry. The install is engine-strict, so on the lowest
 //      supported Node it also proves no locked package needs a newer one,
-//      and it must stay within the install-size budget.
-// Step 3 needs the network; `--skip-registry` leaves it out for an offline
-// check.
+//      and it must stay within the install-size budget;
+//   4. from the same registry, a global install that names an older version
+//      brings itself to this one with `kubic update`.
+// Steps 3 and 4 need the network; `--skip-registry` leaves them out for an
+// offline check.
 //
 // Usage: node scripts/pack-install-contract.mjs [--skip-registry]
 //        (npm run release:contract)
@@ -29,6 +31,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -120,6 +123,14 @@ export function versionProblems(result, version) {
     : [
         `kubic --version printed ${JSON.stringify(got)}, want ${JSON.stringify(want)}`,
       ];
+}
+
+export function updateSaysProblems(result, want) {
+  const got = result.stdout.trim().split('\n')[0] ?? '';
+  if (result.code === 0 && got === want) return [];
+  return [
+    `kubic update printed ${JSON.stringify(got)} (exit ${result.code}), want ${JSON.stringify(want)}: ${result.stderr.trim()}`,
+  ];
 }
 
 // Doctor's exit code depends on the machine's providers, so only its summary
@@ -303,6 +314,57 @@ function tarballProblems({ manifest, tarball, scratch }) {
   return problems;
 }
 
+// `kubic update` for real: a global install that says it is older asks the
+// registry, replaces itself through npm, and then runs as the new version.
+async function updateProblems({ manifest, scratch, registry }) {
+  const prefix = join(scratch, 'global-install');
+  const home = join(scratch, 'global-home');
+  for (const dir of [home, prefix]) mkdirSync(dir, { recursive: true });
+  const env = {
+    ...cleanEnv(home),
+    npm_config_registry: `${registry.url}/`,
+    npm_config_cache: join(scratch, 'registry-cache'),
+  };
+  const spec = `${manifest.name}@${manifest.version}`;
+  const install = await runChildAsync(
+    'npm',
+    ['install', '--global', '--prefix', prefix, '--no-audit', spec],
+    { cwd: home, env },
+  );
+  const problems = npmInstallProblems(install, 'global install');
+  if (problems.length > 0) return problems;
+  const own = join(
+    prefix,
+    'lib',
+    'node_modules',
+    manifest.name,
+    'package.json',
+  );
+  writeFileSync(
+    own,
+    `${JSON.stringify({ ...readJson(own), version: '0.0.1' }, null, 2)}\n`,
+  );
+  const bin = join(prefix, 'bin', 'kubic');
+  const kubic = (args) => runChildAsync(bin, args, { cwd: home, env });
+  problems.push(
+    ...updateSaysProblems(
+      await kubic(['update', '--check']),
+      `kubic ${manifest.version} is available, this is 0.0.1`,
+    ),
+    ...versionProblems(await kubic(['--version']), '0.0.1'),
+    ...updateSaysProblems(
+      await kubic(['update']),
+      `updated kubic 0.0.1 to ${manifest.version}`,
+    ),
+    ...versionProblems(await kubic(['--version']), manifest.version),
+    ...updateSaysProblems(
+      await kubic(['update']),
+      `kubic ${manifest.version} is the latest version`,
+    ),
+  );
+  return problems;
+}
+
 // A registry on 127.0.0.1 that serves the staged package and forwards
 // everything else upstream.
 function loopbackRegistry({ manifest, tarball }) {
@@ -386,6 +448,7 @@ async function registryProblems({ manifest, tarball, shrinkwrap, scratch }) {
     return [
       ...installedTreeProblems(shrinkwrap, versionAt),
       ...footprintProblems(bytes),
+      ...(await updateProblems({ manifest, scratch, registry })),
     ];
   } finally {
     registry.close();

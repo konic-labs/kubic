@@ -45,6 +45,10 @@
       "source": "./src/read-roots.ts",
       "default": "./src/read-roots.ts"
     },
+    "./npm": {
+      "source": "./src/npm.ts",
+      "default": "./src/npm.ts"
+    },
     "./runtime-exclude": {
       "source": "./src/runtime-exclude.ts",
       "default": "./src/runtime-exclude.ts"

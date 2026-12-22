@@ -101,6 +101,10 @@
       "source": "./src/telemetry/index.ts",
       "default": "./src/telemetry/index.ts"
     },
+    "./update": {
+      "source": "./src/update/index.ts",
+      "default": "./src/update/index.ts"
+    },
     "./test-support/fake-mcp-server": {
       "source": "./src/test-support/fake-mcp-server.ts",
       "default": "./src/test-support/fake-mcp-server.ts"

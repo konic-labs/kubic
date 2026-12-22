@@ -44,6 +44,7 @@ exist only for tests are tagged `@internal`.
 | `signing/` | Ed25519 signatures over text, for signed managed policies and pre-approval files |
 | `skills/` | The skills boot the lane runs, and `kubic skills` |
 | `telemetry/` | The OpenTelemetry export of runs and tui turns: OTLP/HTTP traces and metrics, and where they go (`[telemetry]` over the `OTEL_*` variables) |
+| `update/` | `kubic update`: how this Kubic was installed, and installing the latest release over it |
 | `test-support/` | Test-only fixtures; the dependency lint keeps them out of production code |
 
 `config/` and `approvals/` stay folders rather than packages: `config/`

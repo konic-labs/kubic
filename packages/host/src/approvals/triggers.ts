@@ -124,9 +124,9 @@ export interface TriggerContext {
 // npm ci/exec/x, npx/bunx/uvx, pnpm/yarn dlx, a bare `yarn` (which
 // installs), pip/pipx/uv, poetry, pdm, pipenv, conda/mamba, gem, bundle,
 // composer, brew, port, apt, yum, dnf, apk, zypper, pacman, snap, deno,
-// cargo and go.
+// cargo and go; and `kubic update`, which installs Kubic through npm.
 const INSTALL =
-  /(^|[|;&\s(])(npm\s+(i|install|add|clean-install|ci|exec|x)|pnpm\s+(i|install|add|dlx)|yarn(\s+(add|install|dlx|global\s+add)|(?=\s*($|[|;&)])))|bun\s+(i|install|add)|npx|bunx|uvx|pip(3)?\s+install|pipx\s+(install|run)|uv\s+(add|sync|pip\s+install|tool\s+install)|poetry\s+(add|install)|pdm\s+(add|install)|pipenv\s+install|(conda|mamba|micromamba)\s+(install|create)|gem\s+install|bundle\s+(install|add)|composer\s+(require|install)|brew\s+install|port\s+install|apt(-get)?\s+install|(yum|dnf|zypper)\s+(install|in)|apk\s+add|pacman\s+-S[a-zA-Z]*|snap\s+install|deno\s+(install|add)|cargo\s+(install|add)|go\s+install)\b/i;
+  /(^|[|;&\s(])(npm\s+(i|install|add|clean-install|ci|exec|x)|pnpm\s+(i|install|add|dlx)|yarn(\s+(add|install|dlx|global\s+add)|(?=\s*($|[|;&)])))|bun\s+(i|install|add)|npx|bunx|uvx|pip(3)?\s+install|pipx\s+(install|run)|uv\s+(add|sync|pip\s+install|tool\s+install)|poetry\s+(add|install)|pdm\s+(add|install)|pipenv\s+install|(conda|mamba|micromamba)\s+(install|create)|gem\s+install|bundle\s+(install|add)|composer\s+(require|install)|brew\s+install|port\s+install|apt(-get)?\s+install|(yum|dnf|zypper)\s+(install|in)|apk\s+add|pacman\s+-S[a-zA-Z]*|snap\s+install|deno\s+(install|add)|cargo\s+(install|add)|go\s+install|kubic\s+update)\b/i;
 // Changes to running infrastructure: cluster objects, releases, stacks and
 // platform deploys.
 const DEPLOY =

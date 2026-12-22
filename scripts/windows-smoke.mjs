@@ -4,8 +4,8 @@
 // that writes a file in the workspace; the file lands, the run writes its
 // trajectory, the journal records the file (`kubic log`), and `kubic doctor`
 // fails no check on the fresh HOME, names the shell the bash tool runs
-// through and the AGENTS.md the run loads. No network, no key. Run after
-// `npm run build`.
+// through and the AGENTS.md the run loads. `kubic update --check` then asks
+// npm, the one step that needs the network. No key. Run after `npm run build`.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -86,6 +86,11 @@ try {
   );
   if (!/^1 loaded \(.*AGENTS\.md\)$/.test(instructions?.detail ?? '')) {
     fail(`instructions: ${instructions?.detail}`, doctor);
+  }
+  // npm is a batch file here, which Kubic starts without a shell.
+  const update = kubic(['update', '--check'], cwd, home);
+  if (update.status !== 0 || !/^kubic \d+\.\d+\.\d+ is /.test(update.stdout)) {
+    fail('kubic update --check did not ask npm', update);
   }
   if (process.exitCode !== 1) console.log('windows-smoke: ok');
 } finally {

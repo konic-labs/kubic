@@ -19,6 +19,7 @@ export type Key =
   | 'models'
   | 'config'
   | 'trust'
+  | 'update'
   | 'sessions';
 
 export interface Result {
@@ -62,6 +63,7 @@ export async function kubic(
     models: runner('models'),
     config: runner('config'),
     trust: runner('trust'),
+    update: runner('update'),
     sessions: runner('sessions'),
   } as unknown as DispatchRunners;
   const ctx: CommandContext = {

@@ -1,6 +1,11 @@
 // With no `[ui] theme`, the TUI asks the terminal for its background and
 // takes the light palette on a light one. A theme somebody chose always wins.
-import { createModels, fauxProvider } from '@kubic/agent/pi-boundary';
+import {
+  createModels,
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+} from '@kubic/agent/pi-boundary';
 import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import {
   builtinThemePalette,
@@ -36,6 +41,7 @@ async function tui(
 ): Promise<void> {
   const fake = terminalRig(120, 30);
   const faux = fauxProvider({ models: [{ id: 'lane', input: ['text'] }] });
+  faux.setResponses([fauxAssistantMessage([fauxText('an answer')])]);
   const registry = createModels();
   registry.setProvider(faux.provider);
   const exit = runTuiCommand(
@@ -63,6 +69,25 @@ async function tui(
 
 const accentOf = (name: ThemeBuiltin) =>
   createThemeFromPalette(builtinThemePalette(name), 'truecolor').accent('x');
+// The colours only the dark palette has.
+const darkOnly = ((): string[] => {
+  const of = (name: ThemeBuiltin) =>
+    new Set(
+      JSON.stringify(builtinThemePalette(name))
+        .match(/#[0-9a-f]{6}/gi)
+        ?.map((hex) => hex.toLowerCase()) ?? [],
+    );
+  const light = of('light');
+  return [...of('dark')]
+    .filter((hex) => !light.has(hex))
+    .map((hex) =>
+      [1, 3, 5]
+        .map((at) => Number.parseInt(hex.slice(at, at + 2), 16))
+        .join(';'),
+    );
+})();
+const hasDark = (output: string): boolean =>
+  darkOnly.some((ink) => output.includes(`8;2;${ink}m`));
 const accent = () => tuiTheme().accent('x');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
 const asked = (fake: ReturnType<typeof terminalRig>) =>
@@ -106,6 +131,25 @@ describe('the theme follows the background of the terminal', () => {
       fake.feed(LIGHT);
       fake.feed(END);
       await waitFor(() => accent() === accentOf('light'));
+    });
+  });
+
+  it('draws the rows that are already there again', async () => {
+    await tui({}, async (fake) => {
+      await waitFor(() => asked(fake));
+      for (const key of 'a question') fake.feed(key);
+      fake.feed('\r');
+      await waitFor(() => fake.writes.join('').includes('an answer'));
+      expect(hasDark(fake.writes.join(''))).toBe(true);
+      const drawn = fake.writes.length;
+      fake.feed(LIGHT);
+      fake.feed(END);
+      await waitFor(() => accent() === accentOf('light'));
+      await settle();
+      const after = fake.writes.slice(drawn).join('');
+      expect(after).toContain('an answer');
+      expect(after).toContain('a question');
+      expect(hasDark(after)).toBe(false);
     });
   });
 

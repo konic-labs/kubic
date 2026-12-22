@@ -2,7 +2,7 @@
 // directory runs on two models through the real lane and is reported side by
 // side; a suite file inside an untrusted project's `.kubic/` is refused.
 // Faux providers only, temp workspaces, zero network.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   createModels,
@@ -30,8 +30,11 @@ function cliConfig(home: string, toml?: string): CliConfigResult {
   const file = join(home, '.kubic', 'config.toml');
   const runtime = loadRuntimeConfig({
     bridge: {
-      exists: (path) => toml !== undefined && path === file,
-      readTextFile: () => toml ?? '',
+      exists: (path) =>
+        toml !== undefined &&
+        (path === file || path === join(home, 'house.md')),
+      readTextFile: (path) =>
+        path === file ? (toml ?? '') : readFileSync(path, 'utf8'),
     },
     home,
     cwd: '/nonexistent-cwd',
@@ -148,6 +151,40 @@ describe('kubic benchmark --suite-file', () => {
       },
     );
     expect(JSON.parse(out.join('\n')).models[0].passed).toBe(0);
+  });
+
+  it('gives each run the configured prompt file', async () => {
+    const home = tempDir('eval-files-prompt-');
+    writeFileSync(join(home, 'house.md'), 'Always answer in haiku.\n');
+    const config = cliConfig(
+      home,
+      `[agent]\nsystemPromptFile = "${join(home, 'house.md')}"\n`,
+    );
+    const seen: string[] = [];
+    const reader = fauxProvider({
+      provider: 'reader',
+      models: [{ id: 'm', contextWindow: 120000 }],
+    });
+    reader.setResponses([
+      (context) => {
+        seen.push(JSON.stringify(context));
+        return fauxAssistantMessage('done');
+      },
+    ]);
+    const catalog = createModels();
+    catalog.setProvider(reader.provider);
+    vi.stubEnv('HOME', home);
+    await runCompareCommand(
+      { suiteFile: [suiteDir()], models: ['reader/m'], repeat: 1, json: true },
+      {
+        out: () => undefined,
+        err: () => undefined,
+        loadSuiteFiles: (paths) => loadSuiteFiles(paths, config),
+        runFileSuite: createFileSuiteRunner({ size: 'smoke' }, config, catalog),
+      },
+    );
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain('Always answer in haiku.');
   });
 
   it('refuses a suite file of an untrusted project', () => {

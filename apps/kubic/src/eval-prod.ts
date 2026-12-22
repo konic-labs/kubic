@@ -29,13 +29,8 @@ import { defaultSessionsRoot } from '@kubic/host/sessions';
 import { parseTrajectoryExportJSON } from '@kubic/trajectory/schema';
 import type { CliConfigResult } from './config/load.js';
 import { projectModelsDeps, projectTrustFor } from './config/load.js';
-import { runtimePolicy } from './config/model-selection.js';
-import {
-  runtimeLaneDeps,
-  runtimeRunDeps,
-  runtimeSkillsDeps,
-  withRunBounds,
-} from './config/projections.js';
+import { withRunBounds } from './config/projections.js';
+import { prodRunDeps } from './config/run-deps.js';
 import { runHeadlessPrompt } from './run/command.js';
 import type { HeadlessRunDeps } from './run/options.js';
 
@@ -97,22 +92,14 @@ export async function runFixture(
       `unknown model '${selection.id}' on provider '${selection.provider}' (--model)`,
     );
   }
-  const enterprisePolicy = runtimePolicy(cliConfig);
+  // A run like any `kubic run` under this config, in the fixture's workspace,
+  // with the suite's own gate commands (the fixture's verdict) on top.
   const deps: HeadlessRunDeps = {
+    ...prodRunDeps(cliConfig),
     sessionsRoot: defaultSessionsRoot(),
     models,
     model: selection,
     env: new NodeExecutionEnv(dir),
-    // The same config projections `kubic run` threads, then the suite's own
-    // gate commands (the fixture's verdict) on top.
-    ...runtimeRunDeps(cliConfig),
-    trustProject: projectTrustFor(cliConfig),
-    ...runtimeLaneDeps(cliConfig),
-    ...(enterprisePolicy === undefined
-      ? {}
-      : { modelPolicy: enterprisePolicy }),
-    // The config `skills`, loaded with source 'settings' like `kubic run`.
-    skills: { ...runtimeSkillsDeps(cliConfig) },
     verify: {
       commands: fixture.verify,
       ...(fixture.timeoutMs === undefined

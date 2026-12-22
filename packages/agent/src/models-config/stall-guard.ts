@@ -12,13 +12,15 @@
 // counts as a sign of life, its pings included. A request's own `timeoutMs`
 // replaces the limit.
 //
-// Before that, the guard asks a second time. Of the answers that stopped in
-// the middle for more than a minute, 14 of 16 never went on (in about 3,000
-// responses). So after a minute the same request goes out once more, beside
-// the silent one, and the answer that ends first is taken: one that was only
-// slow is not lost, and a dead one costs a minute. A response that has shown
-// nothing but thoughts is left alone, since a model may think for minutes, and
-// so is every response when retries are off (`maxRetries: 0`).
+// Before that, the guard asks again. Of the answers that stopped in the middle
+// for more than a minute, 14 of 16 never went on (in about 3,000 responses).
+// So after a minute the same request goes out once more, beside the silent
+// one, and the answer that ends first is taken: one that was only slow is not
+// lost, and a dead one costs a minute. The second answer can stop as
+// well (4 of 11), so each further minute without a word from any of them sends
+// another, four at most. A response that has shown nothing but thoughts is
+// left alone, since a model may think for minutes, and so is every response
+// when retries are off (`maxRetries: 0`).
 
 import {
   type AssistantMessage,
@@ -32,6 +34,8 @@ interface StallLimits {
 }
 
 const LIMITS: StallLimits = { silenceMs: 300_000, secondMs: 60_000 };
+// How often a silent request is sent again.
+const MAX_MORE = 4;
 
 type StreamSimple = MutableModels['streamSimple'];
 type Request = Parameters<StreamSimple>;
@@ -55,9 +59,13 @@ class GuardedResponse {
   private readonly silenceMs: number;
   private readonly secondMs: number;
   private readonly first = new AbortController();
-  private readonly second = new AbortController();
-  private secondAnswer: Promise<void> | undefined;
+  private readonly more: { cancel: AbortController; ended: Promise<void> }[] =
+    [];
+  // When any of the requests last sent something, and when the last one went
+  // out.
   private heardAt = performance.now();
+  private askedAt = this.heardAt;
+  private broken = false;
   private last: AssistantMessage | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private over = false;
@@ -74,10 +82,7 @@ class GuardedResponse {
     this.watch();
     let end: End | undefined;
     try {
-      const events = this.ask(this.first, (data, from) => {
-        this.heardAt = performance.now();
-        return this.request[2]?.onProviderStreamEvent?.(data, from);
-      });
+      const events = this.ask(this.first, this.request[2]);
       for await (const event of events) {
         if (this.over) return;
         this.heardAt = performance.now();
@@ -92,20 +97,25 @@ class GuardedResponse {
     } catch (error) {
       end = this.failure(error instanceof Error ? error.message : `${error}`);
     }
-    // A break is the end only when no second answer is on its way.
-    if (end.type === 'error') await this.secondAnswer;
+    // A break is the end only when no other answer is on its way.
+    if (end.type === 'error') {
+      this.broken = true;
+      await Promise.all(this.more.map((request) => request.ended));
+    }
     this.finish(end);
   }
 
   private ask(
     cancel: AbortController,
-    onProviderStreamEvent?: NonNullable<Request[2]>['onProviderStreamEvent'],
+    listener?: Pick<NonNullable<Request[2]>, 'onProviderStreamEvent'>,
   ): ReturnType<StreamSimple> {
     const [model, context, options] = this.request;
-    const { onProviderStreamEvent: _own, ...rest } = options ?? {};
     return this.open(model, context, {
-      ...rest,
-      ...(onProviderStreamEvent === undefined ? {} : { onProviderStreamEvent }),
+      ...options,
+      onProviderStreamEvent: (data, from) => {
+        this.heardAt = performance.now();
+        return listener?.onProviderStreamEvent?.(data, from);
+      },
       signal:
         options?.signal === undefined
           ? cancel.signal
@@ -116,8 +126,8 @@ class GuardedResponse {
   // One timer for the whole response: an event only notes the time, and the
   // timer, when it fires, waits on for what is left.
   private watch(): void {
-    const silent = performance.now() - this.heardAt;
-    if (silent >= this.silenceMs) {
+    const now = performance.now();
+    if (now - this.heardAt >= this.silenceMs) {
       const where =
         this.last === undefined || this.last.content.length === 0
           ? 'did not start a response'
@@ -130,42 +140,45 @@ class GuardedResponse {
       this.first.abort();
       return;
     }
-    if (silent >= this.secondMs && this.mayAskAgain()) this.askAgain();
-    const next = silent < this.secondMs ? this.secondMs : this.silenceMs;
+    let askAt = Math.max(this.heardAt, this.askedAt) + this.secondMs;
+    if (now >= askAt) {
+      if (this.mayAskAgain()) {
+        this.askedAt = now;
+        const cancel = new AbortController();
+        this.more.push({ cancel, ended: this.askAgain(cancel) });
+      }
+      askAt = now + this.secondMs;
+    }
     this.timer = setTimeout(
       () => this.watch(),
-      Math.min(next, this.silenceMs) - silent,
+      Math.min(askAt, this.heardAt + this.silenceMs) - now,
     );
     this.timer.unref();
   }
 
   private mayAskAgain(): boolean {
     return (
-      this.secondAnswer === undefined &&
+      !this.broken &&
+      this.more.length < MAX_MORE &&
       this.request[2]?.signal?.aborted !== true &&
       this.last?.content.some((part) => part.type !== 'thinking') === true
     );
   }
 
-  private askAgain(): void {
-    this.secondAnswer = this.ask(this.second)
-      .result()
-      .then(
-        (message) => {
-          const { stopReason } = message;
-          if (
-            stopReason !== 'stop' &&
-            stopReason !== 'toolUse' &&
-            stopReason !== 'length'
-          ) {
-            return;
-          }
-          this.finish({ type: 'done', reason: stopReason, message });
-          this.first.abort();
-        },
-        // The first request still decides.
-        () => undefined,
-      );
+  // Nothing of the answer is shown before it is whole.
+  private async askAgain(cancel: AbortController): Promise<void> {
+    try {
+      for await (const event of this.ask(cancel)) {
+        if (this.over) return;
+        this.heardAt = performance.now();
+        if (event.type !== 'done') continue;
+        this.finish(event);
+        this.first.abort();
+        return;
+      }
+    } catch {
+      // The other requests still decide.
+    }
   }
 
   private failure(errorMessage: string): End {
@@ -185,7 +198,7 @@ class GuardedResponse {
     this.over = true;
     clearTimeout(this.timer);
     this.out.push(end);
-    this.second.abort();
+    for (const { cancel } of this.more) cancel.abort();
   }
 }
 

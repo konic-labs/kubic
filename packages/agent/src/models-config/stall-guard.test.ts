@@ -170,8 +170,10 @@ describe('a response that goes silent', () => {
 });
 
 // A models object that answers the first request with `scripts[0]`, the second
-// with `scripts[1]`.
-function twice(...scripts: ((out: Events, signal: AbortSignal) => unknown)[]) {
+// with `scripts[1]`, and so on.
+function answers(
+  ...scripts: ((out: Events, signal: AbortSignal) => unknown)[]
+) {
   const signals: AbortSignal[] = [];
   const models = {
     streamSimple: (
@@ -203,7 +205,7 @@ const broken = (why: string) =>
 
 describe('a response that goes silent in the middle', () => {
   it('is asked for again beside it, and the answer that comes is taken', async () => {
-    const { ask, signals } = twice(
+    const { ask, signals } = answers(
       (out) => out.push(delta('a')),
       async (out) => {
         await sleep(20);
@@ -220,10 +222,10 @@ describe('a response that goes silent in the middle', () => {
   });
 
   it('is still taken when it goes on and ends first', async () => {
-    const { ask, signals } = twice(
+    const { ask, signals } = answers(
       async (out) => {
         out.push(delta('a'));
-        await sleep(150);
+        await sleep(100);
         out.push(delta('ab'));
         out.push(done('abc'));
       },
@@ -242,7 +244,7 @@ describe('a response that goes silent in the middle', () => {
   });
 
   it('waits for the second answer when it breaks meanwhile', async () => {
-    const { ask } = twice(
+    const { ask } = answers(
       async (out) => {
         out.push(delta('a'));
         await sleep(100);
@@ -259,7 +261,7 @@ describe('a response that goes silent in the middle', () => {
   });
 
   it('ends with its own error when both break', async () => {
-    const { ask } = twice(
+    const { ask } = answers(
       async (out) => {
         out.push(delta('a'));
         await sleep(100);
@@ -273,16 +275,65 @@ describe('a response that goes silent in the middle', () => {
     });
   });
 
-  it('is given up as a timeout when both stay silent', async () => {
-    const { ask, signals } = twice(
+  it('is asked for once more when the second answer stops as well', async () => {
+    const { ask, signals } = answers(
       (out) => out.push(delta('a')),
-      () => undefined,
+      (out) => out.push(delta('b')),
+      (out) => out.push(done('third')),
+    );
+    const started = performance.now();
+    expect((await ask().result()).content).toEqual([
+      { type: 'text', text: 'third' },
+    ]);
+    expect(performance.now() - started).toBeLessThan(300);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true, true]);
+  });
+
+  it('is given up as a timeout after four more that stay silent', async () => {
+    const { ask, signals } = answers(
+      (out) => out.push(delta('a')),
+      ...Array.from({ length: 9 }, () => () => undefined),
     );
     expect(await ask().result()).toMatchObject({
       stopReason: 'error',
       errorMessage: expect.stringMatching(/^timeout: p stopped sending/),
     });
-    expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+    expect(signals.map((signal) => signal.aborted)).toEqual(
+      Array(5).fill(true),
+    );
+  });
+
+  it('is not given up while a later answer is arriving', async () => {
+    const { ask, signals } = answers(
+      (out) => out.push(delta('a')),
+      async (out) => {
+        // Longer than the limit in all, never silent for long.
+        for (let part = 0; part < 14; part += 1) {
+          await sleep(40);
+          out.push(delta('b'.repeat(part + 1)));
+        }
+        out.push(done('long answer'));
+      },
+    );
+    expect((await ask().result()).content).toEqual([
+      { type: 'text', text: 'long answer' },
+    ]);
+    expect(signals).toHaveLength(2);
+  });
+
+  it('is asked for again soon after a long pause for thought', async () => {
+    const { ask } = answers(
+      async (out) => {
+        await sleep(90);
+        out.push(delta('a'));
+      },
+      (out) => out.push(done('second')),
+    );
+    const started = performance.now();
+    expect((await ask().result()).content).toEqual([
+      { type: 'text', text: 'second' },
+    ]);
+    expect(performance.now() - started).toBeLessThan(300);
   });
 
   it.each([
@@ -290,7 +341,7 @@ describe('a response that goes silent in the middle', () => {
     ['only its thoughts were shown', 'thinking', {}],
     ['retries are off', 'text', { maxRetries: 0 }],
   ])('is not asked for again when %s', async (_why, shown, options) => {
-    const { ask, signals } = twice(async (out) => {
+    const { ask, signals } = answers(async (out) => {
       if (shown === 'text') out.push(delta('a'));
       if (shown === 'thinking') {
         out.push({
@@ -314,7 +365,7 @@ describe('a response that goes silent in the middle', () => {
 
   it('is not asked for again after the caller gave up', async () => {
     const cancel = new AbortController();
-    const { ask, signals } = twice((out, signal) => {
+    const { ask, signals } = answers((out, signal) => {
       out.push(delta('a'));
       signal.addEventListener('abort', () => out.push(broken('aborted')));
     });

@@ -9,6 +9,7 @@ import type { SessionBoot } from '../session/bootstrap.js';
 import type { ModelFallback } from '../session/fallback.js';
 import type { HeadlessRunDeps, HeadlessRunOptions } from './options.js';
 import { type RunSinks, runSinks } from './output.js';
+import { createRunStream, type RunStream } from './stream.js';
 
 // What the settled run leaves for its trajectory: filled
 // as the run boots, read once after it settles.
@@ -66,6 +67,8 @@ export class RunState {
   readonly base: ReturnType<typeof gitHeadOf>;
   readonly context: Context;
   readonly sinks: RunSinks;
+  // Set only under `--stream`.
+  readonly stream?: RunStream;
   // Spans on the live path: the run, its lane accept/drive
   // steps and every harness tool call are recorded on the SpanRecorder
   // and persisted to <root>/<id>/spans.jsonl when the run settles.
@@ -106,6 +109,11 @@ export class RunState {
     this.base = gitHeadOf(deps.env?.cwd ?? process.cwd());
     this.context = deps.context ?? BACKGROUND_CONTEXT;
     this.sinks = runSinks(options, deps, () => this.capture.liveSecrets());
+    if (options.events !== undefined) {
+      this.stream = createRunStream(options.events, () =>
+        this.capture.liveSecrets(),
+      );
+    }
     this.effectivePrompt = prompt;
     this.spans = new RunSpans(Date.now, this.sinks.debugSink);
     this.runSpan = this.spans.startRun();

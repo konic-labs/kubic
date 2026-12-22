@@ -21,6 +21,7 @@ import {
 import { parseSessionExportFormat } from '@kubic/host/sessions';
 import { collect, examples, isSafeDecimalInteger, rule } from '../cli/argv.js';
 import type { CommandContext, CommandRegistrar } from '../cli/context.js';
+import { PIPED_INPUT_WAIT_MS } from '../cli/piped-input.js';
 
 // The `--model` help: one sentence per behaviour the
 // flag actually has, no promise the cli layer does not keep.
@@ -98,6 +99,32 @@ function promptWasAttached(rest: readonly string[], prompt: string): boolean {
   );
 }
 
+// The prompt of a `kubic run`: the one it was given with what is piped in
+// under it, or the piped text alone.
+async function promptWithPipedInput(
+  ctx: CommandContext,
+  given: string | undefined,
+): Promise<string> {
+  const piped = (await ctx.pipedInput?.()) ?? { kind: 'none' };
+  if (piped.kind === 'refused') throw new CliUsageError(piped.reason);
+  if (piped.kind === 'text') {
+    return given === undefined
+      ? piped.text
+      : `${given}\n\n<stdin>\n${piped.text.trimEnd()}\n</stdin>`;
+  }
+  if (given === undefined) {
+    throw new CliUsageError(
+      "required option '-p, --prompt <text>' not specified (or pass the prompt as a positional argument, or pipe it in)",
+    );
+  }
+  if (piped.kind === 'idle') {
+    ctx.err(
+      `warning: stdin is an open pipe that sent nothing in ${PIPED_INPUT_WAIT_MS / 1000} s, so the run starts without it (< /dev/null skips the wait)`,
+    );
+  }
+  return given;
+}
+
 function registerRun(program: Command, ctx: CommandContext): void {
   program
     .command('run')
@@ -150,6 +177,10 @@ function registerRun(program: Command, ctx: CommandContext): void {
     )
     .option('--json', 'print one JSON envelope line instead of text')
     .option(
+      '--stream',
+      'print one JSON line per event as it happens, the --json envelope last',
+    )
+    .option(
       '--dangerously-skip-approvals',
       'enable full access (no approval asks) for THIS session only — recorded in posture.json and the audit ledger, never in config',
     )
@@ -170,6 +201,7 @@ function registerRun(program: Command, ctx: CommandContext): void {
       examples([
         "kubic run -p 'fix the failing test'",
         "kubic run -p 'summarise src/' --json",
+        "git diff | kubic run 'review this change'",
         "kubic run --prompt='--flag-like prompt'",
         'KUBIC_PROVIDER=faux kubic run -p hello   # testing provider, no model',
       ]),
@@ -187,29 +219,26 @@ function registerRun(program: Command, ctx: CommandContext): void {
         );
       }
       const text = opts.prompt ?? positional;
-      if (text === undefined) {
-        throw new CliUsageError(
-          "required option '-p, --prompt <text>' not specified (or pass the prompt as a positional argument)",
-        );
-      }
       // The typo guard is `-p`-only: a separate-token value that starts with
       // `--` is a mistyped flag. A positional prompt that starts with `-`
       // reaches us only after `--`, which is the explicit opt-in.
       const fromFlag = opts.prompt !== undefined;
-      let prompt: string;
-      try {
-        prompt = checkPromptValue(
-          text,
-          !fromFlag || promptWasAttached(ctx.rest, text),
-        );
-      } catch (error) {
-        throw new CliUsageError(
-          `${fromFlag ? 'invalid -p/--prompt' : 'invalid prompt'}: ${(error as Error).message}`,
-        );
+      if (text !== undefined) {
+        try {
+          checkPromptValue(
+            text,
+            !fromFlag || promptWasAttached(ctx.rest, text),
+          );
+        } catch (error) {
+          throw new CliUsageError(
+            `${fromFlag ? 'invalid -p/--prompt' : 'invalid prompt'}: ${(error as Error).message}`,
+          );
+        }
       }
       // The two selection forms are
       // mutually exclusive; both at once is a usage error naming both.
       const selection = toolSelectionOf(opts.tools, ctx.rest);
+      const prompt = await promptWithPipedInput(ctx, text);
       ctx.finish(
         await ctx.runners.run(
           {
@@ -228,6 +257,7 @@ function registerRun(program: Command, ctx: CommandContext): void {
             ...(opts.debug === true ? { debug: true } : {}),
             ...(opts.autonomous === true ? { autonomous: true } : {}),
             ...(opts.json === true ? { json: true } : {}),
+            ...(opts.stream === true ? { stream: true } : {}),
             ...(opts.dangerouslySkipApprovals === true
               ? { dangerouslySkipApprovals: true }
               : {}),

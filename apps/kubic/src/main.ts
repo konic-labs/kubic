@@ -9,6 +9,7 @@ import { promptKey } from '@kubic/core/cli/prompt';
 import { themeFor } from '@kubic/core/cli/theme';
 import { ensureRuntimeExcludeRules } from '@kubic/exec/runtime-exclude';
 import { refreshManagedPolicy } from '@kubic/host/config';
+import { readPipedInput } from './cli/piped-input.js';
 import {
   loadCliConfig,
   resolveInteractiveProjectTrust,
@@ -39,6 +40,9 @@ try {
     ensureRuntimeExclude: (entries) =>
       ensureRuntimeExcludeRules({ cwd: process.cwd(), entries }),
     isInteractive: interactive,
+    ...(process.stdin.isTTY === true
+      ? {}
+      : { pipedInput: () => readPipedInput(process.stdin) }),
     // The root and subcommand help are coloured on a TTY.
     helpTheme: () => themeFor(process.stdout),
     // Usage errors are an error block on a colour stderr.

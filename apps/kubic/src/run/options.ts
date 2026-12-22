@@ -25,7 +25,11 @@ import type { RuntimeOidc } from '@kubic/host/credentials';
 import type { McpServerSpec } from '@kubic/host/mcp';
 import type { EffectivePolicy } from '@kubic/host/policy';
 import type { RoleLayerInput } from '@kubic/host/roles';
-import type { DebugSink, RunProgressSink } from '@kubic/host/run';
+import type {
+  DebugSink,
+  RunProgressSink,
+  RunStreamEvent,
+} from '@kubic/host/run';
 import type { TelemetryTarget } from '@kubic/host/telemetry';
 
 export interface HeadlessRunOptions {
@@ -67,6 +71,8 @@ export interface HeadlessRunOptions {
   // no-isolation notice, one line per tool call). Absent: the full stderr
   // warning block and no progress output.
   progress?: RunProgressSink;
+  // The run's events as they happen (`--stream`).
+  events?: (event: RunStreamEvent) => void;
 }
 
 export interface HeadlessRunDeps {

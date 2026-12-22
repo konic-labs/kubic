@@ -147,6 +147,7 @@ function onLaneEvent(
 ): void {
   const activity = laneActivityDebugLine(event);
   if (activity !== undefined) state.sinks.debug?.(activity);
+  state.stream?.lane(event);
   if (event.type === 'tool-start') {
     state.options.progress?.toolStart({
       toolCallId: event.toolCallId,

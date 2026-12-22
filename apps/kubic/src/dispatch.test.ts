@@ -526,6 +526,14 @@ describe('config refusal', () => {
         },
       },
       {
+        command: 'run',
+        rest: ['-p', 'hi', '--stream'],
+        check: (envelope) => {
+          expect(envelope.type).toBe('result');
+          expect(envelope.result).toEqual({ summary: 'unknown key [nope]' });
+        },
+      },
+      {
         command: 'replay',
         rest: ['t.json', '--json'],
         check: (envelope) => {

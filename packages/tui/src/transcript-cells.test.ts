@@ -175,6 +175,61 @@ describe('streamed assistant draft', () => {
     }
   });
 
+  const drafted = (text: string, width = 80) => {
+    const view = createTranscriptView();
+    view.setStream(text);
+    return view.render(width);
+  };
+
+  it('looks like the answer it becomes', () => {
+    const answer = [
+      '## Plan',
+      'The **parser** reads `a.ts` and *stops*.',
+      '- one\n- two\n  - nested',
+      '1. first\n2. second',
+      '```ts\nconst a = 1;\n\nrun(a);\n```',
+      '| a | b |\n| - | - |\n| 1 | 2 |',
+      '> quoted',
+      'x'.repeat(200),
+    ].join('\n\n');
+    for (const width of [40, 80, 120]) {
+      const view = createTranscriptView();
+      const before = { id: 'a0', kind: 'text', markdown: 'before' } as const;
+      const after = { id: 'a1', kind: 'text', markdown: answer } as const;
+      view.applyLaneSnapshot({ laneId: 'l' }, [before], 1);
+      view.setStream(answer);
+      const streamed = [...view.render(width)];
+      view.setStream(undefined);
+      view.applyLaneSnapshot({ laneId: 'l' }, [before, after], 2);
+      expect(streamed).toEqual(view.render(width));
+    }
+  });
+
+  it('draws every step of an answer as it grows', () => {
+    const view = createTranscriptView();
+    const answer = 'Use **a**:\n\n```sh\nnpm test\n```\n\n- done\n';
+    for (let end = 1; end <= answer.length; end += 1) {
+      view.setStream(answer.slice(0, end));
+      expect(view.render(40)).toEqual(drafted(answer.slice(0, end), 40));
+    }
+  });
+
+  it.each([
+    ['Things:\n-', 'Things:'],
+    ['Things:\n--', 'Things:'],
+    ['Total\n=', 'Total'],
+    ['Things:\n\n1.', 'Things:'],
+    ['Things:\n\n##', 'Things:'],
+    ['```\ncode\n``', '```\ncode'],
+  ])('holds a mark back until its line says more: %j', (text, shown) => {
+    expect(drafted(text)).toEqual(drafted(shown));
+  });
+
+  it('shows nothing for a lone mark', () => {
+    expect(drafted('-')).toEqual([]);
+    expect(drafted('- a')).not.toEqual([]);
+  });
+
   it('wraps a long draft instead of cutting it', () => {
     const view = createTranscriptView();
     view.setStream('z'.repeat(300));

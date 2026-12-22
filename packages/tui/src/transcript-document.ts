@@ -34,6 +34,26 @@ import { linkFileReferences } from './ui/file-links.js';
 import { closeOpenStyles, leftRight, wrapStyled } from './ui/line.js';
 import { fillLine } from './ui/surface.js';
 
+// A last line that is only a mark. It can still become anything: `Things:`
+// with a lone `-` below it reads as a heading.
+const LONE_MARK = /(?:^|\n)[ \t]*(?:[-=*_#>`~|+]+|\d+[.)])[ \t]*$/;
+
+// An answer's rows: the mark, the indent and the width clamp.
+function proseRows(md: Markdown, width: number, theme: TuiTheme): string[] {
+  const rows: string[] = [];
+  let first = true;
+  for (const raw of md.render(Math.max(1, width - 4))) {
+    // Markdown pads rows to the width; the padding is dropped so a
+    // row's length is its text (the alt-screen clears the rest).
+    const line = raw.replace(/ +$/, '');
+    const mark = first && line.trim() !== '';
+    if (mark) first = false;
+    const lead = mark ? `  ${theme.ui.fg('fg1')(PROSE)} ` : '    ';
+    rows.push(closeOpenStyles(fit(line === '' ? '' : `${lead}${line}`, width)));
+  }
+  return rows;
+}
+
 // The rendered document: welcome block, then one block per cell. Pure over
 // its fields — the active theme is read per render, so a theme set after
 // construction (the composition root) takes effect on the next frame.
@@ -58,6 +78,7 @@ export class TranscriptDocument implements Component {
   // Rendered as a plain draft after the committed cells; the committed
   // assistant entry replaces it, so it is never part of the cell list.
   stream: string | undefined;
+  private draft: { readonly key: string; readonly md: Markdown } | undefined;
   expanded = false;
   inline: ((width: number) => string[] | undefined) | undefined;
   // Per-call facts from the composition root, and the expand
@@ -144,23 +165,39 @@ export class TranscriptDocument implements Component {
     return this.parses;
   }
 
+  private newMarkdown(text: string, theme: TuiTheme): Markdown {
+    // File references become OSC 8 links — only where the
+    // terminal opens them (Pi's fallback would print every URL inline).
+    const resolve = this.fileUrl;
+    return new Markdown(
+      text,
+      0,
+      0,
+      markdownThemeFor(theme),
+      undefined,
+      resolve !== undefined && getCapabilities().hyperlinks
+        ? { transform: (raw: string) => linkFileReferences(raw, resolve) }
+        : undefined,
+    );
+  }
+
+  // The draft keeps one component while it grows: only its last block is
+  // parsed again.
+  private draftMarkdown(text: string, theme: TuiTheme): Markdown {
+    const key = themeKey(theme);
+    if (this.draft?.key !== key) {
+      this.draft = { key, md: this.newMarkdown(text, theme) };
+    } else {
+      this.draft.md.setText(text);
+    }
+    return this.draft.md;
+  }
+
   private markdown(cell: TranscriptEntry, theme: TuiTheme): Markdown {
     const key = `${themeKey(theme)}\u0000${cell.id}`;
     let md = this.markdownCache.get(key);
     if (md === undefined) {
-      // File references become OSC 8 links — only where the
-      // terminal opens them (Pi's fallback would print every URL inline).
-      const resolve = this.fileUrl;
-      md = new Markdown(
-        cell.markdown,
-        0,
-        0,
-        markdownThemeFor(theme),
-        undefined,
-        resolve !== undefined && getCapabilities().hyperlinks
-          ? { transform: (text: string) => linkFileReferences(text, resolve) }
-          : undefined,
-      );
+      md = this.newMarkdown(cell.markdown, theme);
       this.markdownCache.set(key, md);
       this.parses += 1;
     } else if (this.markdownText.get(key) !== cell.markdown) {
@@ -307,22 +344,10 @@ export class TranscriptDocument implements Component {
         out[at] = withEdge(out[at] ?? '', edge);
       }
     }
-    if (this.stream !== undefined && this.stream !== '') {
-      // The in-flight generation's text, rendered as it
-      // arrives. Plain text, not markdown — the committed entry is the one
-      // markdown rebuild per entry — and dim, because it is not committed.
+    const draft = this.stream?.replace(LONE_MARK, '') ?? '';
+    if (draft.trim() !== '') {
       gap();
-      const lines = wrapStyled(this.stream, Math.max(1, w - 4));
-      lines.forEach((line, index) => {
-        out.push(
-          fit(
-            index === 0
-              ? `  ${theme.ui.fg('fg1')(PROSE)} ${theme.dim(line)}`
-              : `    ${theme.dim(line)}`,
-            w,
-          ),
-        );
-      });
+      out.push(...proseRows(this.draftMarkdown(draft, theme), w, theme));
     }
     if (this.pending !== undefined) {
       gap();
@@ -452,24 +477,7 @@ export class TranscriptDocument implements Component {
           out.push(...cached);
           return { kind: 'prose', copy: cell.markdown, closed: true };
         }
-        const body = this.markdown(cell, theme).render(Math.max(1, w - 4));
-        const lines: string[] = [];
-        let first = true;
-        for (const raw of body) {
-          // Markdown pads rows to the width; the padding is dropped so a
-          // row's length is its text (the alt-screen clears the rest).
-          const line = raw.replace(/ +$/, '');
-          if (first && line.trim() !== '') {
-            lines.push(
-              closeOpenStyles(fit(`  ${theme.ui.fg('fg1')(PROSE)} ${line}`, w)),
-            );
-            first = false;
-          } else {
-            lines.push(
-              closeOpenStyles(fit(line === '' ? '' : `    ${line}`, w)),
-            );
-          }
-        }
+        const lines = proseRows(this.markdown(cell, theme), w, theme);
         this.storeLines(cell, w, theme, lines);
         out.push(...lines);
         return { kind: 'prose', copy: cell.markdown, closed: true };

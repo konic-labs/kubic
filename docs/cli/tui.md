@@ -301,8 +301,8 @@ back`.
 
 ## Running a turn
 
-Type a prompt and press `Enter`. The answer appears as it is generated (a
-plain draft, replaced by the rendered entry when the message lands), tool
+Type a prompt and press `Enter`. The answer appears as it is generated,
+formatted from the first line on, tool
 calls appear as cards and in the tree, and the status line fills with usage.
 
 - **Queue.** `Enter` while a turn runs queues the draft as a follow-up in the

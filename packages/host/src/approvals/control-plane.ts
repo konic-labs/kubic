@@ -191,7 +191,10 @@ function bashWriteTargets(
   home: string,
 ): string[] {
   // `2>&1` names no file, and its `&` would end the command for the scans.
-  const command = maskSearchPatterns(typed).replace(
+  const joined = typed.replace(/\\([\s\S])/g, (run, next: string) =>
+    next === '\n' ? '' : run,
+  );
+  const command = maskSearchPatterns(joined).replace(
     /\d*[<>]&(?:\d+|-)(?![\w./-])/g,
     (run) => ' '.repeat(run.length),
   );

@@ -14,6 +14,7 @@ import {
   packument,
   REQUIRED_FILES,
   runProblems,
+  updateSaysProblems,
   versionProblems,
 } from './pack-install-contract.mjs';
 
@@ -83,6 +84,21 @@ describe('versionProblems', () => {
   it('names a wrong line and a failed exit', () => {
     assert.equal(versionProblems(ok, '0.2.0').length, 1);
     assert.equal(versionProblems({ ...ok, code: 1 }, '0.1.0').length, 1);
+  });
+});
+
+describe('updateSaysProblems', () => {
+  const said = {
+    code: 0,
+    stdout: 'updated kubic 0.0.1 to 0.1.0\n  …\n',
+    stderr: '',
+  };
+
+  it('reads the first line, and wants exit 0', () => {
+    const want = 'updated kubic 0.0.1 to 0.1.0';
+    assert.deepEqual(updateSaysProblems(said, want), []);
+    assert.equal(updateSaysProblems({ ...said, code: 1 }, want).length, 1);
+    assert.equal(updateSaysProblems(said, 'something else').length, 1);
   });
 });
 

@@ -7,11 +7,12 @@
 Kubic is the `kubic` package on npm:
 
 ```sh
-npm install -g kubic          # install
-npm install -g kubic@latest   # update to the newest release
+npm install -g kubic   # install
+kubic update           # update to the newest release
 ```
 
-`kubic --version` names the installed version.
+`kubic --version` names the installed version, and
+[`kubic update`](cli/update.md) says what it does and when it cannot.
 
 ## Supported versions
 

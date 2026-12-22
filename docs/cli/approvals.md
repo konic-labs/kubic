@@ -214,7 +214,7 @@ The destructive matcher (`rm -rf`, `mkfs`, `dd of=/dev/…`, `shred`, `git clean
 
 ### `install`
 
-Package installs and fetch-and-run launchers, in any segment: `npm install/i/add/ci/exec/x`, `npx`, `pnpm install/i/add/dlx`, `yarn` (bare), `yarn add/install/dlx/global add`, `bun install/i/add`, `bunx`, `pip install`, `pipx install/run`, `uv add`, `uv sync`, `uv pip install`, `uv tool install`, `uvx`, `poetry add/install`, `pdm add/install`, `pipenv install`, `conda`/`mamba`/`micromamba install/create`, `gem install`, `bundle install/add`, `composer require/install`, `brew install`, `port install`, `apt install`, `yum`/`dnf`/`zypper install`, `apk add`, `pacman -S…`, `snap install`, `deno install/add`, `cargo install/add`, `go install`. Scripts such as `npm test`, `npm run build`, `yarn build` and `uv run` are not installs.
+Package installs and fetch-and-run launchers, in any segment: `npm install/i/add/ci/exec/x`, `npx`, `pnpm install/i/add/dlx`, `yarn` (bare), `yarn add/install/dlx/global add`, `bun install/i/add`, `bunx`, `pip install`, `pipx install/run`, `uv add`, `uv sync`, `uv pip install`, `uv tool install`, `uvx`, `poetry add/install`, `pdm add/install`, `pipenv install`, `conda`/`mamba`/`micromamba install/create`, `gem install`, `bundle install/add`, `composer require/install`, `brew install`, `port install`, `apt install`, `yum`/`dnf`/`zypper install`, `apk add`, `pacman -S…`, `snap install`, `deno install/add`, `cargo install/add`, `go install`, `kubic update`. Scripts such as `npm test`, `npm run build`, `yarn build` and `uv run` are not installs.
 
 ### `deploy`
 

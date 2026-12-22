@@ -17,6 +17,7 @@ import type { ModelsCommandOptions } from '@kubic/host/models';
 import type { RunCommandOptions } from '@kubic/host/run';
 import type { SessionsInvocation } from '@kubic/host/sessions';
 import type { SkillsCommandOptions } from '@kubic/host/skills';
+import type { UpdateCommandOptions } from '@kubic/host/update';
 import type { AnalysisRunners } from '../commands/analysis.js';
 import type { CliConfigResult } from '../config/load.js';
 import type { TuiCommandOptions } from '../tui/options.js';
@@ -45,6 +46,7 @@ export interface DispatchRunners extends AnalysisRunners {
   readonly config: CommandRunner<ConfigCommandOptions>;
   readonly trust: CommandRunner<TrustCommandOptions>;
   readonly keys: CommandRunner<KeysCommandOptions>;
+  readonly update: CommandRunner<UpdateCommandOptions>;
   // The interactive first-run setup.
   readonly setup: CommandRunner<SetupCommandOptions>;
 }

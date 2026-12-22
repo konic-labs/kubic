@@ -1,5 +1,5 @@
-// The setup and diagnostics commands: doctor, skills, models, setup, config
-// and trust. Registered on the root program by ../dispatch.ts; this module is
+// The setup and diagnostics commands: doctor, skills, models, setup, config,
+// trust, keys and update. Registered on the root program by ../dispatch.ts; this module is
 // the one place their commander definitions live, and the generated `--help`
 // is their usage.
 //
@@ -25,7 +25,19 @@ export const registerSetupCommands: CommandRegistrar = (program, ctx) => {
   registerConfig(program, ctx);
   registerTrust(program, ctx);
   registerKeys(program, ctx);
+  registerUpdate(program, ctx);
 };
+
+function registerUpdate(program: Command, ctx: CommandContext): void {
+  program
+    .command('update')
+    .description('update kubic to the latest published version')
+    .option('--check', 'say whether a newer version is out, change nothing')
+    .addHelpText('after', examples(['kubic update', 'kubic update --check']))
+    .action(async (opts) => {
+      ctx.finish(await ctx.runners.update(opts, ctx.config));
+    });
+}
 
 // `kubic keys`: provider keys in the operating system's keychain, read
 // whenever their variable is not set.

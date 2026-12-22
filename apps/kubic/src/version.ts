@@ -1,4 +1,4 @@
-// The CLI's own version, as the root manifest names it.
+// The CLI's own version, as the root manifest names it, and where it lives.
 
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,13 @@ import { createNodeFileBridge } from '@kubic/exec/file-bridge';
 // bundle (dist/kubic.js, which has no manifest of its own) both reach it. The
 // license half of the line is owned by core/license.ts.
 export function cliVersion(): string {
+  return cliPackage()?.version ?? '0.0.0';
+}
+
+/** The running Kubic's package: its version, and its directory's real path. */
+export function cliPackage():
+  | { readonly root: string; readonly version: string }
+  | undefined {
   // File access goes through the exec FileBridge (I/O confinement):
   // the composition root never imports node:fs directly.
   try {
@@ -20,7 +27,7 @@ export function cliVersion(): string {
           createNodeFileBridge(dir).readTextFile('package.json'),
         ) as { name?: unknown; version?: unknown };
         if (pkg.name === 'kubic' && typeof pkg.version === 'string') {
-          return pkg.version;
+          return { root: dir, version: pkg.version };
         }
       } catch {
         // No (or unreadable) manifest here — keep walking up.
@@ -30,7 +37,7 @@ export function cliVersion(): string {
       dir = parent;
     }
   } catch {
-    // Fall through to the default below.
+    // Fall through: no manifest names this Kubic.
   }
-  return '0.0.0';
+  return undefined;
 }

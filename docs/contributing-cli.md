@@ -30,7 +30,7 @@ Each command group owns one module under `apps/kubic/src/commands/`:
 | Module | Commands |
 | --- | --- |
 | `session.ts` | run, tui, attach, resume, sessions |
-| `setup.ts` | doctor, skills, models, setup, config, trust |
+| `setup.ts` | doctor, skills, models, setup, config, trust, keys, update |
 | `journal.ts` | diff, undo, log, status, journal prune, git |
 | `analysis.ts` | cost, policy, audit, eval, benchmark, replay, export |
 

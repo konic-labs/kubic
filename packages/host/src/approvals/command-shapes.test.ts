@@ -142,6 +142,8 @@ describe('command shapes -> capabilities', () => {
     ['conda install numpy', ['install']],
     ['bundle install', ['install']],
     ['uv sync', ['install']],
+    // So does Kubic's own update.
+    ['kubic update', ['install']],
   ])('%s', (command, expected) => {
     expect(raised(command)).toEqual(expected);
   });

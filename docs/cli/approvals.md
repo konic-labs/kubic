@@ -244,8 +244,7 @@ documented heuristics:
   `/work)` and still raises outside-write. The outside check itself stays
   path-boundary aware (`/work-evil` is not `/work`). Stated misses: paths
   that come from input (`xargs`, a file list, a variable), a writer run by an
-  interpreter (`bash -c 'touch …'`, `python3 -c`), and a write through a
-  symlink.
+  interpreter (`python3 -c`, `node -e`), and a write through a symlink.
 - **Every redirect** — each redirect operator in the command is checked,
   within one segment and across `;`, `&&`, `||`, `|` and newlines, so
   `echo a > notes.txt && echo b > /etc/cron.d/x` raises outside-write.
@@ -325,8 +324,8 @@ documented heuristics:
   it is deliberately conservative (a leading `*` may match a dotfile, and a
   brace list past 32 expansions that names `.kubic` is refused). Still
   misses, by design: a path built from a variable set elsewhere (`D=.kubic; echo
-  x > $D/roles/r.md`), a script file, an interpreter (`bash -c 'cd
-  .kubic && …'`), `time cd`, `eval cd`, a subshell `cd` that undoes an earlier
+  x > $D/roles/r.md`), a script file, an interpreter (`python3 -c`, `node -e`),
+  `time cd`, `eval cd`, a subshell `cd` that undoes an earlier
   one (`cd .kubic; (cd ..); echo x > config.toml`), a symlink, and a `cd` chain
   that started from an unknown place before reaching `.kubic` (`cd $X && cd
   .kubic && echo x > config.toml`).
@@ -383,9 +382,9 @@ documented heuristics:
 ### What it does not catch
 
 These are documented gaps, not silently handled:
-interpreter-based verbs (`bash -c "rm -rf …"`, `python3 -c`, `node -e` —
-the command is data to the literal patterns; a `git push` inside `bash -c '…'`
-is the one exception, caught because a quote is a boundary for the `git` word), network use through
+interpreter-based verbs (`python3 -c`, `node -e`: the program is data to the
+literal patterns; a command quoted after `bash -c`, `sh -lc` and the like is
+judged like one typed directly), network use through
 an interpreter (`python -c`, `node -e`), a script or a tool the `network` row
 does not list, substitution nesting past ~2× the depth cap,
 quoted or backslash-obfuscated verbs the literal patterns cannot see,

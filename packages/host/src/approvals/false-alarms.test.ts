@@ -218,6 +218,47 @@ describe('a write into the folder for temporary files', () => {
     expect(inScratch(command)).toEqual(['outside-write']);
   });
 
+  // The variable is empty, or names another folder, by the time it is used.
+  it.each([
+    'unset TMPDIR; ',
+    'export TMPDIR; TMPDIR=/etc; ',
+    'read -r TMPDIR < f; ',
+    'mapfile TMPDIR < f; ',
+    'printf -v TMPDIR %s /etc; ',
+    'declare -n r=TMPDIR; r=/etc; ',
+    'env -u TMPDIR ',
+    'env -i ',
+    '. ./env; ',
+    'for TMPDIR in /etc; do :; done; ',
+  ])('trusts no $TMPDIR after: %s', (before) => {
+    expect(inScratch(`${before}rm -rf "$TMPDIR/a"`)).toEqual([
+      'destructive-shell',
+    ]);
+    expect(inScratch(`${before}echo x > "$TMPDIR/a"`)).toEqual([
+      'outside-write',
+    ]);
+    expect(inScratch(`${before}t=$(mktemp -d); echo x > "$t/a"`)).toEqual([
+      'outside-write',
+    ]);
+  });
+
+  it.each([
+    `docker exec c sh -c 'rm -rf "$TMPDIR/a"'`,
+    `docker exec -i c sh <<'EOF'\nrm -rf "$TMPDIR/a"\nEOF`,
+    `env -i bash -c 'rm -rf "$TMPDIR/a"'`,
+    `bash -c 'rm -rf "$TMPDIR/a"'`,
+    `echo 'it' ; sh -c 'rm -rf $TMPDIR/a'`,
+  ])('trusts no $TMPDIR that another shell expands: %s', (command) => {
+    expect(inScratch(command)).toEqual(['destructive-shell']);
+  });
+
+  it('trusts it between quoted words', () => {
+    expect(inScratch(`echo 'a' > "$TMPDIR/a"; grep 'b' "$TMPDIR/a"`)).toEqual(
+      [],
+    );
+    expect(inScratch(`t=$(mktemp); echo 'a' > "$t"; rm "$t"`)).toEqual([]);
+  });
+
   it.each([
     'rm -rf "$TMPDIR/a" b',
     'rm -rf $TMPDIR/../a',

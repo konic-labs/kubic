@@ -42,6 +42,11 @@ class ChangedRowsTest(unittest.TestCase):
                 ('■ KUBIC │ kshot-work-ab12_x', '■ KUBIC │ kshot-work-q5x143t2')):
             self.assertEqual(self.changed(before, after), [], before)
 
+    def test_a_path_a_panel_cuts_off_does_not_count(self):
+        # The same temp dir on macOS and on Linux, behind the palette.
+        self.assertEqual(self.changed('project /pr├──', 'project /tm├──'), [])
+        self.assertEqual(self.changed('project /pr├──', 'project ok ├──'), [0])
+
     def test_a_timing_may_grow_a_digit_but_not_change_its_look(self):
         self.assertEqual(self.changed('read      6 lines · 9ms', 'read     6 lines · 12ms'), [])
         self.assertEqual(self.changed('read   ✓ 1.02s', f'read   ✓ {RED}1.02s{OFF}'), [0])

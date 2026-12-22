@@ -40,6 +40,8 @@ REPORT = os.path.join(OUT, 'report.html')
 # Text that differs on every run, and the token counts.
 VOLATILE = re.compile('|'.join((
     r'(?:/[^\s/]+)*/?kshot-(?:work|home)-\w+(?:/[^\s]*)?',
+    # A path cut off by a panel: how a temp dir starts depends on the system.
+    r'(?<= )/[^\s│├└┌]*(?=[│├└┌])',
     r'\b[0-9a-z]{4}…[0-9a-z]{4}\b',
     r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{12,}',
     r'\b\d+:\d\d(?::\d\d)?\b',

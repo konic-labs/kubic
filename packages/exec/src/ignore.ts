@@ -9,9 +9,11 @@
 // wins. Exotic forms (character classes beyond `?`) are not covered — anything
 // missed only widens the set of walked paths, never narrows it.
 //
-// Matching is a linear DP over compiled tokens, never a backtracking regex: a
-// hostile `*a*a*a*a*a*` line in a `.gitignore` must cost O(pattern x path) per
-// entry, not exponential time on every walked path.
+// Every rule meets every walked path, so the common patterns are decided by
+// comparing their literal ends (`node_modules`, `*.log`, `**/dist`). Any other
+// is a linear DP over compiled tokens, never a backtracking regex: a hostile
+// `*a*a*a*a*a*` line in a `.gitignore` must cost O(pattern x path) per entry,
+// not exponential time on every walked path.
 
 type GlobToken =
   | { kind: 'char'; value: string } // a literal character
@@ -43,7 +45,43 @@ export function compileGlob(glob: string): (text: string) => boolean {
       tokens.push({ kind: 'char', value: c });
     }
   }
-  return (text: string) => globMatches(tokens, text);
+  const first = tokens.findIndex((token) => token.kind !== 'char');
+  if (first === -1) return (text) => text === glob;
+  const last = tokens.findLastIndex((token) => token.kind !== 'char');
+  // The literal text before the first wildcard and after the last one.
+  const head = literal(tokens.slice(0, first));
+  const tail = literal(tokens.slice(last + 1));
+  const middle = tokens.slice(first, last + 1);
+  const matchesMiddle = wildcardMatcher(middle);
+  return (text) =>
+    text.length >= head.length + tail.length &&
+    text.endsWith(tail) &&
+    text.startsWith(head) &&
+    matchesMiddle(text, head.length, text.length - tail.length);
+}
+
+function literal(tokens: readonly GlobToken[]): string {
+  return tokens
+    .map((token) => (token.kind === 'char' ? token.value : ''))
+    .join('');
+}
+
+// Whether the tokens match text[from..to). One wildcard needs no table.
+function wildcardMatcher(
+  tokens: GlobToken[],
+): (text: string, from: number, to: number) => boolean {
+  const only = tokens.length === 1 ? tokens[0]?.kind : undefined;
+  if (only === 'globstar') return () => true;
+  if (only === 'star') {
+    return (text, from, to) => {
+      const slash = text.indexOf('/', from);
+      return slash === -1 || slash >= to;
+    };
+  }
+  if (only === 'directories') {
+    return (text, from, to) => from === to || text[to - 1] === '/';
+  }
+  return (text, from, to) => globMatches(tokens, text.slice(from, to));
 }
 
 // Iterative row DP, O(tokens x text), no backtracking: row[i] means the
@@ -137,29 +175,28 @@ export function isIgnored(
   relPath: string,
   isDir: boolean,
 ): boolean {
-  const name = relPath.split('/').pop() ?? relPath;
-  let ignored = false;
-  for (const rule of rules) {
-    let hit = false;
-    if (rule.dirOnly) {
-      // git's trailing slash matches DIRECTORIES only: a file named like the
-      // directory stays in scope, while anything under an ignored directory
-      // is ignored by that ancestor — which is a directory by construction.
-      // Test every directory prefix of relPath (the path itself when it is a
-      // directory, its ancestors otherwise).
-      const parts = relPath.split('/');
-      const dirCount = isDir ? parts.length : parts.length - 1;
-      for (let end = 1; end <= dirCount && !hit; end += 1) {
-        hit = rule.anchored
-          ? rule.match(parts.slice(0, end).join('/'))
-          : rule.match(parts[end - 1] ?? '');
-      }
+  const names = relPath.split('/');
+  const name = names.at(-1) ?? relPath;
+  // git's trailing slash matches DIRECTORIES only: a file named like the
+  // directory stays in scope, while anything under an ignored directory is
+  // ignored by that ancestor — which is a directory by construction. So a
+  // `dir/` rule meets every directory of relPath: the path itself when it is
+  // one, its ancestors otherwise.
+  const dirNames = isDir ? names : names.slice(0, -1);
+  let dirPaths: string[] | undefined;
+  // The last rule that matches decides, so look from the end.
+  for (let i = rules.length - 1; i >= 0; i -= 1) {
+    const rule = rules[i] as IgnoreRule;
+    let hit: boolean;
+    if (!rule.dirOnly) {
+      hit = rule.match(rule.anchored ? relPath : name);
     } else if (rule.anchored) {
-      hit = rule.match(relPath);
+      dirPaths ??= dirNames.map((_, at) => names.slice(0, at + 1).join('/'));
+      hit = dirPaths.some(rule.match);
     } else {
-      hit = rule.match(name);
+      hit = dirNames.some(rule.match);
     }
-    if (hit) ignored = !rule.negate;
+    if (hit) return !rule.negate;
   }
-  return ignored;
+  return false;
 }

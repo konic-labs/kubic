@@ -388,7 +388,7 @@ gates do not depend on the Node version), then `npm audit --omit=dev
 --audit-level=high`, the suite (with coverage on the Node 22 leg), the build
 and `npm run test:binary`. It runs on Node 22 (the lowest supported) on every ref and on
 Node 22 and 24 on `main`. After it, the `pack-contract` job stages, packs,
-installs and runs the npm package on Linux and macOS with Node 22.19.0 and
+installs and runs the npm package on Linux and macOS (Intel) with Node 22.19.0 and
 24 (`npm run release:stage`, then `npm run release:contract`; its registry
 install uses the network). A newer push to a pull request cancels its older
 run; `main` is keyed by commit and never cancelled. Workflow permissions

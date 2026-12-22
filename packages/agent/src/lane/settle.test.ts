@@ -79,3 +79,44 @@ describe('settled pi-durable submissions', () => {
     expect(failure.error.message).toBe('kaboom');
   });
 });
+
+describe('a provider error that came as JSON', () => {
+  const said = (detail: string) =>
+    classifySubmissionFailure('model_error', detail).message;
+
+  it.each([
+    [
+      '429: {"type":"UsageLimitError","message":"Usage limit reached (resets in 1h)."}',
+      '429: Usage limit reached (resets in 1h).',
+    ],
+    [
+      '529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+      '529 Overloaded',
+    ],
+    ['{"error":"the model is loading"}', 'the model is loading'],
+  ])('reads as its message: %s', (detail, plain) => {
+    expect(said(detail)).toBe(plain);
+  });
+
+  it.each([
+    'no answer {x}',
+    '400: {"code":7}',
+    '400: {"message":""}',
+    '400: {"message":{"a":1}}',
+    // Without its type this would count as a failure of the model.
+    '{"type":"rate_limit_error too many requests","message":"Slow down."}',
+  ])('stays as it is when the message alone would say less: %s', (detail) => {
+    expect(said(detail)).toBe(detail);
+  });
+
+  it('keeps the whole error in the details', () => {
+    const detail = '429: {"message":"Usage limit reached."}';
+    const failure = classifySubmissionFailure('model_error', detail);
+    expect(failure.code).toBe('provider_transient');
+    expect(failure.error).toEqual({
+      kind: 'model',
+      message: '429: Usage limit reached.',
+      details: detail,
+    });
+  });
+});

@@ -7,6 +7,7 @@
 // prompt continues. The branch left behind stays whole in the session.
 import { homedir } from 'node:os';
 import type { SessionTree } from '@kubic/agent/lane/branches';
+import { providerErrorText } from '@kubic/agent/lane/settle';
 import type { EntryRecord } from '@kubic/agent/pi-boundary';
 import type { TreeEntryLike } from '@kubic/tui/session-tree';
 import type { TuiSubmitOutcome } from '@kubic/tui/tui-app';
@@ -131,7 +132,9 @@ function treeFacts(
         return { kind: 'assistant', text: '', state: 'aborted' };
       }
       if (typeof message?.errorMessage === 'string') {
-        const error = message.errorMessage.replace(/\s+/g, ' ').trim();
+        const error = providerErrorText(message.errorMessage)
+          .replace(/\s+/g, ' ')
+          .trim();
         return {
           kind: 'assistant',
           text: error.slice(0, ERROR_CHARS),

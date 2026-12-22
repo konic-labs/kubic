@@ -101,7 +101,7 @@ describe('the tree’s entries', () => {
             reply(5, 1, [], { stopReason: 'aborted' }),
             reply(6, 1, [], {
               stopReason: 'error',
-              errorMessage: 'rate\nlimited',
+              errorMessage: '429: {"message":"rate\\nlimited"}',
             }),
             record(
               7,
@@ -125,7 +125,7 @@ describe('the tree’s entries', () => {
       { kind: 'assistant', text: '', state: 'empty' },
       { kind: 'tool', text: 'bash: ls -la' },
       { kind: 'assistant', text: '', state: 'aborted' },
-      { kind: 'assistant', text: 'rate limited', state: 'error' },
+      { kind: 'assistant', text: '429: rate limited', state: 'error' },
       { kind: 'compaction', text: 'manual' },
       { kind: 'custom', text: 'kubic.note' },
     ]);

@@ -211,6 +211,30 @@ describe('write/edit safety on the node seam', () => {
   });
 });
 
+// The walk hashes bytes and `write` hashes the text it writes: over a file that
+// is not UTF-8 the two still agree on what is on disk.
+describe('a write over a file that is not UTF-8', () => {
+  it('leaves nothing for the sweep and is not stale for undo', async () => {
+    const { root, journal, c } = setup();
+    const latin = Buffer.from('caf\xe9 = 1\n', 'latin1');
+    writeFileSync(join(root, 'old.ini'), latin);
+    const baseline = captureBaseline(root);
+    const out = await callOperation(
+      'write',
+      { path: 'old.ini', content: 'café = 2\n' },
+      inv(),
+      c,
+    );
+    expect(out.ok).toBe(true);
+    const ctx = { sessionId: 's1', timestamp: Date.now() };
+    expect(reconcile(journal, baseline, root, ctx)).toBe(0);
+    expect(journal.entries()).toHaveLength(1);
+    const plan = planUndo(journal, {}, root);
+    expect(plan.stalePaths).toEqual([]);
+    expect(plan.nonReversible).toEqual(['old.ini']);
+  });
+});
+
 // Tmp+rename must write THROUGH a symlink, not over it. The
 // rename replaces the inode at the named path, so a symlinked target turned
 // into a regular file and the link (plus the target's real content) was

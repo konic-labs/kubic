@@ -477,7 +477,11 @@ describe('runManualCompaction (the TUI /compact path)', () => {
       { harness: result.harness, conversation: result.root },
       undefined,
       BACKGROUND_CONTEXT,
-      { onAdmitted: () => result.root.abort(BACKGROUND_CONTEXT) },
+      {
+        onAdmitted: async () => {
+          await result.root.abort(BACKGROUND_CONTEXT);
+        },
+      },
     );
     expect(cancelled.status).toBe('aborted');
     // runManualCompaction reports the same terminal state without throwing.

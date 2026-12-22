@@ -1,10 +1,12 @@
 // The release workflow's checks. Before anything is built, the pushed tag must
-// name the root manifest's version; after the publish, the registry must
-// serve that version with its shrinkwrap, its provenance attestation and the
-// dist-tag it went out under. npm can take a minute to make a version live,
-// so the registry check asks again for a few minutes before it fails.
+// name the root manifest's version, and CI must have passed on main for the
+// commit; after the publish, the registry must serve that version with its
+// shrinkwrap, its provenance attestation and the dist-tag it went out under.
+// npm can take a minute to make a version live, so the registry check asks
+// again for a few minutes before it fails.
 //
 // Usage: node scripts/release-check.mjs tag <tag>
+//        node scripts/release-check.mjs ci <commit>
 //        node scripts/release-check.mjs registry <version> <dist-tag>
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -16,6 +18,10 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGE = 'kubic';
 const ATTEMPTS = 20;
 const PAUSE_MS = 15_000;
+// A merge's CI run appears within seconds, and ends within half an hour even
+// when a macOS runner is slow to come.
+const CI_APPEARS_ATTEMPTS = 8;
+const CI_ATTEMPTS = 120;
 
 /** What is wrong with releasing `tag` from a manifest at `version`. */
 export function tagProblems(tag, version) {
@@ -53,6 +59,56 @@ export function registryProblems(meta, version, distTag) {
   return problems;
 }
 
+/**
+ * What CI's newest push run on main says about `commit`: 'passed', 'running',
+ * 'missing', or the way it failed. `runs` is what `gh run list` printed; a run
+ * of another commit, branch or event never counts.
+ */
+export function ciState(runs, commit) {
+  const run = runs.find(
+    (one) =>
+      one.headSha === commit &&
+      one.headBranch === 'main' &&
+      one.event === 'push',
+  );
+  if (run === undefined) return 'missing';
+  if (run.status !== 'completed') return 'running';
+  return run.conclusion === 'success' ? 'passed' : run.conclusion;
+}
+
+function ciRuns(commit) {
+  const out = execFileSync(
+    'gh',
+    [
+      'run',
+      'list',
+      ...['--repo', process.env.GITHUB_REPOSITORY ?? 'konic-labs/kubic'],
+      ...['--workflow', 'ci.yml', '--branch', 'main', '--event', 'push'],
+      ...['--commit', commit],
+      ...['--json', 'headSha,headBranch,event,status,conclusion'],
+    ],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  return JSON.parse(out);
+}
+
+async function checkCi(commit) {
+  for (let attempt = 1; attempt <= CI_ATTEMPTS; attempt += 1) {
+    const state = ciState(ciRuns(commit), commit);
+    if (state === 'passed') return [];
+    if (state === 'missing' && attempt >= CI_APPEARS_ATTEMPTS) {
+      return [`CI never ran on main for ${commit}`];
+    }
+    if (state !== 'running' && state !== 'missing') {
+      return [
+        `CI on main ended as ${state} for ${commit}: rerun it there, then this job`,
+      ];
+    }
+    await sleep(PAUSE_MS);
+  }
+  return [`CI on main is still running for ${commit}`];
+}
+
 function view(version) {
   try {
     const out = execFileSync(
@@ -87,11 +143,13 @@ if (import.meta.main) {
       readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'),
     );
     problems = tagProblems(rest[0], version);
+  } else if (command === 'ci' && rest.length === 1) {
+    problems = await checkCi(rest[0]);
   } else if (command === 'registry' && rest.length === 2) {
     problems = await checkRegistry(rest[0], rest[1]);
   } else {
     console.error(
-      'usage: release-check.mjs tag <tag> | registry <version> <dist-tag>',
+      'usage: release-check.mjs tag <tag> | ci <commit> | registry <version> <dist-tag>',
     );
     process.exit(2);
   }

@@ -6,6 +6,7 @@
 
 import { DEFAULT_PERMISSIONS } from '@kubic/agent/permissions';
 import { describe, expect, it } from 'vitest';
+import { expectLinear } from '../../../../test/linear-time.js';
 import { KUBIC_STATE_WRITE } from './policy.js';
 import { detectTriggers, triggerContextFor } from './triggers.js';
 
@@ -174,9 +175,7 @@ describe('the writer table stays linear', () => {
     '"a ',
     "'",
     'x=$(',
-  ])('%j repeated 20000 times classifies in well under a second', (unit) => {
-    const started = performance.now();
-    raised(unit.repeat(20_000));
-    expect(performance.now() - started).toBeLessThan(1_500);
+  ])('on a long run of %j', (unit) => {
+    expectLinear((count) => raised(unit.repeat(count)), 20_000);
   });
 });

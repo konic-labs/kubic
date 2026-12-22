@@ -2,6 +2,7 @@
 // directly.
 import { DEFAULT_PERMISSIONS } from '@kubic/agent/permissions';
 import { describe, expect, it } from 'vitest';
+import { expectLinear } from '../../../../test/linear-time.js';
 import { detectTriggers, triggerContextFor } from './triggers.js';
 
 const context = triggerContextFor(DEFAULT_PERMISSIONS, '/work', '/home/u');
@@ -49,9 +50,7 @@ describe('a command in a nested shell', () => {
   it.each([`sh -c '`, `sh -c "\\"`, 'sh -c "', 'sh -a ', `bash -c 'sh -c "`])(
     'stays fast on a long run of %s',
     (unit) => {
-      const started = performance.now();
-      triggers(unit.repeat(20_000));
-      expect(performance.now() - started).toBeLessThan(2_000);
+      expectLinear((count) => triggers(unit.repeat(count)), 20_000);
     },
   );
 });

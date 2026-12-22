@@ -2,34 +2,58 @@ name: CI
 
 # A pull request runs CI once, as `pull_request`; a push runs it only on main.
 # A branch pushed without a pull request runs it by hand (workflow_dispatch).
-# Tags are left to the release workflow, which calls this one.
+# A tag runs nothing here: the release workflow asks for this workflow's green
+# run on main for the tagged commit.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  workflow_call:
 
 permissions:
   contents: read
 
 # One live run per ref: a newer push to a pull request supersedes the older
 # run. main is keyed by commit, so every merged commit is verified in full and
-# never cancelled. A release's call is keyed apart from the push run of its
-# commit.
+# never cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name == 'main' && format('main-{0}', github.sha) || format('ci-{0}', github.head_ref || github.ref_name) }}
   cancel-in-progress: true
 
+# The jobs run side by side, and none waits for another. A pull request runs
+# the lowest supported Node (engines >=22.19) on Linux and Windows; main adds
+# the newest LTS and macOS, once per merged commit.
 jobs:
+  # What does not depend on the platform, and the shipped artifact: the static
+  # gates first, so a typo fails in seconds, then bin/kubic.js over dist/ through
+  # its contract and the faux smoke (hermetic: HOME is a temp dir, no provider,
+  # no network).
+  check:
+    name: check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      # A known high or critical advisory in a production dependency fails
+      # the run (the audit asks the registry).
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+      - run: npm run test:binary
+
   test:
     name: test (node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       matrix:
-        # The lowest supported Node (engines >=22.19) on every ref; the newest
-        # LTS as well on main, once per merged commit.
         node: ${{ fromJSON(github.ref_name == 'main' && '["22", "24"]' || '["22"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,25 +76,14 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
           bwrap --die-with-parent --new-session --unshare-pid --ro-bind / / --dev /dev --proc /proc --unshare-net -- true
-      # The static gates do not depend on the Node version: run them once,
-      # first, so a typo fails in seconds, before the test suite.
+      # Every core: vitest.config.ts keeps half of them free for the other work
+      # on a developer's machine, and a runner has none. The Node 22 leg
+      # measures coverage against the floors in vitest.config.ts; the other leg
+      # runs the plain suite.
       - if: matrix.node == '22'
-        run: npm run check
-      # A known high or critical advisory in a production dependency fails
-      # the run (the audit asks the registry).
-      - if: matrix.node == '22'
-        run: npm audit --omit=dev --audit-level=high
-      # The Node 22 leg measures coverage against the floors in
-      # vitest.config.ts; the other leg runs the plain suite.
-      - if: matrix.node == '22'
-        run: npm run test:coverage
+        run: npm run test:coverage -- --maxWorkers=100%
       - if: matrix.node != '22'
-        run: npm test
-      # The shipped artifact (bin/kubic.js over dist/) is proven per push:
-      # build, then run the built binary's contract and the faux smoke.
-      # Hermetic: HOME is a temp dir, no provider, no network.
-      - run: npm run build
-      - run: npm run test:binary
+        run: npm test -- --maxWorkers=100%
 
   # Windows: the built binary runs a faux `kubic run` whose bash tool call goes
   # through Git Bash, then `kubic log` and `kubic doctor`
@@ -97,19 +110,16 @@ jobs:
   # (scripts/pack-install-contract.mjs; that install uses the network).
   pack-contract:
     name: pack contract (${{ matrix.os }}, node ${{ matrix.node }})
-    needs: test
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        # Intel, by name: GitHub often has no Apple silicon machine for hours,
-        # and cancels a job that waited 15 minutes for one.
-        os: [ubuntu-latest, macos-15-intel]
-        # The lowest supported Node and the newest LTS. The registry install
-        # is engine-strict, so the 22.19.0 leg proves no locked package needs
-        # a newer Node.
-        node: ['22.19.0', '24']
+        # The registry install is engine-strict, so the 22.19.0 leg proves no
+        # locked package needs a newer Node. macOS is Intel, by name: GitHub
+        # often has no Apple silicon machine for hours, and cancels a job that
+        # waited 15 minutes for one. A pull request never waits for either.
+        include: ${{ fromJSON(github.ref_name == 'main' && '[{"os":"ubuntu-latest","node":"22.19.0"},{"os":"ubuntu-latest","node":"24"},{"os":"macos-15-intel","node":"24"}]' || '[{"os":"ubuntu-latest","node":"22.19.0"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,7 +139,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [test, windows, pack-contract]
+    needs: [check, test, windows, pack-contract]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

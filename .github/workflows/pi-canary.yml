@@ -98,7 +98,7 @@ jobs:
       - if: steps.pick.outputs.try == 'true'
         run: npm run check
       - if: steps.pick.outputs.try == 'true'
-        run: npm test
+        run: npm test -- --maxWorkers=100%
       - if: steps.pick.outputs.try == 'true'
         run: npm run build
       - if: steps.pick.outputs.try == 'true'

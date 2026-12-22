@@ -12,6 +12,7 @@ import {
   isNetworkCommand,
 } from '@kubic/agent/lane/interceptors';
 import { describe, expect, it } from 'vitest';
+import { expectLinear } from '../../../../test/linear-time.js';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { controlPlaneRefusal } from './control-plane.js';
 import { enableFullAccess } from './full-access.js';
@@ -194,16 +195,17 @@ describe('cd is only a cd at a command start', () => {
 
   it('the scan is linear: a long run after a keyword cannot stall it', () => {
     for (const command of [
-      `then${' '.repeat(40_000)}`,
-      `${'then '.repeat(20_000)}x`,
-      `${'; then '.repeat(10_000)}x`,
-      `${'{ '.repeat(20_000)}x`,
-      `${'! command '.repeat(10_000)}x`,
-      `${'\t'.repeat(40_000)}cd`,
+      (count: number) => `then${' '.repeat(count * 4)}`,
+      (count: number) => `${'then '.repeat(count * 2)}x`,
+      (count: number) => `${'; then '.repeat(count)}x`,
+      (count: number) => `${'{ '.repeat(count * 2)}x`,
+      (count: number) => `${'! command '.repeat(count)}x`,
+      (count: number) => `${'\t'.repeat(count * 4)}cd`,
     ]) {
-      const started = performance.now();
-      triggers(command, { isDestructive: () => false });
-      expect(performance.now() - started).toBeLessThan(500);
+      expectLinear(
+        (count) => triggers(command(count), { isDestructive: () => false }),
+        10_000,
+      );
     }
   });
 });
@@ -469,18 +471,18 @@ describe('the remaining bypasses of the approval surface', () => {
 });
 
 describe('the cd trail is computed once per command', () => {
-  it('8000 cd/redirect pairs classify in bounded time', () => {
-    const command = 'cd a; echo > x; '.repeat(8_000);
-    const started = performance.now();
-    detectTriggers('bash', { command }, ctx());
-    controlPlaneRefusal('bash', { command }, WS, { home: HOME });
-    expect(performance.now() - started).toBeLessThan(1_500);
+  it('many cd/redirect pairs stay linear', () => {
+    expectLinear((count) => {
+      const command = 'cd a; echo > x; '.repeat(count);
+      detectTriggers('bash', { command }, ctx());
+      controlPlaneRefusal('bash', { command }, WS, { home: HOME });
+    }, 8_000);
   });
 
   it('many targets after a single cd stay linear', () => {
-    const command = `cd a; ${'echo > x; '.repeat(20_000)}`;
-    const started = performance.now();
-    detectTriggers('bash', { command }, ctx());
-    expect(performance.now() - started).toBeLessThan(1_500);
+    expectLinear((count) => {
+      const command = `cd a; ${'echo > x; '.repeat(count)}`;
+      detectTriggers('bash', { command }, ctx());
+    }, 20_000);
   });
 });

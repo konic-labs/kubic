@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_PERMISSIONS } from '@kubic/agent/permissions';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { expectLinear } from '../../../../test/linear-time.js';
 import { detectTriggers, triggerContextFor } from './triggers.js';
 
 function project(): string {
@@ -277,12 +278,12 @@ describe('a write into the folder for temporary files', () => {
   });
 
   it('reads a command full of variables quickly', () => {
-    const many = Array.from({ length: 10_000 }, (_, at) => `v${at}=b;`);
-    const started = performance.now();
-    expect(inScratch(`${many.join('')} echo x > "$v1/a"`)).toEqual([
-      'outside-write',
-    ]);
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expectLinear((count) => {
+      const many = Array.from({ length: count }, (_, at) => `v${at}=b;`);
+      expect(inScratch(`${many.join('')} echo x > "$v1/a"`)).toEqual([
+        'outside-write',
+      ]);
+    }, 10_000);
   });
 
   // The variable is empty, or names another folder, by the time it is used.
@@ -394,9 +395,10 @@ describe('a loop over files of the workspace', () => {
     'for f in a; do echo $f; done;',
     'for f in a a a ',
   ])('stays fast on a long run of %s', (unit) => {
-    const started = performance.now();
-    raisedIn(`for f in ${unit.repeat(12_000)} $f`);
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expectLinear(
+      (count) => raisedIn(`for f in ${unit.repeat(count)} $f`),
+      12_000,
+    );
   });
 
   it.each([
@@ -466,10 +468,10 @@ describe('files a command finds below the workspace', () => {
   it.each(['$(find ', '$(find a ', "'", 'a|', '$(grep -rl a a|', '\\('])(
     'stays fast on a long run of %s',
     (unit) => {
-      const started = performance.now();
-      raisedIn(`sed -i s/a/b/ $(find src ${unit.repeat(8_000)}`);
-      raisedIn(`sed -i s/a/b/ $(find src ${unit.repeat(8_000)})`);
-      expect(performance.now() - started).toBeLessThan(2_000);
+      expectLinear((count) => {
+        raisedIn(`sed -i s/a/b/ $(find src ${unit.repeat(count)}`);
+        raisedIn(`sed -i s/a/b/ $(find src ${unit.repeat(count)})`);
+      }, 8_000);
     },
   );
 });

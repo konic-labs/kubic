@@ -116,6 +116,12 @@ function utf8Length(codePoint: number): number {
   return 4;
 }
 
+interface OutputChunk {
+  readonly text: string;
+  readonly bytes: number;
+}
+const RELEASED: OutputChunk = { text: '', bytes: 0 };
+
 // Capped accumulation of one output stream. The tail is kept — endings
 // carry the error — and the final result names exactly what was dropped.
 // `peek` feeds progress snapshots (bounded by the same cap), `final`
@@ -132,10 +138,11 @@ function utf8Length(codePoint: number): number {
 // Chunks are kept as they arrive and cut to the cap when the text is read, so
 // a stream past the cap costs one copy per read, not one per chunk. Whole
 // chunks the cap has passed are let go as they are pushed: between reads the
-// retained chunks stay below twice the cap plus one chunk.
-class OutputAccumulator {
+// retained chunks stay below the cap plus one chunk.
+/** @internal */
+export class OutputAccumulator {
   private readonly cap: number;
-  private chunks: Array<{ readonly text: string; readonly bytes: number }> = [];
+  private chunks: OutputChunk[] = [];
   // The first chunk still held; the ones before it are released.
   private head = 0;
   private bytes = 0;
@@ -154,12 +161,13 @@ class OutputAccumulator {
     for (;;) {
       const first = this.chunks[this.head];
       if (first === undefined || this.bytes - first.bytes < this.cap) break;
+      this.chunks[this.head] = RELEASED;
       this.head += 1;
       this.bytes -= first.bytes;
       this.dropped += first.bytes;
       this.droppedCharCount += first.text.length;
     }
-    // Released chunks leave the array in bulk, never one shift at a time.
+    // Released places leave the array in bulk, never one shift at a time.
     if (this.head > 1024 && this.head * 2 > this.chunks.length) {
       this.chunks = this.chunks.slice(this.head);
       this.head = 0;

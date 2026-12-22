@@ -1,10 +1,11 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { serialize } from 'node:v8';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExecutionEnv, ProcessSnapshot, Provenance } from './contracts.js';
 import { NodeExecutionEnv } from './node-env.js';
-import { MAX_CHILD_OUTPUT_BYTES } from './node-shell.js';
+import { MAX_CHILD_OUTPUT_BYTES, OutputAccumulator } from './node-shell.js';
 import { toolSpawnEnv } from './tool-env.js';
 
 const PROV: Provenance = {
@@ -96,6 +97,15 @@ describe('execution env spawn failures', () => {
 // run: accumulation keeps the TAIL (endings carry the error) and names
 // the dropped leading bytes in a header on the final result.
 describe('child output caps', () => {
+  it('holds no output the cap has passed', () => {
+    const output = new OutputAccumulator(1_000);
+    for (let n = 0; n < 500; n += 1) output.push(`${n}`.padEnd(1_000, 'x'));
+    // Everything the object can reach, half a megabyte of it pushed.
+    expect(serialize(output).length).toBeLessThan(10_000);
+    expect(output.peek()).toBe('499'.padEnd(1_000, 'x'));
+    expect(output.droppedChars()).toBe(499_000);
+  });
+
   it('caps stdout at the default bound, keeps the tail, and names the drop', async () => {
     const { env } = makeNodeEnv();
     const total = MAX_CHILD_OUTPUT_BYTES + 2 * 1024 * 1024;

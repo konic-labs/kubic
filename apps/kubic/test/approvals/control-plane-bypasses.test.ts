@@ -389,10 +389,11 @@ describe('control-plane detector: $HOME expands like ~', () => {
 });
 
 describe('still-documented misses stay misses (honest limits)', () => {
-  it('a variable-built or symlinked path is not seen', () => {
-    expect(triggers('D=.kubic; echo x > $D/roles/r.md')).not.toContain(
+  it('a variable is followed only when the command sets it', () => {
+    expect(triggers('D=.kubic; echo x > $D/roles/r.md')).toContain(
       KUBIC_STATE_WRITE,
     );
+    expect(triggers('echo x > $D/roles/r.md')).not.toContain(KUBIC_STATE_WRITE);
   });
 
   it('an in-place edit is a write like any other', () => {

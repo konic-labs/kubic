@@ -57,13 +57,22 @@ function executed(
 // is an ordinary character.
 const SHELL_WORD =
   /(?:[^\s"'\\]|\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|["'\\])+/g;
-const REDIRECTION = /(?:\d+|&)?(?:>>?\|?|<)\s*[^\s<>]+/g;
+const REDIRECTION = /(?:(?<!\d)\d+|&)?(?:>>?\|?|<)\s*[^\s<>]+/g;
 // `-r`, `-f` in any cluster, and every abbreviation GNU rm takes for
 // `--recursive`, `--force` and `--no-preserve-root`.
 const RM_FORCED = /^-(?:[a-z]*[rf]|-(?:r|f|no-p))/i;
-// `{-rf,a}`, `-{r,f}` and `$'\x2drf'`: the shell makes the option.
-const HIDDEN_OPTION = /\{(?:[^}]*,)?-|^-[^=]*\{|\$'[^']*\\/;
 const HOME_PATH = /^(?:~[\w.-]*|\$HOME|\$\{HOME[^}]*\})(?:\/|$)/;
+
+// `{-rf,a}`, `-{r,f}` and `$'\x2drf'`: the shell makes the option.
+function hidesOption(word: string): boolean {
+  const brace = word.indexOf('{');
+  return (
+    (brace >= 0 &&
+      (/[{,]-/.test(word.slice(brace)) ||
+        /^-[^=]*$/.test(word.slice(0, brace)))) ||
+    /\$'[^']*\\/.test(word)
+  );
+}
 
 // A recursive or forced rm, or one with a target outside the workspace or
 // on a sensitive path; in the session's folder for temporary files a delete
@@ -79,7 +88,7 @@ function rmArgumentsBlocked(
   let forced = false;
   let elsewhere = false;
   for (const [word] of args.replace(REDIRECTION, ' ').matchAll(SHELL_WORD)) {
-    if (HIDDEN_OPTION.test(word)) return true;
+    if (hidesOption(word)) return true;
     const target = word
       .replace(/\$(?=['"])/g, '')
       .replace(/\\([\s\S])|["']/g, '$1');

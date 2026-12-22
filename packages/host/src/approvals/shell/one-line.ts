@@ -1,5 +1,5 @@
 // `2>&1`, `>&2`, `2>&-`: copies or closes a descriptor and names no file.
-const COPIED_DESCRIPTOR = /\d*[<>]&(?:\d+|-)(?![\w./-])/g;
+const COPIED_DESCRIPTOR = /(?<!\d)\d*[<>]&(?:\d+|-)(?![\w./-])/g;
 
 /**
  * The command with the lines a backslash joins as one, and with spaces for

@@ -19,8 +19,8 @@ import { codeBefore } from './code-before.js';
 import { FILE_WORD } from './file-word.js';
 import { withFoundFiles } from './found-files.js';
 
-const USE = /\$(?:(\w+)|\{(\w+)(?::?-[^}]*)?\})/g;
-const TEMPORARY = String.raw`(?:\$TMPDIR|\$\{TMPDIR(?::?-[^}]*)?\})/[\w.-]+`;
+const USE = /\$(?:(\w+)|\{(\w+)(?::?-[^{}]*)?\})/g;
+const TEMPORARY = String.raw`(?:\$TMPDIR|\$\{TMPDIR(?::?-[^{}]*)?\})/[\w.-]+`;
 const MKTEMP = String.raw`mktemp(?: +(?:-d|--directory|-q|-t +[\w.-]+))*(?: +(?:"${TEMPORARY}"|${TEMPORARY}))?`;
 // A step that sets a variable: what stands before it, the name, then what
 // `mktemp` prints, a plain path or one right below `$TMPDIR`.
@@ -42,8 +42,9 @@ const GOES_ON = /(?:&&|\|[|&]?)\s*\n$/;
 // Programs that start others without this shell's variables.
 const OTHER_ENVIRONMENT =
   /(?<![\w./-])(?:env|sudo|doas|su|runuser|login|ssh|docker|podman|nerdctl|kubectl|chroot|nsenter|unshare|systemd-run|machinectl)(?![\w./-])/;
-// An escaped character, a double-quoted run, or a single-quoted one (group 1).
-const QUOTED = /\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'([^']*)'/g;
+// An escaped character, a double-quoted run with its end (group 1), or a
+// single-quoted one (group 2).
+const QUOTED = /\\[\s\S]|"(?:[^"\\]|\\[\s\S])*("?)|'([^']*)'/g;
 const MAY_CHANGE =
   /(?<![\w./-])(?:eval|source|shopt|setopt|GLOBIGNORE)(?![\w./-])|(?:^|[;&|\n])[ \t]*\.[ \t]/;
 
@@ -178,13 +179,18 @@ function isSessionFolder(command: string): boolean {
   );
 }
 
-// In single quotes another shell expands the variable, or none does.
+// In single quotes another shell expands the variable, or none does. A double
+// quote without an end is a character like any other.
 function isQuoted(command: string, name: string): boolean {
   const use = new RegExp(String.raw`\$\{?${name}\b`);
-  for (const [, single] of command.matchAll(QUOTED)) {
+  const quoted = new RegExp(QUOTED);
+  for (;;) {
+    const match = quoted.exec(command);
+    if (match === null) return false;
+    const [, end, single] = match;
+    if (end === '') quoted.lastIndex = match.index + 1;
     if (single !== undefined && use.test(single)) return true;
   }
-  return false;
 }
 
 function isCertain(

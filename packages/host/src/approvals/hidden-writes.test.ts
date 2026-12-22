@@ -115,6 +115,18 @@ describe('a write after a quoted substitution', () => {
   });
 });
 
+describe('a long command', () => {
+  it.each(['0', '{a,', '${', '${{0-', '\\"', '"'])(
+    'is judged at once when it repeats %s',
+    (piece) => {
+      const started = performance.now();
+      asks(`rm ${piece.repeat(48_000 / piece.length)}`);
+      // It took a quarter of a minute when a pattern started over at every piece.
+      expect(performance.now() - started).toBeLessThan(5_000);
+    },
+  );
+});
+
 describe('program text that runs shell commands', () => {
   it.each([
     `python3 -c "import os; os.system('echo x > /etc/hosts')"`,

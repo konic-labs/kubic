@@ -307,7 +307,7 @@ export const CONFIG_SECTIONS = [
           'model.maxRetryDelayMs',
           'model.cacheRetention',
         ],
-        text: 'Request options for every model request (`settings.stream`): `timeoutMs` bounds one provider request (a positive integer of milliseconds), `maxRetries` caps the provider/SDK retries inside one request attempt and `maxRetryDelayMs` caps the delay a server may ask for before a retry (non-negative integers: `0` disables retries / the cap), and `cacheRetention` is the prompt cache preference (`none`, `short`, `long`). `[roles.<name>]` layers each of them per key for runs as that role. A mistyped value is refused by name at load.',
+        text: 'Request options for every model request (`settings.stream`): `timeoutMs` bounds one provider request (a positive integer of milliseconds): how long the provider may stay silent before the request is given up and retried (unset: five minutes; providers can pause for some minutes in an answer that then ends normally), `maxRetries` caps the provider/SDK retries inside one request attempt and `maxRetryDelayMs` caps the delay a server may ask for before a retry (non-negative integers: `0` disables retries / the cap), and `cacheRetention` is the prompt cache preference (`none`, `short`, `long`). An answer that stops in the middle for a minute is asked for once more beside the silent request (not with `maxRetries = 0`), and again after each further minute in which none of them sends anything, four times at most. The one that ends first is taken; what the others used is not in the reported usage. `[roles.<name>]` layers each of them per key for runs as that role. A mistyped value is refused by name at load.',
       },
     ],
   },

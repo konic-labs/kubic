@@ -10,6 +10,7 @@ import type {
 } from '@kubic/agent/models-config';
 import {
   DEFAULT_CONTEXT_WINDOW,
+  guardStalls,
   parseModelsJson,
   refuseBuiltinCollisions,
   registerCustomProviders,
@@ -327,6 +328,7 @@ export async function assembleModels(
     credentials: new InMemoryCredentialStore(),
     authContext: authContextFor(env, home, stored),
   });
+  guardStalls(models);
   const bridge = createNodeFileBridge('/');
   const providers = new Map<string, ProviderInfo>();
   const notes: string[] = [];

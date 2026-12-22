@@ -168,6 +168,13 @@ is left aside with a `warning:` line on stderr. Input that is not UTF-8 text or
 is larger than 1 MiB exits 2 before a session starts: save it to a file in the
 workspace and name the file in the prompt.
 
+A run in a `while read` loop takes the rest of the loop's input as its own.
+Give it an empty one:
+
+```sh
+while read -r task; do kubic run "$task" < /dev/null; done < tasks.txt
+```
+
 ### Interrupts
 
 `SIGINT` (Ctrl+C), `SIGTERM` and `SIGHUP` during a run

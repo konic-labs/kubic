@@ -28,10 +28,16 @@ const CAN_RUN_TEXT =
   /\$[(_]|\$\{_|\bBASH_|`|<<|\(\s*\)|--pre\b|--hostname-bin\b|\b(?:eval|exec|source|function|alias|trap|fc|(?:ba|z|da|k|fi)?sh)\b/;
 
 const SEPARATOR = /[|;&()\n\r]/;
+// `>|`, `>&`, `<&` and `&>`: the second character of a redirect, or the first.
+const isRedirect = (before: string, char: string, after: string): boolean =>
+  char === '>' ||
+  char === '<' ||
+  (char === '|' && before === '>') ||
+  (char === '&' && (before === '>' || before === '<' || after === '>'));
 
 /**
  * The command with the text inside the quoted arguments of a `grep`, `egrep`,
- * `fgrep` or `rg` replaced, every index kept. The command as it is when
+ * `fgrep` or `rg` replaced, up to its first redirect, every index kept. The command as it is when
  * something in it could run such a text, or when its quotes do not balance.
  */
 export function maskSearchPatterns(command: string): string {
@@ -41,9 +47,11 @@ export function maskSearchPatterns(command: string): string {
   // The command word of the segment so far, and whether it is complete.
   let word = '';
   let complete = false;
+  // From a redirect on, a quoted word can be its target.
+  let redirected = false;
   for (let index = 0; index < command.length; index += 1) {
     const char = command[index] as string;
-    const searching = complete && SEARCH_COMMANDS.has(word);
+    const searching = complete && !redirected && SEARCH_COMMANDS.has(word);
     if (quote !== undefined) {
       if (char === quote) {
         quote = undefined;
@@ -70,9 +78,15 @@ export function maskSearchPatterns(command: string): string {
       masked += next;
       if (!complete) word += char + next;
       index += 1;
+    } else if (
+      isRedirect(command[index - 1] ?? '', char, command[index + 1] ?? '')
+    ) {
+      redirected = true;
+      if (!complete) word += char;
     } else if (SEPARATOR.test(char)) {
       word = '';
       complete = false;
+      redirected = false;
     } else if (!/\s/.test(char)) {
       if (!complete) word += char;
     } else if (word !== '' && !complete) {

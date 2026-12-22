@@ -60,7 +60,9 @@ describe('read roots', () => {
     expect(() =>
       env.fs.readFile(join(skillDir, '..', '..', '..', 'secret.txt')),
     ).toThrow(/confinement/);
-    expect(() => env.fs.listDir(skillDir)).toThrow(/confinement/);
+    // A listing opens with the reads, and only inside the root.
+    expect(env.fs.listDir(skillDir)).toContain('SKILL.md');
+    expect(() => env.fs.listDir(join(skillDir, '..'))).toThrow(/confinement/);
     // The workspace itself is untouched.
     env.fs.writeFile('inside.txt', 'ok');
     expect(env.fs.readFile('inside.txt')).toBe('ok');

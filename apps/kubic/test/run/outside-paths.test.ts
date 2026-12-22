@@ -1,7 +1,7 @@
 // What the read tools say about a path outside the workspace: the session's own
 // saved command output opens, and any other path is named for what it is.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { NodeExecutionEnv } from '@kubic/exec/env';
 import { parseTrajectoryExportJSON } from '@kubic/trajectory/schema';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -57,6 +57,27 @@ it('read and grep open the output file bash names', async () => {
   // Another session's output is not this one's to open.
   const other = await call('read', { path: saved, limit: 1 });
   expect(other.text).toContain('outside the workspace');
+});
+
+it('ls, find and grep look inside the folder of saved output', async () => {
+  const { call } = workspace();
+  const bash = await call('bash', { command: 'seq 1 40000' });
+  const saved = /full output: ([^\]\\"]+)/u.exec(bash.text)?.[1] ?? '';
+  const folder = dirname(saved);
+  const ls = await call('ls', { path: folder }, bash.id);
+  expect(ls.text).toContain(basename(saved));
+  const find = await call(
+    'find',
+    { root: folder, nameContains: '*.log' },
+    bash.id,
+  );
+  expect(find.text).toContain(basename(saved));
+  const grep = await call(
+    'grep',
+    { pattern: '^12345$', root: folder },
+    bash.id,
+  );
+  expect(grep.text).toContain('1 match');
 });
 
 it('says that a path is outside the workspace, not that it is missing', async () => {

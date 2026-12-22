@@ -349,7 +349,7 @@ const READ_PATHS: Record<string, 'path' | 'root'> = {
 };
 
 // The confine rewrite: tool paths resolved inside the workspace, except a
-// read or grep under one of the extra read roots.
+// look under one of the extra read roots.
 function confineHook(
   options: PolicyInterceptorOptions,
   stands: StandDowns,
@@ -362,7 +362,6 @@ function confineHook(
         const key = READ_PATHS[call.name];
         const target = key === undefined ? undefined : call.arguments[key];
         if (
-          (call.name === 'read' || call.name === 'grep') &&
           typeof target === 'string' &&
           readRootFor(readRoots, target) !== undefined
         ) {

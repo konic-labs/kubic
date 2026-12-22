@@ -138,7 +138,7 @@ function rootFrame(fs: FileSystem, root: string): WalkFrame {
   return { path: root, rel: parts.join('/'), depth: 0, rules };
 }
 
-export function* walkTree(
+function* walkTree(
   fs: FileSystem,
   root: string,
   maxEntries: number = WALK_MAX_ENTRIES,

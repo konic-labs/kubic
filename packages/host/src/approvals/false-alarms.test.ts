@@ -275,3 +275,56 @@ describe('a write into the folder for temporary files', () => {
     expect(inScratch(command)).toEqual(['destructive-shell']);
   });
 });
+
+describe('a loop over files of the workspace', () => {
+  const context = triggerContextFor(DEFAULT_PERMISSIONS, root, '/home/u');
+  const raisedIn = (command: string) =>
+    detectTriggers('bash', { command }, context);
+
+  it.each([
+    `for f in src/jobs/*.js; do sed -i 's/a/b/' "$f"; done`,
+    `for f in a.js src/b.js ./c.js; do echo x >> $f; done`,
+    `for f in src/*.js\ndo\n  cp "$f" "$f.bak"\n  perl -pi -e 's/a/b/' "$f"\ndone`,
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: it is shell text
+    'cd repo && for f in f0{1,2}.js; do sed -i s/a/b/ "${f}"; done',
+    `for f in a b; do for g in c d; do cat "$g" >> "$f"; done; done`,
+  ])('raises nothing: %s', (command) => {
+    expect(raisedIn(command)).toEqual([]);
+  });
+
+  it.each([
+    `for f in /etc/*; do sed -i s/a/b/ "$f"; done`,
+    `for f in a.js /etc/passwd; do echo x >> "$f"; done`,
+    `for f in ../*.js; do echo x >> "$f"; done`,
+    `for f in src/../../a; do echo x >> "$f"; done`,
+    `for f in ~/a; do echo x >> "$f"; done`,
+    `for f in $FILES; do echo x >> "$f"; done`,
+    `for f in $(cat list); do echo x >> "$f"; done`,
+    `for f in a.js; do f=/etc/a; echo x >> "$f"; done`,
+    `for f in a.js; do read f < list; echo x >> "$f"; done`,
+    // After or before the loop the name may stand for nothing.
+    `for f in a.js; do :; done; echo x >> "$f/a"`,
+    `echo x >> "$f/a"; for f in a.js; do :; done`,
+    `for f in a.js; do :; done; for f in /etc/a; do echo x >> "$f"; done`,
+    `for f in a.js; do sh -c 'echo x > "$f/a"'; done`,
+  ])('still asks: %s', (command) => {
+    expect(raisedIn(command)).toEqual(['outside-write']);
+  });
+
+  it.each(['a', 'a ', 'a.', '{a,', 'for f in a; do ', 'for f in a a a '])(
+    'stays fast on a long run of %s',
+    (unit) => {
+      const started = performance.now();
+      raisedIn(`for f in ${unit.repeat(12_000)} $f`);
+      expect(performance.now() - started).toBeLessThan(2_000);
+    },
+  );
+
+  it.each([
+    `for f in .kubic/*; do echo x >> "$f"; done`,
+    `for f in a.js .git/config; do echo x >> "$f"; done`,
+    `for f in .kub*/config.toml; do echo x >> "$f"; done`,
+  ])('does not pass for a write of state: %s', (command) => {
+    expect(raisedIn(command)).not.toEqual([]);
+  });
+});

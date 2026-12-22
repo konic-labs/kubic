@@ -4,7 +4,9 @@
 //
 // - `$TMPDIR`, the session's own folder for temporary files;
 // - a variable `mktemp` filled (`t=$(mktemp -d)`), which is in that folder;
-// - a variable set to one plain path (`t=.check; mkdir "$t"`).
+// - a variable set to one plain path (`t=.check; mkdir "$t"`);
+// - the variable of a loop over files of the workspace, inside that loop
+//   (`for f in src/*.js; do sed -i … "$f"; done`).
 //
 // The value is certain when the command sets the variable once, before the
 // first use, as a step of its own that nothing can skip, or that takes every
@@ -49,6 +51,8 @@ export function belowMade(scratch: string, path: string): boolean {
 /** The command with the variables whose value is certain written out. */
 export function withKnownPaths(command: string, folder?: string): string {
   if (!command.includes('$') || MAY_CHANGE.test(command)) return command;
+  const typed = command;
+  command = withLoopFiles(typed);
   const scratch = isSessionFolder(command) ? folder : undefined;
   const known = new Map<string, string>();
   if (scratch !== undefined) known.set('TMPDIR', scratch);
@@ -65,6 +69,69 @@ export function withKnownPaths(command: string, folder?: string): string {
     (whole, bare?: string, braced?: string) =>
       known.get(bare ?? braced ?? '') ?? whole,
   );
+}
+
+// Words that name files below the folder they are read in: no `..`, no hidden
+// part (`.git`, `.kubic`), nothing expanded but globs and braces of plain
+// names.
+const FILE_WORD = String.raw`(?:\./)?[\w@%+*?{][\w@%+*?{},-]*(?:[./](?![./])[\w@%+*?{},-]*)*`;
+const FILE_WORDS = String.raw`${FILE_WORD}(?:[ \t]+${FILE_WORD})*[ \t]*`;
+const LOOP = new RegExp(
+  String.raw`(?:^|[;&|\n({]|\b(?:do|then|else)\s)[ \t]*for[ \t]+(\w+)[ \t]+in[ \t]+(${FILE_WORDS})[;\n]\s*do\b`,
+  'g',
+);
+const LOOP_EDGE = /(?<![\w./-])(do|done)(?![\w./-])/g;
+
+// Each file of such a loop is as safe to write as the others, so the first
+// one stands for all, and only inside the loop: around it the variable may be
+// empty.
+function withLoopFiles(command: string): string {
+  let out = command;
+  const seen = new Set<string>();
+  for (const loop of command.matchAll(LOOP)) {
+    const name = loop[1] ?? '';
+    const file = (loop[2] ?? '').trim().split(/\s+/)[0] ?? '';
+    // Two loops over one name: neither is followed, and the second is not
+    // looked at again.
+    if (seen.has(name)) continue;
+    seen.add(name);
+    if (
+      loopsOver(command, name) !== 1 ||
+      changesName(command, name) ||
+      isQuoted(command, name)
+    ) {
+      continue;
+    }
+    const start = out.indexOf(loop[0]) + loop[0].length;
+    const end = loopEnd(out, start);
+    if (end === undefined) continue;
+    const body = out
+      .slice(start, end)
+      .replace(USE, (whole, bare?: string, braced?: string) =>
+        (bare ?? braced) === name ? file : whole,
+      );
+    out = out.slice(0, start) + body + out.slice(end);
+  }
+  return out;
+}
+
+function loopEnd(command: string, from: number): number | undefined {
+  let depth = 1;
+  LOOP_EDGE.lastIndex = from;
+  for (;;) {
+    const edge = LOOP_EDGE.exec(command);
+    if (edge === null) return undefined;
+    depth += edge[1] === 'do' ? 1 : -1;
+    if (depth === 0) return edge.index;
+  }
+}
+
+function loopsOver(command: string, name: string): number {
+  return [
+    ...command.matchAll(
+      new RegExp(String.raw`\b(?:for|select)\s+${name}\b`, 'g'),
+    ),
+  ].length;
 }
 
 // `$TMPDIR` is the session's folder only where the command does nothing with
@@ -107,8 +174,16 @@ function isCertain(
   // write rules judge the command as typed.
   const chained = step[1] === '&&' && !/^\s*cd +[\w./-]+ *$/.test(before);
   if (chained && CHAIN_END.test(chain)) return false;
-  return !new RegExp(
-    String.raw`\b(?:for|select|printf +-v) +${name}\b|\b(?:read|unset|mapfile|readarray|getopts)\b[^;&|\n]*(?<![\w$\{])${name}\b`,
+  return loopsOver(command, name) === 0 && !readsInto(command, name);
+}
+
+function changesName(command: string, name: string): boolean {
+  return assignments(command, name) > 0 || readsInto(command, name);
+}
+
+function readsInto(command: string, name: string): boolean {
+  return new RegExp(
+    String.raw`\bprintf +-v +${name}\b|\b(?:read|unset|mapfile|readarray|getopts|declare|typeset|local|export)\b[^;&|\n]*(?<![\w$\{])${name}\b`,
   ).test(command);
 }
 

@@ -277,10 +277,11 @@ documented heuristics:
   argument therefore over-trigger — they can never hide a write. A redirect on
   the `cd` itself
   applies before it runs. A tracked directory longer than 1 KiB is treated as
-  unknown. A
-  variable the command sets once, before its first use and in a step nothing
-  skips, to one plain path (`t=.check; cp a "$t/a"`) is read as that path. A
-  `$VAR` in the middle of a target (`out/$f.log`) is not expanded and is
+  unknown. A variable the command sets once, before its first use and in a
+  step nothing skips, to one plain path (`t=.check; cp a "$t/a"`) is read as
+  that path, and the variable of a loop over plain names or globs below the
+  current folder (`for f in src/*.js; do sed -i … "$f"; done`) as one of them,
+  inside the loop. A `$VAR` in the middle of a target (`out/$f.log`) is not expanded and is
   checked as written. Any target under `~/.kubic` (session state,
   `posture.json`, `approvals.json`) — including a `write`/`edit` path —
   raises outside-write even when the workspace is the home directory.

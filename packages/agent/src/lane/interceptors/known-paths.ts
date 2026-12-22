@@ -26,6 +26,11 @@ const ASSIGNMENT = new RegExp(
 const MAY_SKIP = /\b(?:if|case|while|until|for|select|function)\b|[(){}]/;
 // Where a chain of `&&` ends, so that what follows runs whatever came before.
 const CHAIN_END = /[;\n]|\|\||(?<![&<>])&(?![&>])/;
+// Programs that start others without this shell's variables.
+const OTHER_ENVIRONMENT =
+  /(?<![\w./-])(?:env|sudo|doas|su|runuser|login|ssh|docker|podman|nerdctl|kubectl|chroot|nsenter|unshare|systemd-run|machinectl)(?![\w./-])/;
+// An escaped character, a double-quoted run, or a single-quoted one (group 1).
+const QUOTED = /\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'([^']*)'/g;
 const MAY_CHANGE =
   /(?<![\w./-])(?:eval|source)(?![\w./-])|(?:^|[;&|\n])[ \t]*\.[ \t]/;
 
@@ -42,20 +47,16 @@ export function belowMade(scratch: string, path: string): boolean {
 }
 
 /** The command with the variables whose value is certain written out. */
-export function withKnownPaths(command: string, scratch?: string): string {
+export function withKnownPaths(command: string, folder?: string): string {
   if (!command.includes('$') || MAY_CHANGE.test(command)) return command;
+  const scratch = isSessionFolder(command) ? folder : undefined;
   const known = new Map<string, string>();
-  if (scratch !== undefined && assignments(command, 'TMPDIR') === 0) {
-    known.set('TMPDIR', scratch);
-  }
+  if (scratch !== undefined) known.set('TMPDIR', scratch);
   for (const step of command.matchAll(ASSIGNMENT)) {
     const name = step[2] ?? '';
     const plain = step[5];
     if (plain === undefined && scratch === undefined) continue;
     if (name === 'TMPDIR' || !isCertain(command, name, step)) continue;
-    // In single quotes `$t` is a folder of that name. Written out as a longer
-    // path it would leave `..` more room than it has.
-    if (plain?.includes('/') && isQuoted(command, name)) continue;
     known.set(name, plain ?? join(scratch ?? '', `${MADE}${name}`));
   }
   if (known.size === 0) return command;
@@ -66,8 +67,24 @@ export function withKnownPaths(command: string, scratch?: string): string {
   );
 }
 
+// `$TMPDIR` is the session's folder only where the command does nothing with
+// the name but use it, and in this shell: set, unset, read into or left out
+// for another program, it may be empty, and `$TMPDIR/a` begins at the root.
+function isSessionFolder(command: string): boolean {
+  return (
+    !/(?<!\$|\$\{)\bTMPDIR\b/.test(command) &&
+    !OTHER_ENVIRONMENT.test(command) &&
+    !isQuoted(command, 'TMPDIR')
+  );
+}
+
+// In single quotes another shell expands the variable, or none does.
 function isQuoted(command: string, name: string): boolean {
-  return new RegExp(String.raw`'[^']*\$\{?${name}\b`).test(command);
+  const use = new RegExp(String.raw`\$\{?${name}\b`);
+  for (const [, single] of command.matchAll(QUOTED)) {
+    if (single !== undefined && use.test(single)) return true;
+  }
+  return false;
 }
 
 function isCertain(
@@ -76,7 +93,7 @@ function isCertain(
   step: RegExpExecArray,
 ): boolean {
   const before = command.slice(0, step.index);
-  if (MAY_SKIP.test(before)) return false;
+  if (MAY_SKIP.test(before) || isQuoted(command, name)) return false;
   if (assignments(command, name) !== 1) return false;
   const uses = [
     ...command.matchAll(new RegExp(String.raw`\$\{?${name}\b`, 'g')),

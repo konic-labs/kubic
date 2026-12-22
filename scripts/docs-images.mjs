@@ -27,6 +27,7 @@ export const SHOTS = {
     'session-tree.svg': 'tui/session-tree.svg',
     'palette.svg': 'tui/palette.svg',
   },
+  wide: { 'running.svg': 'tui/rail.svg' },
 };
 
 // What scripts/art/art.py draws into docs/assets/readme.

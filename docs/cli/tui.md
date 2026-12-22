@@ -236,23 +236,7 @@ session.
 A terminal of at least 150 columns and 24 rows shows a rail to the right of the
 transcript, from the first prompt on:
 
-```text
-│  NOW
-│  ◆ npm test · 3s
-│  then: say so in the README too
-│
-│  FILES  this session
-│  src/slug.js                         +2
-│  src/tags.js                     +5 −12
-│  ^O review   /undo last turn
-│
-│  CONTEXT
-│  ━━─────────────────────────────────   3%
-│  6.1k of 200k tokens
-│
-│  SPEND
-│  $0.020 this session
-```
+![A wide terminal while a command runs: the transcript on the left, and the rail on the right with the running command, the queued prompt, one changed file, the context gauge and the cost.](../assets/tui/rail.svg)
 
 - **NOW**: the calls that run, with their time, and the next queued prompt.
 - **FILES**: each file that is not as the session found it, with the lines

@@ -62,6 +62,7 @@ export function installPolicy(input: PolicyInput): InstalledPolicy {
     classes: posture.classes,
     interceptors: {
       workspace: input.workspace,
+      ...(input.scratch === undefined ? {} : { scratch: input.scratch }),
       shell: posture.classes.shell,
       network: posture.classes.network,
       approve: ask,

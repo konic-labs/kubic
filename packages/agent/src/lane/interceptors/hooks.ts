@@ -309,7 +309,7 @@ function shellGuardHook(
           typeof call.arguments.command === 'string'
             ? call.arguments.command
             : '';
-        if (isDestructive(command, options.workspace)) {
+        if (isDestructive(command, options.workspace, options.scratch)) {
           return block(`destructive command blocked: ${command}`);
         }
         // A domain-less `allowlist` allows nothing: it is

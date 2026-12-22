@@ -188,7 +188,7 @@ Changes to running infrastructure: `kubectl apply/create/delete/rollout/patch/re
 
 ### `outside-write`
 
-A write outside the workspace in bash: any redirect target (`>`, `>>`, `2>`, `&>`, `&>>`, `>|`, `>& file` — every one in the command, not only the first), and the paths the shell writers name (listed below, under the heuristics). A delete outside the workspace (`rm`, `rmdir`, `find -delete`) raises `destructive-shell` instead. The session's folder for temporary files does not raise: `$TMPDIR/…`, and what `t=$(mktemp)` or `t=$(mktemp -d)` made (see [temporary files](tools.md#temporary-files)). A path in `/tmp` itself does. The `write` and `edit` tools never write outside the workspace: such a path is refused by name before any ask — with approvals off and `autoApprove` too — so no card offers an allow the call could not honour, and a change outside the workspace goes through bash. A `write`/`edit` path under `~/.kubic` still raises `outside-write` when the workspace is the home directory.
+A write outside the workspace in bash: any redirect target (`>`, `>>`, `2>`, `&>`, `&>>`, `>|`, `>& file` — every one in the command, not only the first), and the paths the shell writers name (listed below, under the heuristics). A delete outside the workspace (`rm`, `rmdir`, `find -delete`) raises `destructive-shell` instead. The session's folder for temporary files does not raise: `$TMPDIR/…`, and what `t=$(mktemp)` or `t=$(mktemp -d)` made (see [temporary files](tools.md#temporary-files)); a delete there does not raise `destructive-shell` either, except a recursive one below a `mktemp` variable, which would start at the root if `mktemp` had failed. A path in `/tmp` itself does raise. The `write` and `edit` tools never write outside the workspace: such a path is refused by name before any ask — with approvals off and `autoApprove` too — so no card offers an allow the call could not honour, and a change outside the workspace goes through bash. A `write`/`edit` path under `~/.kubic` still raises `outside-write` when the workspace is the home directory.
 
 ### `privilege-escalation`
 
@@ -279,6 +279,8 @@ documented heuristics:
   the `cd` itself
   applies before it runs. A tracked directory longer than 1 KiB is treated as
   unknown. A
+  variable the command sets once, before its first use and in a step nothing
+  skips, to one plain path (`t=.check; cp a "$t/a"`) is read as that path. A
   `$VAR` in the middle of a target (`out/$f.log`) is not expanded and is
   checked as written. Any target under `~/.kubic` (session state,
   `posture.json`, `approvals.json`) — including a `write`/`edit` path —

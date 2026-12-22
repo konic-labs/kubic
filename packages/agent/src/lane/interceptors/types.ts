@@ -10,7 +10,13 @@ export interface PolicyInterceptorOptions {
   // workspace. Only the `read` tool may open a path inside one; write,
   // edit, ls, find and grep keep re-rooting every outside path.
   readRoots?: readonly string[];
-  isDestructive?: (command: string, workspace: string) => boolean;
+  isDestructive?: (
+    command: string,
+    workspace: string,
+    scratch?: string,
+  ) => boolean;
+  // The session's folder for temporary files: a delete in it is no loss.
+  scratch?: string;
   // Approval decider. Consulted for every
   // call first: denials block; approvals let the call
   // through. Only challenged approvals (a real capability was raised and

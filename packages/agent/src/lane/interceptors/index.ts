@@ -45,6 +45,7 @@ export { commandLead, commandWord } from './command-words.js';
 export { confinePath, isInsideRoot } from './confine.js';
 export { defaultIsDestructive } from './detectors.js';
 export { policyInterceptorHooks } from './hooks.js';
+export { withKnownPaths } from './known-paths.js';
 export { isNetworkCommand } from './network.js';
 export { redactReason, redactSecrets } from './redact.js';
 export type {

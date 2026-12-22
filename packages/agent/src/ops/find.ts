@@ -1,16 +1,15 @@
 // Find operation.
-// Recursive walk over the seam with substring/type filters and a result
-// cap. replay:"safe" — searching has no side effects.
+// Recursive walk over the seam with name/type filters and a result cap. replay:"safe" — searching has no side effects.
 
 import { refuseLinkEscape } from './links.js';
+import { pathMatcher } from './path-matcher.js';
 import type { OpContext, Operation, ToolInvocation } from './types.js';
 import { OpError } from './types.js';
 import {
+  searchTree,
   WALK_MAX_DEPTH,
   WALK_MAX_ENTRIES,
-  walkCapNotice,
-  walkDepthNotice,
-  walkFiles,
+  walkNotice,
 } from './walk.js';
 
 export const FIND_DEFAULT_MAX = 100;
@@ -26,7 +25,7 @@ export interface FindResult {
   root: string;
   paths: string[];
   truncated: boolean;
-  /** Present when a cap (walk or maxResults) stopped the listing. */
+  /** Names the cap that stopped the listing, or the filter nothing passed. */
   notice?: string;
 }
 
@@ -83,36 +82,35 @@ export const findOperation: Operation<FindArgs, FindResult> = {
   name: 'find',
   // Walk rules and caps, stated so a skipped or cut listing is
   // never mistaken for "nothing there".
-  description: `Find files and directories recursively under root (default "."), filtered by nameContains (substring) and type ("file" or "dir"). Returns at most maxResults entries (default 100) and says when the list was cut. The walk skips .git, node_modules and paths a .gitignore excludes, and never follows or lists symlinks; it visits at most ${WALK_MAX_ENTRIES} entries and ${WALK_MAX_DEPTH} directory levels, and the result's notice names the cap that stopped it.`,
+  description: `Find files and directories recursively under root (default "."), filtered by nameContains (a substring such as "config", or a glob such as "*.test.ts" or "src/**/*.ts") and type ("file" or "dir"). root may also name one file. Returns at most maxResults entries (default 100) and says when the list was cut. The walk skips .git, node_modules and paths a .gitignore excludes, and never follows or lists symlinks; it visits at most ${WALK_MAX_ENTRIES} entries and ${WALK_MAX_DEPTH} directory levels, and the result's notice names the cap that stopped it.`,
   replay: 'safe',
   validateArgs: validateFindArgs,
   execute: async (_inv: ToolInvocation, args: FindArgs, ctx: OpContext) => {
     const root = args.root ?? '.';
     refuseLinkEscape(ctx, 'find', root);
     const max = args.maxResults ?? FIND_DEFAULT_MAX;
-    const walk = walkFiles(ctx.env.fs, root);
+    const wanted = args.nameContains
+      ? pathMatcher(args.nameContains, 'name')
+      : undefined;
     const paths: string[] = [];
-    let truncated = walk.hitCap || walk.hitDepth;
-    let notice = walk.hitCap
-      ? walkCapNotice(walk.capAt)
-      : walk.hitDepth
-        ? walkDepthNotice(walk.depthAt)
-        : undefined;
-    for (const entry of walk.entries) {
-      if (args.type === 'file' && entry.isDirectory) continue;
-      if (args.type === 'dir' && !entry.isDirectory) continue;
-      if (
-        args.nameContains &&
-        !entry.path.split('/').pop()?.includes(args.nameContains)
-      )
-        continue;
-      if (paths.length >= max) {
-        truncated = true;
-        notice ??= `result cap ${max} reached (maxResults); results may be incomplete`;
-        break;
-      }
-      paths.push(entry.path);
-    }
+    let overCap = false;
+    const end = await searchTree('find', root, ctx, (entry) => {
+      if (args.type === 'file' && entry.isDirectory) return true;
+      if (args.type === 'dir' && !entry.isDirectory) return true;
+      if (wanted !== undefined && !wanted(entry.path)) return true;
+      overCap = paths.length >= max;
+      if (!overCap) paths.push(entry.path);
+      return !overCap;
+    });
+    const cut = overCap
+      ? `result cap ${max} reached (maxResults); results may be incomplete`
+      : walkNotice(end);
+    const truncated = cut !== undefined;
+    const notice =
+      cut ??
+      (paths.length === 0 && wanted !== undefined
+        ? `nothing under ${root} matches nameContains "${args.nameContains}"`
+        : undefined);
     return { root, paths, truncated, notice };
   },
 };

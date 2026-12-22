@@ -27,6 +27,13 @@ describe('gitignore-subset matcher', () => {
     expect(ignored('**/foo.txt\n', 'a/foo.txt.bak')).toBe(false);
   });
 
+  it('treats a mid-pattern /**/ as zero or more directories', () => {
+    expect(ignored('a/**/b.txt\n', 'a/b.txt')).toBe(true);
+    expect(ignored('a/**/b.txt\n', 'a/x/y/b.txt')).toBe(true);
+    expect(ignored('a/**/b.txt\n', 'a/xb.txt')).toBe(false);
+    expect(ignored('a/**/b.txt\n', 'c/a/b.txt')).toBe(false);
+  });
+
   it('applies a dirOnly rule to directories, never to a file of the same name', () => {
     expect(ignored('build/\n', 'build', true)).toBe(true);
     expect(ignored('build/\n', 'build', false)).toBe(false);

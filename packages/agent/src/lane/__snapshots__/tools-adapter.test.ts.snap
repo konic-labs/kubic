@@ -65,11 +65,11 @@ exports[`kubicToolsToPiTools > find: schema snapshot 1`] = `
       "type": "integer",
     },
     "nameContains": {
-      "description": "Only entries whose name contains this substring.",
+      "description": "Only entries whose name contains this text, or matches it as a glob ("*.test.ts", "src/**/*.ts").",
       "type": "string",
     },
     "root": {
-      "description": "Directory to search from (default ".").",
+      "description": "Directory or file to search (default ".").",
       "minLength": 1,
       "type": "string",
     },
@@ -264,7 +264,7 @@ exports[`kubicToolsToPiTools > grep: schema snapshot 1`] = `
   "additionalProperties": false,
   "properties": {
     "include": {
-      "description": "Only files whose path contains this substring (not a glob), e.g. ".ts".",
+      "description": "Only files whose path matches this glob ("*.ts", "src/**/*.{ts,tsx}"), or contains this text when it has no glob character.",
       "type": "string",
     },
     "maxMatches": {
@@ -278,7 +278,7 @@ exports[`kubicToolsToPiTools > grep: schema snapshot 1`] = `
       "type": "string",
     },
     "root": {
-      "description": "Directory to search from (default ".").",
+      "description": "Directory or file to search (default ".").",
       "minLength": 1,
       "type": "string",
     },

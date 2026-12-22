@@ -1,7 +1,7 @@
 // Grep bounds on the node seam: a match on a huge line
 // must not flood the context, binary files must not be searched, an
 // oversized file must be skipped WITHOUT being read, and the whole result
-// must fit a byte budget. include stays a documented substring test.
+// must fit a byte budget. include is a glob or a substring, and says so.
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -85,17 +85,13 @@ describe('grep bounds', () => {
     const base = new NodeExecutionEnv(root);
     const reads: string[] = [];
     const fs = Object.create(base.fs) as FileSystem;
-    const statOf = base.fs.stat.bind(base.fs);
+    const statOf = base.fs.lstat?.bind(base.fs) ?? base.fs.stat;
     // Stats seam: the file is over the bound without the test allocating it.
-    fs.stat = (path: string) =>
-      path === 'huge.txt'
-        ? {
-            isFile: true,
-            isDirectory: false,
-            size: GREP_MAX_FILE_BYTES + 1,
-            mode: 0o644,
-          }
-        : statOf(path);
+    fs.lstat = (path: string) => ({
+      isSymbolicLink: false,
+      ...statOf(path),
+      ...(path === 'huge.txt' ? { size: GREP_MAX_FILE_BYTES + 1 } : {}),
+    });
     fs.readFile = (path: string) => {
       reads.push(path);
       return base.fs.readFile(path);
@@ -157,13 +153,15 @@ describe('grep bounds', () => {
     expect(bytes).toBeLessThanOrEqual(GREP_RESULT_MAX_BYTES);
   });
 
-  it('documents include as a substring test in the description and the schema', () => {
-    expect(OPERATIONS.grep.description).toContain('substring (not a glob)');
+  it('documents both forms of include in the description and the schema', () => {
+    expect(OPERATIONS.grep.description).toContain(
+      'a glob ("*.ts", "src/**/*.{ts,tsx}")',
+    );
     const schema = OPERATION_PARAMETERS.grep as unknown as {
       properties: { include: { description: string } };
     };
     expect(schema.properties.include.description).toContain(
-      'substring (not a glob)',
+      'matches this glob ("*.ts", "src/**/*.{ts,tsx}")',
     );
   });
 });

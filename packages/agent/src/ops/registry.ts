@@ -126,10 +126,11 @@ export const OPERATION_PARAMETERS: { readonly [N in OperationName]: Schema } = {
     ),
   }),
   find: obj({
-    root: opt(nonEmpty('Directory to search from (default ".").')),
+    root: opt(nonEmpty('Directory or file to search (default ".").')),
     nameContains: opt(
       str({
-        description: 'Only entries whose name contains this substring.',
+        description:
+          'Only entries whose name contains this text, or matches it as a glob ("*.test.ts", "src/**/*.ts").',
       }),
     ),
     type: opt(
@@ -145,11 +146,11 @@ export const OPERATION_PARAMETERS: { readonly [N in OperationName]: Schema } = {
     pattern: nonEmpty(
       'JavaScript regular expression, matched against each line.',
     ),
-    root: opt(nonEmpty('Directory to search from (default ".").')),
+    root: opt(nonEmpty('Directory or file to search (default ".").')),
     include: opt(
       str({
         description:
-          'Only files whose path contains this substring (not a glob), e.g. ".ts".',
+          'Only files whose path matches this glob ("*.ts", "src/**/*.{ts,tsx}"), or contains this text when it has no glob character.',
       }),
     ),
     maxMatches: opt(

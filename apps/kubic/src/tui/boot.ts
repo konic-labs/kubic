@@ -506,6 +506,8 @@ export function cachedSummaries(
 // walks once; a failed walk lists nothing.
 /** @internal */
 export const FILE_LIST_TTL_MS = 2000;
+// The list is built on a keystroke, so it stops well before a search would.
+const FILE_LIST_MAX_ENTRIES = 10_000;
 
 /** @internal */
 export function workspaceFileLister(
@@ -517,7 +519,7 @@ export function workspaceFileLister(
   return () => {
     if (now() - at < FILE_LIST_TTL_MS) return cached;
     try {
-      cached = walkFiles(env.fs, '.')
+      cached = walkFiles(env.fs, '.', FILE_LIST_MAX_ENTRIES)
         .entries.filter((entry) => !entry.isDirectory)
         .map((entry) => entry.path)
         .sort();

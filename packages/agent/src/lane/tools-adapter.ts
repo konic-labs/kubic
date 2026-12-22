@@ -287,13 +287,15 @@ export function renderGrepText(result: GrepResult): string {
   if ((result.skippedOversized ?? 0) > 0) {
     flags.push(`${result.skippedOversized} oversized file(s) skipped`);
   }
-  const cut =
-    flags.length === 0
+  // An empty result says what it covers, so "nothing found" is not mistaken
+  // for "nothing searched".
+  const files =
+    count > 0 || result.searched === undefined
       ? ''
-      : `, ${flags.join(', ')}${
-          result.notice === undefined ? '' : `: ${result.notice}`
-        }`;
-  const head = `[grep /${result.pattern}/: ${count} ${count === 1 ? 'match' : 'matches'}${cut}]\n`;
+      : ` in ${result.searched} ${result.searched === 1 ? 'file' : 'files'}`;
+  const cut = flags.map((flag) => `, ${flag}`).join('');
+  const notice = result.notice === undefined ? '' : `: ${result.notice}`;
+  const head = `[grep /${result.pattern}/: ${count} ${count === 1 ? 'match' : 'matches'}${files}${cut}${notice}]\n`;
   return (
     head +
     result.matches

@@ -135,6 +135,15 @@ src/b.ts:3: // TODO remove
   `not_a_repo`, `symlink_escape`, `tool_failed` (and `unknown_tool` /
   `internal`).
 
+## Paths outside the workspace
+
+The file tools work inside the workspace. A path written as if the workspace
+were the root (`/src/a.ts`) is read as `src/a.ts` when that exists. For any
+other outside path, `read`, `ls`, `grep` and `find` answer `error
+invalid_args: read: /etc/hosts is outside the workspace, where the file tools
+do not reach; bash can read it`, so the model does not go looking for a file
+it believes is missing.
+
 ## Symlinks
 
 Reads follow a link only while it stays in the workspace: `read`, `ls`, and
@@ -313,10 +322,10 @@ lower case alike, and the header then shows the pattern as `/retry/i`.
   it —
   `[kubic: N leading chars dropped — full output: <path>]` — with the same
   path on `BashResult.spillPath` (`stdout`'s spill when both streams were
-  clipped; each stream's own header names its own file). Read it back through
-  the shell — `bash cat <path>`, or `tail`/`sed` for a window — because
-  `read` is confined to the workspace and the spill lives in the session
-  directory (outside it). The file holds the
+  clipped; each stream's own header names its own file). `read` opens it with
+  `offset` and `limit`, and `grep` searches it with the path as `root`: the
+  session's own spill files are the one place outside the workspace, besides
+  its skills, that the file tools reach. The file holds the
   stream up to the seam's 10 MiB per-stream cap and is removed with the
   session (`kubic sessions prune`); it is created `0600`, because a command's
   output can carry secrets. A run that injected no sink (tests, a

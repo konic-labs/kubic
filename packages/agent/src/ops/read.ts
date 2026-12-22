@@ -4,7 +4,7 @@
 
 import { StringDecoder } from 'node:string_decoder';
 import type { FileSystem } from '@kubic/exec/env';
-import { refuseLinkEscape } from './links.js';
+import { notFound, refuseLinkEscape } from './links.js';
 import type { OpContext, Operation, ToolInvocation } from './types.js';
 import { OpError } from './types.js';
 
@@ -337,6 +337,14 @@ function readWindowed(
   };
 }
 
+// The seam refused the path: it is outside the workspace.
+function isEscape(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    err.message.startsWith('path escapes cwd confinement')
+  );
+}
+
 // Name the real failure: only a missing path is `not_found`.
 // A directory or a permission refusal gets its own code, a cwd-confinement
 // escape is the caller's argument, and anything else propagates unchanged
@@ -356,11 +364,8 @@ export function readFailure(err: unknown, path: string): unknown {
   if (code === 'EACCES' || code === 'EPERM') {
     return new OpError('permission_denied', `read: permission denied: ${path}`);
   }
-  if (
-    err instanceof Error &&
-    err.message.startsWith('path escapes cwd confinement')
-  ) {
-    return new OpError('invalid_args', `read: ${err.message}`);
+  if (isEscape(err)) {
+    return new OpError('invalid_args', `read: ${(err as Error).message}`);
   }
   return err;
 }
@@ -379,7 +384,9 @@ export const readOperation: Operation<ReadArgs, ReadResult> = {
     try {
       view = readWindowed(ctx.env.fs, args.path, offset, span);
     } catch (err) {
-      throw readFailure(err, args.path);
+      throw isEscape(err)
+        ? notFound(ctx, 'read', 'file', args.path)
+        : readFailure(err, args.path);
     }
     if (view.binary !== undefined) {
       // Structured refusal: no bytes reach the content, and

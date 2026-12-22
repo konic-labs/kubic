@@ -14,7 +14,7 @@ import {
   type ModelThinkingLevel,
   type Registry,
 } from '../pi-boundary.js';
-import { createSessionSpillSink } from '../spill.js';
+import { createSessionSpillSink, sessionSpillDir } from '../spill.js';
 import type { OperationKillRegistry } from './abort.js';
 import type { LaneBootOptions } from './boot.js';
 import { policyInterceptorHooks } from './interceptors/index.js';
@@ -32,15 +32,21 @@ export function defaultModelId(model: {
   return `${model.provider}/${model.id}`;
 }
 
+// What the model is told to read by an absolute path outside the workspace:
+// its skills, and the session's saved command output.
+function laneReadRoots(options: LaneBootOptions): string[] {
+  return [
+    ...(options.skillReadRoots ?? []),
+    sessionSpillDir(options.session.dir),
+  ];
+}
+
 export function toolContextFor(
   options: LaneBootOptions,
   kills: OperationKillRegistry,
 ): KubicToolContext {
   return {
-    env:
-      options.skillReadRoots === undefined
-        ? options.env
-        : withReadRoots(options.env, options.skillReadRoots),
+    env: withReadRoots(options.env, laneReadRoots(options)),
     sessionId: options.sessionId,
     agentId: options.agentId,
     kills,
@@ -142,14 +148,18 @@ export function installPolicyExtensions(
         name: 'kubic.policy',
         hooks: policyInterceptorHooks({
           ...options.policy.interceptors,
-          ...(options.skillReadRoots === undefined
-            ? {}
-            : {
-                readRoots: [
-                  ...(options.policy.interceptors.readRoots ?? []),
-                  ...options.skillReadRoots,
-                ],
-              }),
+          readRoots: [
+            ...(options.policy.interceptors.readRoots ?? []),
+            ...laneReadRoots(options),
+          ],
+          exists: (path) => {
+            try {
+              options.env.fs.stat(path);
+              return true;
+            } catch {
+              return false;
+            }
+          },
         }),
       }),
     );

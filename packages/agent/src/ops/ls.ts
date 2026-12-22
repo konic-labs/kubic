@@ -1,7 +1,7 @@
 // Ls operation.
 // Thin over ExecutionEnv.fs. replay:"safe" — listing has no side effects.
 
-import { refuseLinkEscape } from './links.js';
+import { notFound, refuseLinkEscape } from './links.js';
 import type { OpContext, Operation, ToolInvocation } from './types.js';
 import { OpError } from './types.js';
 
@@ -68,7 +68,7 @@ export const lsOperation: Operation<LsArgs, LsResult> = {
     try {
       names = ctx.env.fs.listDir(path);
     } catch {
-      throw new OpError('not_found', `ls: no such directory: ${path}`);
+      throw notFound(ctx, 'ls', 'directory', path);
     }
     // Code-unit order: deterministic across locales, unlike localeCompare.
     names.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));

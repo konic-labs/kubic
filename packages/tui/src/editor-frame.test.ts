@@ -173,6 +173,15 @@ describe('working line (mid-turn frame)', () => {
     expect(line).not.toContain('tools');
   });
 
+  it('says the turn waits for you, and offers no key the card took', () => {
+    const line = renderWorkingLine(
+      plain,
+      { elapsedMs: 12_000, tools: 1, waiting: true },
+      120,
+    );
+    expect(line).toMatch(/^ ◆ Waiting for you · 0:12 · 1 tool *$/);
+  });
+
   it('drops the keys before the facts when narrow', () => {
     const info = { elapsedMs: 72_000, tools: 1 } as const;
     expect(renderWorkingLine(plain, info, 60)).toContain('esc interrupt');

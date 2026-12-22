@@ -251,6 +251,13 @@ function compactionSummaryOf(text: string): string {
     .trim();
 }
 
+// pi-durable closes a result that carries diagnostics (a refusal, a fault, a
+// cut output) with one more text part, its lines inside <harness> tags
+// (`harness/tool.js`'s renderDiagnostics). The tags are for the model.
+function unwrapNotes(text: string): string {
+  return /^<harness>\n([\s\S]*)\n<\/harness>$/u.exec(text)?.[1] ?? text;
+}
+
 // The display record a file change put in the result's details.
 // Its text is file content — untrusted like every other lane string — so
 // each row is sanitized after its `+12 ` / `-12 ` / ` 12 ` prefix (tabs then
@@ -401,6 +408,7 @@ function buildCells(entry: LaneEntryLike): TranscriptEntry[] {
     const text = parts
       .map(textOf)
       .filter((t) => t !== undefined)
+      .map((t, index, all) => (index === all.length - 1 ? unwrapNotes(t) : t))
       .map(truncate)
       .filter((t) => t !== '')
       .join('\n');

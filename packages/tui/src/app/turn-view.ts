@@ -108,6 +108,7 @@ export class TurnView {
       output += row.usage.output;
     }
     return {
+      ...(this.core.approvalSurface.isShowing() ? { waiting: true } : {}),
       ...(rows.length === 0 ? {} : { input, output }),
       tools: this.toolCells - this.turnToolsBase,
       interruptKey: keyCap(this.core.keys.label('app.cancel')),
@@ -116,21 +117,31 @@ export class TurnView {
 
   toolStateOf(toolCallId: string): ToolCallState | undefined {
     const time = this.toolTimes.get(toolCallId);
-    if (time === undefined) return undefined;
+    // The ask comes before the lane reports the call as running.
+    if (this.core.approvalSurface.pending()?.toolCallId === toolCallId) {
+      return { waiting: true };
+    }
+    if (time?.running !== true) {
+      return {
+        ...(time?.durationMs === undefined
+          ? {}
+          : { durationMs: time.durationMs }),
+        idle: this.busy && time === undefined ? 'queued' : 'unfinished',
+      };
+    }
     return {
-      ...(time.durationMs === undefined ? {} : { durationMs: time.durationMs }),
-      ...(time.running ? { runningMs: Date.now() - time.seenAt } : {}),
-      ...(time.running && this.waitingToolCallId() === toolCallId
-        ? { waiting: true }
-        : {}),
+      runningMs: Date.now() - time.seenAt,
+      ...(this.waitingToolCallId() === toolCallId ? { waiting: true } : {}),
     };
   }
 
-  // The call an approval holds: the newest running call of the asking tool
-  // (the lane runs one challenged call at a time).
+  // The call held by an ask that names none: the newest running call of the
+  // asking tool (the lane runs one challenged call at a time).
   private waitingToolCallId(): string | undefined {
     const request = this.core.approvalSurface.pending();
-    if (request === undefined) return undefined;
+    if (request === undefined || request.toolCallId !== undefined) {
+      return undefined;
+    }
     let found: string | undefined;
     for (const [id, time] of this.toolTimes) {
       if (time.running && time.toolName === request.toolName) found = id;

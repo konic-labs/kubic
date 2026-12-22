@@ -137,10 +137,13 @@ removed rather than executed by your terminal.
 #### Tool cards
 
 Each tool call is one card: a header with its state (`●` green when done, red
-when failed; the accent spinner and `running · 3.00s` while it runs; `◆ …
-waiting for approval` while an approval holds it), the tool name and its
-target (the command or path), and on the right the outcome (`✓ exit 0` or
-`✕ exit 1`, `truncated` when the output was clipped) and the duration. Then
+when failed; the accent spinner and `running · 3.00s` while it runs; `○ …
+queued` until its turn comes, since calls run one at a time; `◆ … waiting for
+you` while an approval holds it; `○ … not finished` when its turn ended
+first), the tool name and its target (the command or path), and on the right
+the outcome (`✓ exit 0` or `✕ exit 1`, `truncated` when the output was
+clipped) and the duration. A call that was refused reads `✕ denied` (an
+approval) or `✕ blocked` (a policy guard) with the reason under it. Then
 up to five body lines behind a `│` gutter (for a failure the error lines
 first, for a test run its tally, `tests 4 · pass 3 · fail 1`) and a `└ +35
 lines   ^X expand` footer.
@@ -181,8 +184,10 @@ The row above the editor, which the rest of this page calls the footer,
 carries a command's reply, a refusal, a turn's outcome (`cancelled`, `error:
 …`), retry and compaction activity, and while a turn runs the working line:
 `⠹ Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools … esc interrupt   ⏎ queue a
-message` (tokens once a usage row has reported them). It takes no row when it
-has nothing to say, and wraps to at most two rows.
+message` (tokens once a usage row has reported them). While an approval holds
+the turn it reads `◆ Waiting for you · 0:12 …` and names no key, because the
+card has them. It takes no row when it has nothing to say, and wraps to at
+most two rows.
 
 While the model provider retries a transient error the line reads `⟳ retrying
 · attempt <n> — <error>`, and while the context compacts, `⟳ compacting
@@ -245,7 +250,8 @@ shows its real key and an unbound one is not hinted:
   … ^C ^C quit` (`⇧⏎ newline` on terminals that report Shift+Enter).
 - While a turn runs: `esc interrupt  ⏎ queue  alt+⏎ steer  ^X expand output
   ^P palette … ^C ^C quit`.
-- With an approval pending: its allow and deny keys.
+- With an approval pending: `PgUp read transcript … ^C ^C quit`; the card names
+  the keys that answer it.
 - With the palette open: `↑↓ move  ⏎ run  tab next group  → details … esc
   close`; with the model picker open: `↑↓ move  ⏎ switch  → expand provider …
   esc keep current`; with another picker or dialog: `↑↓ move  ⏎ select  esc

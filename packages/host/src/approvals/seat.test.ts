@@ -68,6 +68,36 @@ async function runDestructive(
 }
 
 describe('installed policy answer seat', () => {
+  it('names the call it asks about, so the surface can mark its card', async () => {
+    const asked: Array<string | undefined> = [];
+    const installed = installPolicy({
+      workspace: '/fake',
+      answer: async (request) => {
+        asked.push(request.toolCallId);
+        return { approved: true, by: 'allow-once' };
+      },
+    });
+    const lane = await bootFauxLane({
+      policy: {
+        classes: installed.classes,
+        interceptors: installed.interceptors,
+        contributions: installed.contributions,
+      },
+      responses: [
+        fauxToolUse([
+          fauxToolCall('bash', { command: 'rm -rf /tmp/x' }, { id: 'call-7' }),
+        ]),
+        fauxAssistantMessage('done'),
+      ],
+    });
+    try {
+      await lane.run('clean up');
+      expect(asked).toEqual(['call-7']);
+    } finally {
+      await lane.cleanup();
+    }
+  });
+
   it('lets an approving seat resolve the challenged call', async () => {
     const result = await runDestructive(async () => ({
       approved: true,

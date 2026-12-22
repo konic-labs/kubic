@@ -54,6 +54,13 @@ describe('approval card', () => {
       /a {2}allow once {4}\^S {2}allow for session {4}d {2}deny {4}c {2}deny \+ comment {4}\? {2}explain$/,
     );
     expect(lines).toContain(' ┃   esc = deny ');
+    // It joins the keys' row only where the usual gap still fits.
+    for (let width = 100; width < 140; width += 1) {
+      const row = renderApprovalCard(plain, shell, width, base).find((line) =>
+        line.includes('explain'),
+      );
+      expect(row).toMatch(/explain(?: {4,}esc = deny )?$/);
+    }
     expect(lines.at(-1)?.startsWith(' ┗━━')).toBe(true);
     for (const line of lines)
       expect(visibleWidth(line)).toBeLessThanOrEqual(100);

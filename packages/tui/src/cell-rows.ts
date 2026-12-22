@@ -77,6 +77,7 @@ export function toolCardRows(
         : { durationMs: state.durationMs }),
       ...(state?.runningMs === undefined ? {} : { runningMs: state.runningMs }),
       ...(state?.waiting === true ? { waiting: true } : {}),
+      ...(state?.idle === undefined ? {} : { idle: state.idle }),
       expanded,
       expandKey: expandKey(),
     },

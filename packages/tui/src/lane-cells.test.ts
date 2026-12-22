@@ -96,6 +96,31 @@ describe('lane entries to transcript cells', () => {
     ]);
   });
 
+  it('unwraps the harness diagnostics that close a result', () => {
+    const output = (...texts: string[]): string | undefined =>
+      entriesToCells([
+        {
+          id: 'r1',
+          seq: 1,
+          type: 'message',
+          message: {
+            role: 'toolResult',
+            toolCallId: 'c1',
+            isError: true,
+            content: texts.map((text) => ({ type: 'text', text })),
+          },
+        },
+      ])[0]?.markdown;
+    const refusal = '[error] Tool call blocked: not approved: no';
+    expect(output(`<harness>\n${refusal}\n</harness>`)).toBe(refusal);
+    expect(output('partial', '<harness>\n[warn] cut\n</harness>')).toBe(
+      'partial\n[warn] cut',
+    );
+    // Only the closing part is the harness's; a tool's own text stays.
+    const own = '<harness>\nx\n</harness>';
+    expect(output(own, 'after')).toBe(`${own}\nafter`);
+  });
+
   it('unpacks a shell JSON record into its stdout and exit code', () => {
     const record = JSON.stringify({
       command: 'false',

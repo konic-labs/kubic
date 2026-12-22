@@ -14,7 +14,7 @@
 // box, aligned with the text.
 
 import { formatTokens } from '@kubic/core/cli/kit';
-import { FRAME_LIGHT, RETURN_KEY } from '@kubic/core/ui/glyphs';
+import { FRAME_LIGHT, PROSE, RETURN_KEY } from '@kubic/core/ui/glyphs';
 import type { UiTheme } from '@kubic/core/ui/style';
 import { spinnerFrame } from './theme.js';
 import { visibleWidth } from './tui-boundary.js';
@@ -131,12 +131,15 @@ export interface WorkingInfo {
   readonly tools?: number;
   /** The interrupt key's cap (`esc`); empty when unbound. */
   readonly interruptKey?: string;
+  /** An approval holds the turn, and its card owns the keys. */
+  readonly waiting?: boolean;
 }
 
 /**
  * `⠹ Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools     esc interrupt   ⏎ queue
  * a message` — the line above the editor while a turn runs. The keys on the
- * right drop first when the line is narrow.
+ * right drop first when the line is narrow. While an approval holds the turn
+ * it reads `◆ Waiting for you` and names no key: the card has them.
  */
 export function renderWorkingLine(
   ui: UiTheme,
@@ -154,7 +157,15 @@ export function renderWorkingLine(
   if (info.tools !== undefined && info.tools > 0) {
     facts.push(`${info.tools} tool${info.tools === 1 ? '' : 's'}`);
   }
-  const left = `${ui.fg('accent')(` ${spinnerFrame(info.elapsedMs)} `)}${ui.fg('fg1')('Working')}${ui.fg('fg2')(` · ${facts.join(' · ')}`)}`;
+  const waiting = info.waiting === true;
+  const mark = waiting
+    ? ui.fg('warn')(` ${PROSE} `)
+    : ui.fg('accent')(` ${spinnerFrame(info.elapsedMs)} `);
+  const label = waiting
+    ? ui.fg('warn')('Waiting for you')
+    : ui.fg('fg1')('Working');
+  const left = `${mark}${label}${ui.fg('fg2')(` · ${facts.join(' · ')}`)}`;
+  if (waiting) return fitLine(left, w);
   const keys: string[] = [];
   const interrupt = info.interruptKey ?? 'esc';
   if (interrupt !== '') {

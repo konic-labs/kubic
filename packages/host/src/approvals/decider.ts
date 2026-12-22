@@ -307,6 +307,7 @@ async function askSeat(
     key,
     capability,
     toolName: call.toolName,
+    toolCallId: call.toolCallId,
     ...approvalRequestDisplay(call.toolName, capability, call.args),
     ...(preview === undefined ? {} : { preview }),
     ...(editable ? { editable: true } : {}),

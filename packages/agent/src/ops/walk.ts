@@ -23,6 +23,7 @@ import {
   isIgnored,
   parseIgnoreFile,
 } from '@kubic/exec/ignore';
+import { notFound } from './links.js';
 import { type OpContext, OpError } from './types.js';
 
 export const WALK_MAX_DEPTH = 100;
@@ -252,7 +253,7 @@ export async function searchTree(
 ): Promise<WalkEnd> {
   const { fs } = ctx.env;
   if (root !== '.' && statRoot(fs, root) === undefined) {
-    throw new OpError('not_found', `${op}: no such file or directory: ${root}`);
+    throw notFound(ctx, op, 'file or directory', root);
   }
   const walk = walkTree(fs, root);
   let sliceEnds = performance.now() + SLICE_MS;

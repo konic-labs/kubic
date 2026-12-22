@@ -554,7 +554,7 @@ describe('advertised skills outside the workspace stay readable on the tui lane'
     return file;
   }
 
-  it('reads a user skill by its absolute path; an unrelated outside read stays re-rooted', async () => {
+  it('reads a user skill by its absolute path; an unrelated outside read is refused', async () => {
     const home = tempDir('kubic-tui-skill-home-');
     const workspace = tempDir('kubic-tui-skill-ws-');
     const skillFile = writeSkill(join(home, '.agents', 'skills'), 'a');
@@ -602,7 +602,9 @@ describe('advertised skills outside the workspace stay readable on the tui lane'
     const skillRead = results.find((r) => r.text.includes('Body for a.'));
     expect(skillRead?.isError, JSON.stringify(results)).toBe(false);
     expect(results.some((r) => r.text.includes('top secret'))).toBe(false);
-    expect(results.some((r) => r.text.includes('not_found'))).toBe(true);
+    expect(results.some((r) => r.text.includes('outside the workspace'))).toBe(
+      true,
+    );
   });
 });
 

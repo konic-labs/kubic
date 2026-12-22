@@ -132,11 +132,11 @@ describe('read on the unwrapped NodeExecutionEnv', () => {
     expect((acces as OpError).code).toBe('permission_denied');
   });
 
-  it('reports a cwd-confinement escape as invalid_args', async () => {
+  it('names a path outside the workspace for what it is', async () => {
     const err = await failure('../outside.txt');
     expect(err.code).toBe('invalid_args');
     expect(err.message).toBe(
-      'read: path escapes cwd confinement: ../outside.txt',
+      'read: ../outside.txt is outside the workspace, where the file tools do not reach; bash can read it',
     );
     // Only a message that STARTS with the marker is a confinement refusal.
     const other = new Error('boom: path escapes cwd confinement');

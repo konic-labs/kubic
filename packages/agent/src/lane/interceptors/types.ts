@@ -5,11 +5,15 @@ export interface PolicyInterceptorOptions {
   workspace: string;
   shell?: ShellLevel;
   network?: NetworkLevel;
-  // Read-only confinement exception: the directories
-  // (or files) of the skills advertised with absolute paths outside the
-  // workspace. Only the `read` tool may open a path inside one; write,
-  // edit, ls, find and grep keep re-rooting every outside path.
+  // Read-only confinement exception: the directories (or files) named to the
+  // model with absolute paths outside the workspace — its skills, and the
+  // session's saved command output. `read`, `ls`, `find` and `grep` may look
+  // inside one; `write` and `edit` re-root every outside path.
   readRoots?: readonly string[];
+  // Whether a workspace path exists. With it, a read-shaped call is re-rooted
+  // only onto something that is there; any other outside path goes on
+  // unchanged, for the tool to refuse by its own name.
+  exists?: (path: string) => boolean;
   isDestructive?: (command: string, workspace: string) => boolean;
   // Approval decider. Consulted for every
   // call first: denials block; approvals let the call

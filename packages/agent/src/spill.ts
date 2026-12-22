@@ -27,6 +27,11 @@ export interface SpillSink {
   write(stream: 'stdout' | 'stderr', content: string): string;
 }
 
+/** Where a session keeps its spill files. */
+export function sessionSpillDir(sessionDir: string): string {
+  return join(sessionDir, SPILL_DIR_NAME);
+}
+
 /**
  * A sink writing `<sessionDir>/spill/<n>-<stream>-<pid>.log`, one file per
  * clipped stream, created 0600 (a command's output can carry secrets, and a
@@ -44,7 +49,7 @@ export function createSessionSpillSink(
   sessionDir: string,
   bridge: FileBridge = createNodeFileBridge('/'),
 ): SpillSink {
-  const dir = join(sessionDir, SPILL_DIR_NAME);
+  const dir = sessionSpillDir(sessionDir);
   let seq = highestSpillIndex(bridge, dir);
   return {
     write(stream: 'stdout' | 'stderr', content: string): string {

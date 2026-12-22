@@ -85,11 +85,11 @@ export function effectiveKeepRecentTokens(
 }
 
 // The system entry of Kubic's default boot, in pi-ai's estimate: the
-// prompt section plus the 18 default tool declarations (about 3200 tokens).
+// prompt section plus the 18 default tool declarations (about 3400 tokens).
 // The room estimate below and `kubic doctor` use it; a test pins it to the
 // real boot, so a prompt or tool-set change moves the figure with it.
 /** @internal */
-export const SYSTEM_ENTRY_ESTIMATE = 3249;
+export const SYSTEM_ENTRY_ESTIMATE = 3401;
 
 // A planning figure for one summary, in estimated tokens. Pi's own budget for a
 // summary is 0.8 of the reserve; a typical summary is far shorter.

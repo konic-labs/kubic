@@ -139,18 +139,18 @@ or left out because its directory is untrusted is named on stderr
 
 Every skill
 advertised in the `<skills>` block names its absolute `<filePath>`. Paths
-outside the workspace are normally re-rooted under it, so one narrow,
-read-only exception applies to exactly the advertised skills that live
+outside the workspace are normally refused, so one narrow, read-only
+exception applies to exactly the advertised skills that live
 outside the cwd: user skills (`~/.pi/agent/skills`, `~/.agents/skills`),
 trusted project skills (the cwd up to the repository top level — the cwd
 alone outside a repository, and a user root is never relabelled `project`),
 and explicit `--skill` paths. For a
 `SKILL.md`, `read` may open anything inside that skill's own directory
-(so the skill's relative references resolve); a flat skill file opens
-only itself. Nothing else changes: `write`, `edit`, `ls`, `find` and
-`grep` still re-root every outside path, any other outside `read` is
-still re-rooted, and skills hidden from the model
-(`disable-model-invocation`) open nothing. `kubic tui` applies the same
+(so the skill's relative references resolve), and `ls`, `find` and `grep`
+may look there; a flat skill file opens only itself. Nothing else changes:
+`write` and `edit` stay inside the workspace, any other outside path is
+[refused by name](tools.md#paths-outside-the-workspace), and skills hidden
+from the model (`disable-model-invocation`) open nothing. `kubic tui` applies the same
 rule.
 
 ### Piped input

@@ -326,7 +326,31 @@ describe('policyInterceptorHooks on a real harness', () => {
       '/work/home/u/.agents/skills/a/SKILL.md',
       '/work/home/u/.agents/skills/a/SKILL.md',
       '/work/etc/passwd',
-      '/work/home/u/.agents/skills/a',
+      '/home/u/.agents/skills/a',
+    ]);
+  });
+
+  it('re-roots a look only onto something that is there', async () => {
+    const booted = await boot({
+      calls: [
+        { name: 'read', args: { path: '/src/a.ts' } },
+        { name: 'read', args: { path: '/etc/passwd' } },
+        { name: 'ls', args: { path: '/etc' } },
+        { name: 'write', args: { path: '/etc/passwd', content: 'x' } },
+      ],
+      policy: {
+        workspace: '/work',
+        exists: (path) => path === '/work/src/a.ts',
+      },
+    });
+    await drive(booted);
+    expect(booted.world.calls.map((call) => call.args.path)).toEqual([
+      '/work/src/a.ts',
+      // Unchanged: the tool refuses these by the name the model used.
+      '/etc/passwd',
+      '/etc',
+      // A write is always confined.
+      '/work/etc/passwd',
     ]);
   });
 

@@ -340,8 +340,16 @@ function shellGuardHook(
   });
 }
 
+// The tools that only look, and the argument that says where.
+const READ_PATHS: Record<string, 'path' | 'root'> = {
+  read: 'path',
+  ls: 'path',
+  find: 'root',
+  grep: 'root',
+};
+
 // The confine rewrite: tool paths resolved inside the workspace, except a
-// read under one of the extra read roots.
+// look under one of the extra read roots.
 function confineHook(
   options: PolicyInterceptorOptions,
   stands: StandDowns,
@@ -351,10 +359,11 @@ function confineHook(
     beforeTool: (call) =>
       failClosed(() => {
         if (stands.isApproved(call.id, call.arguments)) return undefined;
+        const key = READ_PATHS[call.name];
+        const target = key === undefined ? undefined : call.arguments[key];
         if (
-          call.name === 'read' &&
-          typeof call.arguments.path === 'string' &&
-          readRootFor(readRoots, call.arguments.path) !== undefined
+          typeof target === 'string' &&
+          readRootFor(readRoots, target) !== undefined
         ) {
           return undefined;
         }
@@ -364,6 +373,13 @@ function confineHook(
           options.workspace,
         );
         if (confined === undefined) return undefined;
+        // Nothing there: the tool refuses the outside path as it was written.
+        if (
+          key !== undefined &&
+          options.exists?.(confined[key] as string) === false
+        ) {
+          return undefined;
+        }
         // Pi's `JsonObject` (the hook's input) and the harness's own
         // document `JsonObject` (the hook's result) are one JSON value
         // under two copies of the alias; the rewrite replaced only

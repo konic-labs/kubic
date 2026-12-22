@@ -35,7 +35,7 @@ isolation: these tools act on the real workspace.
 | `read` | `path`, `offset?` (≥ 1, default 1), `limit?` (≥ 1, default and cap 2000) | At most 8 MiB scanned; at most 51200 bytes returned. A path a link leads outside the workspace is refused (see [Symlinks](#symlinks)). |
 | `ls` | `path?` (default `.`) | One directory, not recursive. Entries sorted by name, at most 500 (`truncated` + a `notice` naming the total when the cap stopped the listing). |
 | `find` | `root?`, `nameContains?`, `type?` (`"file"` \| `"dir"`), `maxResults?` (default 100) | Recursive; `nameContains` is a [substring or a glob](#path-filters); see [Search walk](#search-walk-find-and-grep). |
-| `grep` | `pattern` (JavaScript regex), `root?`, `include?`, `maxMatches?` (default 100) | `include` is a [glob or a substring](#path-filters) of the path; same [walk](#search-walk-find-and-grep) as `find`; matching lines are clipped at 500 chars and files that are binary or over 8 MiB are skipped and counted (see [Grep bounds](#grep-bounds)). |
+| `grep` | `pattern` (JavaScript regex), `root?`, `include?`, `maxMatches?` (default 100), `context?` (0–10, default 0), `ignoreCase?` | `include` is a [glob or a substring](#path-filters) of the path; `context` shows the [lines around each match](#context-lines); same [walk](#search-walk-find-and-grep) as `find`; see also [Grep bounds](#grep-bounds). |
 | `write` | `path`, `content` | Whole-file, atomic (tmp + rename); a symlinked `path` is written through to its target, so the link survives (see [Symlinked writes](#symlinked-writes)); an existing file above 8 MiB is journaled hash-only, so `undo` reports that step non-reversible. |
 | `edit` | `path`, `oldText`, `newText`, `expectCount?` (default 1) | Replaces `oldText` exactly; see [`edit`](#edit-matching). |
 | `bash` | `command`, `timeout?` (seconds, > 0) | A POSIX bash on every platform; see [`bash`](#bash-shells-and-output). |
@@ -144,6 +144,15 @@ src/b.ts:3: // TODO remove
   `not_a_repo`, `symlink_escape`, `tool_failed` (and `unknown_tool` /
   `internal`).
 
+## Paths outside the workspace
+
+The file tools work inside the workspace. A path written as if the workspace
+were the root (`/src/a.ts`) is read as `src/a.ts` when that exists. For any
+other outside path, `read`, `ls`, `grep` and `find` answer `error
+invalid_args: read: /etc/hosts is outside the workspace, where the file tools
+do not reach; bash can read it`, so the model does not go looking for a file
+it believes is missing.
+
 ## Symlinks
 
 Reads follow a link only while it stays in the workspace: `read`, `ls`, and
@@ -237,11 +246,36 @@ route file of that name.
 real pre- and post-images (BOM and endings included), so `kubic undo`
 restores the CRLF/BOM file exactly as it was.
 
+## Context lines
+
+`grep` with `context: 2` shows up to two lines before and after each match, so
+a hit can often be understood without a `read`:
+
+```
+[grep /retry/i: 3 matches]
+src/client.ts-40-   const response = await send(request);
+src/client.ts-41-   if (response.ok) return response;
+src/client.ts:42:   return retry(request);
+src/client.ts-43- }
+--
+src/retry.ts:1: export function retry(request: Request) {
+src/retry.ts:2:   // retry once
+src/retry.ts-3-   return send(request);
+src/retry.ts-4- }
+```
+
+A match reads `path:line: text` and a context line `path-line- text`. A line
+is printed once however many matches it is near, a line that matches always
+reads as a match, and `--` stands between groups that do not touch. Context
+lines do not count against `maxMatches`; they are clipped like matches and do
+count against the 51200-byte result cap. `ignoreCase: true` matches upper and
+lower case alike, and the header then shows the pattern as `/retry/i`.
+
 ## Grep bounds
 
 `grep` bounds what it reads and what it returns:
 
-- **Matching lines are clipped at 500 characters** (`GREP_MAX_LINE_LENGTH`, / Pi's own constant) and the result carries `linesTruncated: true`
+- **Lines are clipped at 500 characters** (`GREP_MAX_LINE_LENGTH`, / Pi's own constant) and the result carries `linesTruncated: true`
   — a minified bundle's 5 MB line cannot flood the context. The line
   *number* stays exact; only the text is partial, and the header says
   `lines clipped at 500 chars`.
@@ -261,6 +295,10 @@ restores the CRLF/BOM file exactly as it was.
   text bound rather than by the largest file in the tree. Because an
   unsearched text candidate can hide matches, this one *does* mark the
   result `truncated`, with a notice naming the bound.
+- **A pattern that backtracks cannot hang the session**: `(a+)+$` on a long
+  line of a's would hold Kubic for hours. A file the pattern does not finish
+  within half a second is left where it is stuck, the matches found so far are
+  kept, and the notice names the file. After three such files the search ends.
 - **The whole result stays within 51200 bytes** (`GREP_RESULT_MAX_BYTES`,
   read's output cap): matches are added while they fit, the search stops at
   the last whole line, and the header names `output cap 51200B reached`.
@@ -293,10 +331,10 @@ restores the CRLF/BOM file exactly as it was.
   it —
   `[kubic: N leading chars dropped — full output: <path>]` — with the same
   path on `BashResult.spillPath` (`stdout`'s spill when both streams were
-  clipped; each stream's own header names its own file). Read it back through
-  the shell — `bash cat <path>`, or `tail`/`sed` for a window — because
-  `read` is confined to the workspace and the spill lives in the session
-  directory (outside it). The file holds the
+  clipped; each stream's own header names its own file). `read` opens it with
+  `offset` and `limit`, and `grep` searches it with the path as `root`: the
+  session's own spill files are the one place outside the workspace, besides
+  its skills, that the file tools reach. The file holds the
   stream up to the seam's 10 MiB per-stream cap and is removed with the
   session (`kubic sessions prune`); it is created `0600`, because a command's
   output can carry secrets. A run that injected no sink (tests, a

@@ -1,12 +1,12 @@
-[0m ■ KUBIC │ kshot-work-ndi74_6d  ⎇ main      session faux:tool bash {"comman… │ approvals on │ 04:36 [0m
-[0m ▌ faux:tool bash {"command":"rm -rf build"}                                         you · 04:36:05 [0m
+[0m ■ KUBIC │ kshot-work-vmxrs2c2  ⎇ main      session faux:tool bash {"comman… │ approvals on │ 05:03 [0m
+[0m ▌ faux:tool bash {"command":"rm -rf build"}                                         you · 05:03:15 [0m
 [0m                                                                                                    [0m
 [0m  ● bash  rm -rf build                                                                     ✕ denied [0m
 [0m  │ denied by the user                                                                              [0m
 [0m                                                                                                    [0m
 [0m  ◆ faux: bash failed 80 chars                                                                      [0m
 [0m                                                                                                    [0m
-[0m  ✓ turn 2.1s · 1 tool · $0.000                                                                     [0m
+[0m  ✓ turn 2.1s · 1 tool · $0.00                                                                      [0m
 [0m                                                                                                    [0m
 [0m                                                                                                    [0m
 [0m                                                                                                    [0m

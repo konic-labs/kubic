@@ -202,9 +202,14 @@ export function paletteRows(state: PaletteState): PaletteMatch[] {
   return paletteGroups(state).flatMap((view) => view.rows);
 }
 
-/** Every match, capped groups included (the `N results` count). */
-export function paletteResultCount(state: PaletteState): number {
-  return paletteGroups(state).reduce((sum, view) => sum + view.total, 0);
+/**
+ * The right end of the query row: `type to filter`, or how many rows match,
+ * those of a capped group included.
+ */
+export function paletteCountLabel(state: PaletteState): string {
+  if (state.query === '') return 'type to filter ';
+  const count = paletteGroups(state).reduce((sum, view) => sum + view.total, 0);
+  return `${count} result${count === 1 ? '' : 's'} `;
 }
 
 export function selectedPaletteItem(
@@ -427,10 +432,9 @@ export function renderPalette(
     w - 8 - visibleWidth(PALETTE_TITLE) - visibleWidth(options.keyLabel),
   );
   const top = `${border('┌─ ')}${title}${border(` ${'─'.repeat(dashes)} `)}${keyLabel}${border(' ─┐')}`;
-  const count = paletteResultCount(state);
   const query = leftRight(
     `${ui.style({ fg: 'accent', bold: true })(' › ')}${options.input}`,
-    ui.fg('fg2')(`${count} result${count === 1 ? '' : 's'} `),
+    ui.fg('fg2')(paletteCountLabel(state)),
     inner,
   );
   const separator = `${border('├')}${ui.fg('fg3')('─'.repeat(inner))}${border('┤')}`;

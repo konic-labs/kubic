@@ -301,6 +301,19 @@ describe('thinking and turn receipts', () => {
     expect(
       renderReceipt(plainUi, { outcome: 'completed', ...base, files: 0 }, 100),
     ).toBe('  ✓ turn 18.4s · 4 tools · $0.031');
+    // Money spent never reads as nothing, and nothing reads as the status
+    // line's `$0.00`.
+    const cost = (costUsd: number): string =>
+      renderReceipt(
+        plainUi,
+        { outcome: 'completed', ...base, costUsd, files: 0 },
+        100,
+      )
+        .split(' · ')
+        .at(-1) ?? '';
+    expect(cost(0.0004)).toBe('$0.0004');
+    expect(cost(0)).toBe('$0.00');
+    expect(cost(1.5)).toBe('$1.50');
     expect(
       renderReceipt(
         plainUi,

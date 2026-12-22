@@ -40,7 +40,6 @@ export const FRAME_HEAVY = {
 /** Gauge cells and the run timeline. */
 export const GAUGE = '━';
 export const BRANCH = '⎇';
-export const RETURN_KEY = '⏎';
 
 /** Braille spinner frames for anything in flight. */
 export const SPINNER_FRAMES: readonly string[] = [

@@ -302,7 +302,7 @@ describe('turn receipts and thinking time on the app', () => {
     app.setBusy(false);
     let doc = app.transcript.render(120).join('\n');
     expect(doc).toMatch(
-      /✓ turn \d+\.\ds · 1 file \+1 −1 · \$0\.000 +\^O review diff {3}\/undo revert/,
+      /✓ turn \d+\.\ds · 1 file \+1 −1 · \$0\.00 +\^O review diff {3}\/undo revert/,
     );
     // The next turn's prompt lands after the receipt; a late entry of the
     // settled turn would still sit above it.

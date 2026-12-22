@@ -21,7 +21,7 @@ import {
   movePalette,
   type PaletteItem,
   type PaletteState,
-  paletteResultCount,
+  paletteCountLabel,
   renderPalette,
   selectedPaletteItem,
   setPaletteItems,
@@ -100,9 +100,8 @@ export class PaletteView implements Component, Focusable {
 
   render(width: number): string[] {
     const ui = (this.options.ui ?? (() => tuiTheme().ui))();
-    const count = paletteResultCount(this.state);
-    const label = `${count} result${count === 1 ? '' : 's'} `;
-    // The query row: ` › `, the field, a gap, the count, inside the frame.
+    const label = paletteCountLabel(this.state);
+    // The query row: ` › `, the field, a gap, the label, inside the frame.
     const room = Math.max(
       1,
       Math.floor(width) - 2 - 3 - visibleWidth(label) - 1,

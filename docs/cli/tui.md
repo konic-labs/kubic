@@ -186,11 +186,10 @@ process only; they are not written to the session.
 The row above the editor, which the rest of this page calls the footer,
 carries a command's reply, a refusal, a turn's outcome (`cancelled`, `error:
 …`), retry and compaction activity, and while a turn runs the working line:
-`⠹ Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools … esc interrupt   ⏎ queue a
-message` (tokens once a usage row has reported them). While an approval holds
-the turn it reads `◆ Waiting for you · 0:12 …` and names no key, because the
-card has them. It takes no row when it has nothing to say, and wraps to at
-most two rows.
+`⠹ Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools` (tokens once a usage row has
+reported them). While an approval holds the turn it reads `◆ Waiting for you ·
+0:12 …`. It names no key: the key-hint row, or the approval card, does. It
+takes no row when it has nothing to say, and wraps to at most two rows.
 
 While the model provider retries a transient error the line reads `⟳ retrying
 · attempt <n> — <error>`, and while the context compacts, `⟳ compacting

@@ -13,9 +13,9 @@ import {
   PALETTE_GROUP_ROWS,
   type PaletteItem,
   type PaletteState,
+  paletteCountLabel,
   paletteGroups,
   paletteModelMeta,
-  paletteResultCount,
   paletteRows,
   renderPalette,
   selectedPaletteItem,
@@ -121,7 +121,7 @@ describe('palette state', () => {
       ['sessions', ['s-1']],
       ['files', ['src/models.js']],
     ]);
-    expect(paletteResultCount(state)).toBe(5);
+    expect(paletteCountLabel(state)).toBe('5 results ');
     // The matched letters, for the accent highlight.
     expect(paletteRows(state)[1]?.positions).toEqual([1, 2, 3]);
   });
@@ -211,7 +211,7 @@ describe('palette state', () => {
     }));
     const state = query('f', files);
     expect(paletteRows(state)).toHaveLength(PALETTE_GROUP_ROWS);
-    expect(paletteResultCount(state)).toBe(10);
+    expect(paletteCountLabel(state)).toBe('10 results ');
     const focused = cyclePaletteGroup(state, 1);
     expect(focused.focus).toBe('files');
     expect(paletteRows(focused)).toHaveLength(10);
@@ -270,6 +270,11 @@ describe('palette render', () => {
       '│    src/models.js                                                    @ insert │',
       '└──────────────────────────────────────────────────────────────────────────────┘',
     ]);
+  });
+
+  it('counts matches only once there is something to match', () => {
+    expect(render(query(''))[1]).toMatch(/type to filter │$/u);
+    expect(render(query('mod'))[1]).toMatch(/5 results │$/u);
   });
 
   it('marks the current model under the model columns', () => {

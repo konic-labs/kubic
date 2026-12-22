@@ -14,11 +14,11 @@
 // box, aligned with the text.
 
 import { formatTokens } from '@kubic/core/cli/kit';
-import { FRAME_LIGHT, PROSE, RETURN_KEY } from '@kubic/core/ui/glyphs';
+import { FRAME_LIGHT, PROSE } from '@kubic/core/ui/glyphs';
 import type { UiTheme } from '@kubic/core/ui/style';
 import { spinnerFrame } from './theme.js';
 import { visibleWidth } from './tui-boundary.js';
-import { fitLine, leftRight } from './ui/line.js';
+import { fitLine } from './ui/line.js';
 
 /** Marks Pi's editor rules (zero width; never reaches the terminal). */
 export const RULE_MARK = '\u001b_kubic:rule\u0007';
@@ -129,17 +129,14 @@ export interface WorkingInfo {
   readonly output?: number;
   /** Tool calls this turn has made. */
   readonly tools?: number;
-  /** The interrupt key's cap (`esc`); empty when unbound. */
-  readonly interruptKey?: string;
-  /** An approval holds the turn, and its card owns the keys. */
+  /** An approval holds the turn. */
   readonly waiting?: boolean;
 }
 
 /**
- * `⠹ Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools     esc interrupt   ⏎ queue
- * a message` — the line above the editor while a turn runs. The keys on the
- * right drop first when the line is narrow. While an approval holds the turn
- * it reads `◆ Waiting for you` and names no key: the card has them.
+ * `⠹ Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools` — the line above the editor
+ * while a turn runs, `◆ Waiting for you` while an approval holds it. It names
+ * no key: the key-hint row, or the approval card, does.
  */
 export function renderWorkingLine(
   ui: UiTheme,
@@ -165,18 +162,5 @@ export function renderWorkingLine(
     ? ui.fg('warn')('Waiting for you')
     : ui.fg('fg1')('Working');
   const left = `${mark}${label}${ui.fg('fg2')(` · ${facts.join(' · ')}`)}`;
-  if (waiting) return fitLine(left, w);
-  const keys: string[] = [];
-  const interrupt = info.interruptKey ?? 'esc';
-  if (interrupt !== '') {
-    keys.push(`${ui.fg('fg1')(interrupt)}${ui.fg('fg2')(' interrupt')}`);
-  }
-  keys.push(`${ui.fg('fg1')(RETURN_KEY)}${ui.fg('fg2')(' queue a message')}`);
-  for (let count = keys.length; count > 0; count -= 1) {
-    const right = `${keys.slice(0, count).join('   ')} `;
-    if (visibleWidth(left) + 2 + visibleWidth(right) <= w) {
-      return leftRight(left, right, w);
-    }
-  }
   return fitLine(left, w);
 }

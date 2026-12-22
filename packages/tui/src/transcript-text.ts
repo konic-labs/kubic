@@ -1,6 +1,7 @@
 // Pieces the transcript's cells are drawn with: the receipt line, prompt
 // stamps, the markdown theme, and rows fitted to the width.
 
+import { formatCost } from '@kubic/core/cli/kit';
 import type { TuiTheme } from './theme.js';
 import { formatToolDuration } from './tool-card.js';
 import type { TurnReceipt } from './transcript-entry.js';
@@ -78,9 +79,7 @@ export function renderReceipt(
     receipt.removed !== undefined
       ? ` ${ui.fg('add')(`+${receipt.added}`)} ${ui.fg('del')(`−${receipt.removed}`)}`
       : '';
-  const cost = ui.fg('fg1')(
-    ` · $${receipt.costUsd < 1 ? receipt.costUsd.toFixed(3) : receipt.costUsd.toFixed(2)}`,
-  );
+  const cost = ui.fg('fg1')(` · ${formatCost(receipt.costUsd)}`);
   const left = `  ${ui.fg('ok')('✓')} ${ui.fg('fg1')(`${parts.join(' · ')}${files}`)}${counts}${cost}`;
   const diffKey = receipt.diffKey ?? '';
   const right =

@@ -110,7 +110,6 @@ export class TurnView {
       ...(this.core.approvalSurface.isShowing() ? { waiting: true } : {}),
       ...(rows.length === 0 ? {} : { input, output }),
       tools: this.toolCells - this.turnToolsBase,
-      interruptKey: keyCap(this.core.keys.label('app.cancel')),
     };
   }
 

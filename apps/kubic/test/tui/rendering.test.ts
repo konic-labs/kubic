@@ -234,25 +234,15 @@ describe('app chrome', () => {
     app.setBusy(true);
     expect(app.busyElapsedMs()).toBeGreaterThanOrEqual(0);
     // The working line sits on the notice row above the
-    // editor; the hint row switches to the keys that act on a running turn.
+    // editor; the hint row switches to the keys that act on a running turn,
+    // and is the only row that names them.
     const rows = app.render(100);
-    expect(rows.join('\n')).toMatch(
-      /Working · 0:0\d .*esc interrupt {3}⏎ queue a message/,
-    );
-    expect(rows.at(-1)).toContain('esc interrupt');
+    expect(rows.join('\n')).toMatch(/Working · 0:0\d *\n/);
+    expect(rows.at(-1)).toContain('esc interrupt   ⏎ queue');
+    expect(rows.filter((row) => row.includes('interrupt'))).toHaveLength(1);
     expect(rows.at(-2)?.endsWith(' working ')).toBe(true);
     app.setBusy(false);
     expect(app.busyElapsedMs()).toBeUndefined();
-  });
-
-  it('names the queue key while a turn runs', () => {
-    const app = createTuiApp({
-      sessionId: 's',
-      model: 'faux/m',
-      approvalsSkipped: false,
-    });
-    app.setBusy(true);
-    expect(app.render(100).join('\n')).toContain('⏎ queue a message');
   });
 
   it('toggles tool output expansion with Ctrl-X', () => {
@@ -291,8 +281,8 @@ describe('app chrome', () => {
       ` ■ KUBIC ${' '.repeat(11)}`,
     );
     const working = renderWorkingLine(tuiTheme().ui, { elapsedMs: 1500 }, 80);
-    expect(visibleWidth(working)).toBe(80);
-    expect(plain(working)).toContain('esc interrupt   ⏎ queue a message ');
+    expect(visibleWidth(working)).toBeLessThanOrEqual(80);
+    expect(plain(working)).toContain('Working · 0:01');
   });
 });
 

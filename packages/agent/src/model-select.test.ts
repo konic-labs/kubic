@@ -1,6 +1,7 @@
 // Model selection, one-way escalation, thinking clamp.
 import { describe, expect, it } from 'vitest';
 import {
+  CURATED_DEFAULTS,
   clampThinking,
   defaultModelOf,
   type EscalationLadder,
@@ -10,7 +11,7 @@ import {
   selectModel,
   supportedThinking,
 } from './model-select.js';
-import { createModels, fauxProvider } from './pi-boundary.js';
+import { builtinProviders, createModels, fauxProvider } from './pi-boundary.js';
 
 function modelsWithFaux(): ReturnType<typeof createModels> {
   const models = createModels();
@@ -104,6 +105,22 @@ describe('the implicit default of a provider', () => {
     catalogue.setProvider(fauxProvider({ provider: id, models }).provider);
     return catalogue;
   }
+
+  it('is curated only for providers Pi has, by the name it gives them', () => {
+    const ids = builtinProviders().map(({ id }) => id);
+    expect(ids).toEqual(expect.arrayContaining(Object.keys(CURATED_DEFAULTS)));
+  });
+
+  it('names the new name of a renamed provider', () => {
+    const models = createModels();
+    for (const builtin of builtinProviders()) models.setProvider(builtin);
+    expect(() =>
+      selectModel(models, { provider: 'azure-openai-responses', id: 'gpt-5' }),
+    ).toThrow(/did you mean 'azure'\?/);
+    expect(selectModel(models, { provider: 'azure', id: 'gpt-5' }).id).toBe(
+      'gpt-5',
+    );
+  });
 
   it("keeps a provider's own first model when it has no curated default", () => {
     const models = provider('local', [

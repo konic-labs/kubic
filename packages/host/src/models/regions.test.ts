@@ -57,10 +57,7 @@ describe('providerRegion', () => {
 
   it('takes a declared region, and knows none otherwise', () => {
     expect(
-      providerRegion(
-        'azure-openai-responses',
-        ctx({ declared: { 'azure-openai-responses': 'westeurope' } }),
-      ),
+      providerRegion('azure', ctx({ declared: { azure: 'westeurope' } })),
     ).toBe('westeurope');
     expect(providerRegion('anthropic', ctx())).toBeUndefined();
   });

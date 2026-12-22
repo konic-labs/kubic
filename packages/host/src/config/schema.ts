@@ -890,7 +890,7 @@ export const CONFIG_SECTIONS = [
     },
     keys: [{ name: 'region', check: 'string' }],
     exampleTables: {
-      'azure-openai-responses': ['region = "westeurope"'],
+      azure: ['region = "westeurope"'],
     },
     exampleNote: [
       'Read from the enterprise and product layers only: the region a',

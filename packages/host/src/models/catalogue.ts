@@ -87,7 +87,7 @@ function endpointGap(
     return `credentials from ${source} but no AWS region: set AWS_REGION (or AWS_DEFAULT_REGION, or region in the profile) to use it`;
   }
   if (
-    provider === 'azure-openai-responses' &&
+    provider === 'azure' &&
     source !== undefined &&
     !env.AZURE_OPENAI_RESOURCE_NAME &&
     !env.AZURE_OPENAI_BASE_URL

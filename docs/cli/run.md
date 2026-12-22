@@ -10,7 +10,7 @@ kubic run [-p] <prompt> [--session <id>] [--timeout <ms>] [--max-turns <n>]
           [--role <name>] [--model <provider/id>] [--thinking <level>]
           [--skill <path>]... [--invoke-skill <name>] [--no-skills]
           [--tools <a,b,...>] [--no-tools] [--debug] [--autonomous] [--json]
-          [--dangerously-skip-approvals] [--pre-approvals <file>]
+          [--stream] [--dangerously-skip-approvals] [--pre-approvals <file>]
 ```
 
 A non-interactive run: no screen, no questions, output a script can read.
@@ -41,6 +41,7 @@ kubic run -p "add tests for titleCase" --json
 | `--tools <a,b,...>` | Narrow the tool set (comma-separated, repeatable). [More](#--tools-ab). |
 | `--no-tools` | The empty tool set (a chat-only run). Mutually exclusive with `--tools` — both at once exits 2 naming both. |
 | `--json` | Write one JSON envelope, on one line, instead of human lines. [More](#--json). |
+| `--stream` | Write one JSON line per event as it happens, the envelope last. [More](#--stream). |
 
 #### `-p`, `--prompt <text>`
 
@@ -101,6 +102,30 @@ Narrow the run's tool set to these tools — comma-separated and repeatable (`--
 #### `--json`
 
 Emit one JSON envelope (`ok`, `exitCode`, `sessionId`, `status`, `result`, `journal`/`usage`/`trajectory` refs — `usage` also carries the run's `input`, `output`, `cacheRead`, `cacheWrite`, `costUsd` and `toolCalls` once a session exists —, `model` — the `provider/id` the session actually ran, present once a session started —, `approvals.posture` — `approvals` or `full-access` — once the policy is installed, `mode` — the mode the run resolved (`autonomous` with `--autonomous`, else `interactive`) —, `fallbacks` — each move along `[model] fallback` as `{from, to, reason}`, when one was made —, optional `error`, and — on a classified failure — `failure: {code, remedy, strategy}`, the failure code with its retry remedy and strategy) instead of human lines. The envelope is deliberately **one compact line** (not pretty-printed), so a script can read it as the last stdout line.
+
+#### `--stream`
+
+Write what the run does as it does it: one JSON object per line on stdout, each
+with a `type`. The last line is the `--json` envelope with `"type":"result"`,
+on a failure too, so `--json` adds nothing beside it.
+
+| `type` | Fields | When |
+| --- | --- | --- |
+| `start` | `sessionId`, `model`, `role` | The session is ready. |
+| `message` | `text` | The model wrote text: one line per response, whole. |
+| `tool_start` | `id`, `name`, `args` | A tool call starts. |
+| `tool_end` | `id`, `name`, `ok`, `durationMs`, `output` | It ended. `ok` is false for a refused or failed call; a command that ran and exited non-zero is `true`. `output` is what the model reads. |
+| `usage` | `model`, `input`, `output`, `cacheRead`, `cacheWrite`, `costUsd` | One response's tokens and cost. |
+| `retry` | `attempt`, `error` | A model request failed and is tried again. |
+| `compaction` | `phase` (`start`, `end`), `reason` | The conversation is being summarized. |
+| `result` | the `--json` envelope | The run ended. |
+
+```sh
+kubic run "fix the failing test" --stream | jq -r 'select(.type == "tool_start") | .name'
+```
+
+Notices and errors stay on stderr. Skip a `type` you do not know: new ones may
+be added. Provider keys the run resolved are redacted from every line.
 
 ### Project instructions
 

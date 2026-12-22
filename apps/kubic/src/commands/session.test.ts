@@ -53,6 +53,7 @@ describe('commands: generated help', () => {
       '--no-skills',
       '--debug',
       '--json',
+      '--stream',
       '--model <provider/id>',
     ]) {
       expect(help).toContain(flag);
@@ -246,6 +247,15 @@ describe('kubic run', () => {
     expect(refused.code).toBe(2);
     expect(refused.calls).toEqual([]);
     expect(refused.err.join('\n')).toContain('stdin is not UTF-8 text');
+  });
+
+  it('passes --stream on, with or without --json', async () => {
+    expect((await kubic(['run', 'hi', '--stream'])).calls).toEqual([
+      { key: 'run', input: { prompt: 'hi', stream: true } },
+    ]);
+    expect((await kubic(['run', 'hi', '--stream', '--json'])).calls).toEqual([
+      { key: 'run', input: { prompt: 'hi', json: true, stream: true } },
+    ]);
   });
 
   it('refuses -p without a value', async () => {

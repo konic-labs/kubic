@@ -119,6 +119,11 @@ async function runBooted(
     boot.liveModel === undefined ? undefined : boot.liveModelRef;
   // The boot's fallback moves, and the run's as they happen.
   state.report.fallbacks = boot.fallbacks;
+  state.stream?.begin({
+    sessionId: boot.session?.id ?? '',
+    ...(state.report.model === undefined ? {} : { model: state.report.model }),
+    ...(state.capture.role === undefined ? {} : { role: state.capture.role }),
+  });
   state.options.progress?.begin({
     ...(state.report.model === undefined ? {} : { model: state.report.model }),
     ...(state.capture.role === undefined ? {} : { role: state.capture.role }),

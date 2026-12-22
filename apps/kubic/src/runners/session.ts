@@ -211,7 +211,11 @@ export function runRunner(io: ProdRunnerIo): ProdRunners['run'] {
   return (options, cliConfig) => {
     noteOverriddenModelPins(io, cliConfig);
     const telemetry = telemetryFor(io, cliConfig);
-    const view = presentation(out, debug, options.json === true);
+    const view = presentation(
+      out,
+      debug,
+      options.json === true || options.stream === true,
+    );
     // A pre-approval file that does not verify refuses the run before a
     // session exists.
     const approvals = headlessApprovalDeps(
@@ -236,6 +240,7 @@ export function runRunner(io: ProdRunnerIo): ProdRunners['run'] {
       // interactive colour terminal (stdout AND stderr) and not --json;
       // a redirected stdout keeps the plain lines scripts read.
       ...(options.json !== true &&
+      options.stream !== true &&
       isFancy(process.stdout) &&
       isFancy(process.stderr)
         ? {

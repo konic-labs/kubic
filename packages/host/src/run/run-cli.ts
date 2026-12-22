@@ -19,6 +19,7 @@ import {
   caughtRunResult,
   mapTerminusToExitCode,
 } from './run-result.js';
+import type { RunStreamEvent } from './run-stream.js';
 
 // Live progress for a `kubic run` on
 // an interactive terminal. The composition root builds the sink (stderr,
@@ -84,6 +85,8 @@ export interface RunCommandDeps extends CliIo {
       noTools?: boolean;
       // Live progress on an interactive terminal.
       progress?: RunProgressSink;
+      // The run's events as they happen (`--stream`).
+      events?: (event: RunStreamEvent) => void;
     },
   ) => Promise<HeadlessRunResult>;
   persist?: (result: HeadlessRunResult) => Promise<void> | void;
@@ -120,6 +123,8 @@ export interface RunCommandOptions {
   readonly invokeSkill?: string;
   readonly debug?: boolean;
   readonly json?: boolean;
+  // One JSON line per event, then the envelope.
+  readonly stream?: boolean;
   // Session-scoped full access for this run's session.
   readonly dangerouslySkipApprovals?: boolean;
   // `--pre-approvals <file>`: a signed pre-approval file (the runner
@@ -220,7 +225,9 @@ export async function runRunCommand(
   // tests can fail closed if a future edit wires one in.
   void deps.onScreenMount;
   const skills = options.skills ?? [];
-  const progress = options.json === true ? undefined : deps.progress?.();
+  const stream = options.stream === true;
+  const json = options.json === true || stream;
+  const progress = json ? undefined : deps.progress?.();
   let result: HeadlessRunResult;
   try {
     result = await deps.run(options.prompt, {
@@ -244,16 +251,20 @@ export async function runRunCommand(
         : { tools: [...options.tools] }),
       ...(options.noTools === true ? { noTools: true } : {}),
       ...(progress === undefined ? {} : { progress }),
+      ...(stream ? { events: (event) => deps.out(JSON.stringify(event)) } : {}),
     });
     await deps.persist?.(result);
   } catch (error) {
     result = caughtRunResult(options.session, error);
   }
   const exitCode = mapTerminusToExitCode(result.terminus, result.signal);
-  if (options.json === true) {
+  if (json) {
     // One compact line, deliberately not pretty-printed: a script reads the
     // envelope as the LAST stdout line.
-    deps.out(JSON.stringify(buildRunEnvelope(result, exitCode)));
+    const envelope = buildRunEnvelope(result, exitCode);
+    deps.out(
+      JSON.stringify(stream ? { type: 'result', ...envelope } : envelope),
+    );
     return { exitCode };
   }
   if (progress !== undefined) {

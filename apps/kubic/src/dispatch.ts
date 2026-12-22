@@ -444,7 +444,10 @@ function stopOnRefusedConfig(
   // so the raw tokens are scanned for the standalone flag.
   const envelope =
     command === undefined ? undefined : REFUSAL_ENVELOPES[command];
-  if (envelope !== undefined && args.includes('--json')) {
+  if (command === 'run' && args.includes('--stream')) {
+    const refusal = buildRunEnvelope(refusedRunResult(reason), refusalExit);
+    deps.out(JSON.stringify({ type: 'result', ...refusal }));
+  } else if (envelope !== undefined && args.includes('--json')) {
     deps.out(envelope(reason, refusalExit));
   }
   return refusalExit;

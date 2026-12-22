@@ -374,6 +374,34 @@ describe('run -p failure mapping', () => {
     expect(o.lines.join('\n')).toMatch(/unknown session/);
   });
 
+  it('streams each event as a line and ends with the envelope', async () => {
+    const o = out();
+    const exit = (
+      await runRunCommand(
+        { prompt: 'hello', stream: true },
+        {
+          out: o.write,
+          progress: () => {
+            throw new Error('a stream draws nothing');
+          },
+          run: async (_prompt, options) => {
+            options.events?.({ type: 'message', text: 'one\ntwo' });
+            throw new Error('the provider went away');
+          },
+        },
+      )
+    ).exitCode;
+    expect(exit).toBe(1);
+    expect(o.lines).toHaveLength(2);
+    expect(o.lines[0]).toBe('{"type":"message","text":"one\\ntwo"}');
+    expect(JSON.parse(o.lines[1] as string)).toMatchObject({
+      type: 'result',
+      ok: false,
+      exitCode: 1,
+      status: 'failed',
+    });
+  });
+
   it('emits the mapped failure as a jq-able --json envelope', async () => {
     const o = out();
     const exit = (

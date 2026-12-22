@@ -177,6 +177,10 @@ function registerRun(program: Command, ctx: CommandContext): void {
     )
     .option('--json', 'print one JSON envelope line instead of text')
     .option(
+      '--stream',
+      'print one JSON line per event as it happens, the --json envelope last',
+    )
+    .option(
       '--dangerously-skip-approvals',
       'enable full access (no approval asks) for THIS session only — recorded in posture.json and the audit ledger, never in config',
     )
@@ -253,6 +257,7 @@ function registerRun(program: Command, ctx: CommandContext): void {
             ...(opts.debug === true ? { debug: true } : {}),
             ...(opts.autonomous === true ? { autonomous: true } : {}),
             ...(opts.json === true ? { json: true } : {}),
+            ...(opts.stream === true ? { stream: true } : {}),
             ...(opts.dangerouslySkipApprovals === true
               ? { dangerouslySkipApprovals: true }
               : {}),

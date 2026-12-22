@@ -32,6 +32,7 @@ export {
   serializeSpanArtifact,
   TurnSpans,
 } from './run-spans.js';
+export type { RunStreamEvent } from './run-stream.js';
 export type { RunOutcome } from './run-trajectory.js';
 export {
   assembleRunTrajectory,

@@ -4,7 +4,8 @@
 //
 // - `$TMPDIR`, the session's own folder for temporary files;
 // - a variable `mktemp` filled (`t=$(mktemp -d)`), which is in that folder;
-// - a variable set to one plain path (`t=.check; mkdir "$t"`);
+// - a variable set to one plain path (`t=.check; mkdir "$t"`), or to one
+//   right below `$TMPDIR` (`t=$TMPDIR/a.json`);
 // - the variable of a loop over files of the workspace, inside that loop
 //   (`for f in src/*.js; do sed -i … "$f"; done`).
 //
@@ -22,9 +23,9 @@ const USE = /\$(?:(\w+)|\{(\w+)(?::?-[^}]*)?\})/g;
 const TEMPORARY = String.raw`(?:\$TMPDIR|\$\{TMPDIR(?::?-[^}]*)?\})/[\w.-]+`;
 const MKTEMP = String.raw`mktemp(?: +(?:-d|--directory|-q|-t +[\w.-]+))*(?: +(?:"${TEMPORARY}"|${TEMPORARY}))?`;
 // A step that sets a variable: what stands before it, the name, then what
-// `mktemp` prints or a plain path.
+// `mktemp` prints, a plain path or one right below `$TMPDIR`.
 const ASSIGNMENT = new RegExp(
-  String.raw`(^|[;\n]|&&)[ \t]*(\w+)=(?:(["']?)(?:\$\(${MKTEMP}\)|\x60${MKTEMP}\x60)\3|(["']?)(\.\.|(?:\./)?[\w@%+.-]*[\w@%+-]|[~/][\w@%+./-]*)\4)[ \t]*(?=[;\n]|&&|\|\||$)`,
+  String.raw`(^|[;\n]|&&)[ \t]*(\w+)=(?:(["']?)(?:\$\(${MKTEMP}\)|\x60${MKTEMP}\x60)\3|(["']?)(\.\.|(?:\./)?[\w@%+.-]*[\w@%+-]|[~/][\w@%+./-]*)\4|("?)(${TEMPORARY})\6)[ \t]*(?=[;\n]|&&|\|\||$)`,
   'g',
 );
 // Before an assignment these can make it one that does not run, or runs in a
@@ -66,7 +67,8 @@ export function withKnownPaths(command: string, folder?: string): string {
     const plain = step[5];
     if (plain === undefined && scratch === undefined) continue;
     if (name === 'TMPDIR' || !isCertain(command, name, step)) continue;
-    known.set(name, plain ?? join(scratch ?? '', `${MADE}${name}`));
+    const temporary = step[7]?.replace(/^.*\//, '') ?? `${MADE}${name}`;
+    known.set(name, plain ?? join(scratch ?? '', temporary));
   }
   if (known.size === 0) return command;
   return command.replace(

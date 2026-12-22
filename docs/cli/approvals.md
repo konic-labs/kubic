@@ -278,10 +278,11 @@ documented heuristics:
   the `cd` itself
   applies before it runs. A tracked directory longer than 1 KiB is treated as
   unknown. A variable the command sets once, before its first use and in a
-  step nothing skips, to one plain path (`t=.check; cp a "$t/a"`) is read as
-  that path, and the variable of a loop over plain names or globs below the
-  current folder (`for f in src/*.js; do sed -i … "$f"; done`) as one of them,
-  inside the loop. The files a plain listing finds below such folders
+  step nothing skips, to one plain path (`t=.check; cp a "$t/a"`) or to one
+  right below `$TMPDIR` is read as that path. Text in quotes, a comment or a
+  here-document that looks like such a step sets nothing. The variable of a loop over plain names or globs below the
+  current folder (`for f in src/*.js; do sed -i … "$f"; done`) is read as one of
+  them, inside the loop. The files a plain listing finds below such folders
   (`sed -i … $(grep -rl old src)`, also with `find`, `rg -l` and
   `git ls-files`) count as those folders, unless the command also deletes or
   moves something. A `$VAR` in the middle of a target (`out/$f.log`) is not expanded and is

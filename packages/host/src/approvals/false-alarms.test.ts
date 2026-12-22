@@ -185,6 +185,10 @@ describe('a write into the folder for temporary files', () => {
     'T=.check\nmkdir "$T"\ncp a.mjs "$T/"\ncd "$T"\necho x > b',
     'F=.check.json; echo {} > "$F"; rm "$F"',
     'npm test && T=$(mktemp -d) && node a.js 2>&1 | tee "$T/out"',
+    'T=$TMPDIR/both.json; echo 1 > "$T"; node a.js "$T"; rm "$T"',
+    'T="$TMPDIR/old.json"; U="$TMPDIR/new.json"; echo 1 > "$T"; cp "$T" "$U"',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: it is shell text
+    'T=${TMPDIR:-/tmp}/a; mkdir -p "$T"; echo 1 > "$T/b"; rm -rf "$T"',
     `D=${root}/repo/src; echo x > "$D/../a.txt"`,
     // The braces, quotes and here-documents before the step are only text.
     `printf '{"a":1}' > a.json; T=b.json; echo 1 > $T; rm $T`,
@@ -219,6 +223,12 @@ describe('a write into the folder for temporary files', () => {
     'T=$(mktemp -d /etc/x.XXX); echo x > $T/a.txt',
     'T=$(mktemp -d); echo x > $U/a.txt',
     'echo x > $T/a.txt',
+    `T='$TMPDIR/a'; echo x > "$T/b"`,
+    'T=$TMPDIR/..; echo x > "$T/b"',
+    'T=$TMPDIR; echo x > "$T/../b"',
+    'T=$TMPDIR/a; T=/etc; echo x > "$T/b"',
+    'TMPDIR=/etc; T=$TMPDIR/a; echo x > "$T/b"',
+    'T=$HOME/a; echo x > "$T/b"',
     // Text that reads like a step sets nothing.
     `echo 'a; T=a; b'; echo x > "$T/a.txt"`,
     `echo "a; T=a; b"; echo x > "$T/a.txt"`,

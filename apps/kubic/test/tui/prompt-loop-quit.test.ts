@@ -504,7 +504,7 @@ describe('the turn receipt on the live loop', () => {
     for (const ch of 'write the notes') fake.feed(ch);
     fake.feed('\r');
     await waitFor(() =>
-      /✓ turn \d+\.\ds · 1 tool · 1 file \+2 −0 · \$0\.000/.test(
+      /✓ turn \d+\.\ds · 1 tool · 1 file \+2 −0 · \$0\.00/.test(
         fake.writes.join(''),
       ),
     );

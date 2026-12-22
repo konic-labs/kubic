@@ -179,16 +179,9 @@ describe('key-hint sets', () => {
   });
 
   it('approval and overlay contexts show the keys that act there', () => {
-    // The card's keys, its explanation and the way back up.
+    // The card names its own keys; the row says how to read behind it.
     expect(keyHintSet('approval', DEFAULT_KEY_REGISTRY)).toEqual({
-      hints: [
-        ['a', 'allow once'],
-        ['^S', 'allow for session'],
-        ['d', 'deny'],
-        ['c', 'deny + comment'],
-        ['?', 'explain'],
-        ['PgUp', 'read transcript'],
-      ],
+      hints: [['PgUp', 'read transcript']],
       right: ['^C ^C', 'quit'],
     });
     expect(keyHintSet('overlay', DEFAULT_KEY_REGISTRY)).toEqual({

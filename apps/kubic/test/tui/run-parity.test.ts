@@ -458,6 +458,7 @@ describe('kubic tui parses the parity flags', () => {
     fake.feed('\x03');
     expect((await pending).exitCode).toBe(0);
     expect(captured).toEqual({
+      onSlowStart: expect.any(Function),
       role: 'planner',
       noSkills: true,
       skillsList: ['/tmp/one.md', '/tmp/two.md'],

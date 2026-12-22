@@ -37,7 +37,6 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { runHeadlessPrompt } from '../run/command.js';
-import { prodRunDeps } from '../runners/session.js';
 import { composePromptSections } from '../session/lane.js';
 import {
   doctorConfigProbe,
@@ -65,6 +64,7 @@ import {
   sessionRetentionDays,
   withRunBounds,
 } from './projections.js';
+import { prodRunDeps } from './run-deps.js';
 
 function storeFor(home: string): ProjectTrustStore {
   return new ProjectTrustStore(projectTrustStorePath(home));

@@ -34,7 +34,7 @@ export const compactCommands: TuiCommandTable = {
         }),
         prompt,
       );
-      return 'accepted';
+      return 'command';
     },
   },
 };

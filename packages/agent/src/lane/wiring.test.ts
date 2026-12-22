@@ -189,11 +189,13 @@ describe('lane boot installs the extension stack in hook order', () => {
     expect(
       lane.registry.snapshot().extension('kubic.spans')?.hooks,
     ).toHaveLength(1);
-    // The skill read roots extend the interceptor options, never replace them.
+    // The skill read roots and the session's saved output extend the
+    // interceptor options, never replace them.
     expect(captured.interceptorOptions?.workspace).toBe('/ws');
     expect(captured.interceptorOptions?.readRoots).toEqual([
       '/skills-a',
       '/skills-b',
+      expect.stringMatching(/spill$/u),
     ]);
     // The Kubic extension carries tools and the prompt section.
     const kubic = lane.registry.snapshot().extension('kubic');

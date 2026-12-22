@@ -127,7 +127,8 @@ code is:
 The flags are the same as `kubic eval` without `--task` and
 `--trajectory`. Each matrix row runs its suite's own task: the
 plain-language task for a real `--model`, so the matrix scores the model,
-and the scripted task for the faux provider (the default), so it stays
+and the scripted task for the faux provider (the default, which needs
+`KUBIC_PROVIDER=faux` in the environment), so it stays
 deterministic in CI. `--json` prints `{ok, exitCode, results}`.
 
 ### Your own suites: `--suite-file`
@@ -149,6 +150,9 @@ tests = "npm test"
 typecheck = "npx tsc --noEmit"
 ```
 
+A text can go over several lines, between `"""` (with escapes) or `'''` (as
+typed). A file name with a dot stands in quotes.
+
 `kubic benchmark --suite-file <path>` runs a team's own suites instead of the
 built-in matrix, to judge models on the team's work before adding them to
 `allowed_models`. A path is a suite file or a directory of `*.toml` suites,
@@ -156,15 +160,20 @@ and the flag repeats. Each suite names its `task`, its starting files (a
 `fixture` directory beside the file and inline `[files]`) and at least one
 gate command (`tests`, `build`, `lint`, `typecheck`); `id` defaults to the
 file name, and `fauxTask` is the scripted task the testing provider runs
-instead of prose. An unknown key, a suite with no gate or a binary fixture
-file is refused by name (exit 2).
+instead of prose. `timeoutMs` bounds each gate command; the run itself takes
+the config like `kubic run` does: the limits (five minutes when
+[`run.timeoutMs`](configuration.md#runtimeoutms) is unset), the prompt file,
+the request tuning, compaction and the spend caps. An unknown key, a suite
+with no gate or a binary fixture file is refused by name (exit 2).
 
 Every suite runs on every model of `--models a,b` (else `--model`),
 `--repeat` times each (1 to 20, default 1), each run in a fresh temporary
 workspace through the real agent and scored from its trajectory by the gates.
 The report puts the models side by side — runs, passes, pass rate, cost per
 run, median latency and tokens per run — followed by each suite's passes per
-model; `--json` prints `{ok, exitCode, models, suites, runs}`. The command
+model and, when runs did not pass, by why: the gates that failed, or how the
+run ended and what its gates say all the same (`refused: outside-write (gates
+pass)` did the work, but was refused a command); `--json` prints `{ok, exitCode, models, suites, runs}`. The command
 exits 0 when every run could be scored and 1 when one could not (an unknown
 model, a provider that never answered), named on stderr.
 

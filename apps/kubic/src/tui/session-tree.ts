@@ -7,12 +7,14 @@
 // prompt continues. The branch left behind stays whole in the session.
 import { homedir } from 'node:os';
 import type { SessionTree } from '@kubic/agent/lane/branches';
+import { providerErrorText } from '@kubic/agent/lane/settle';
 import type { EntryRecord } from '@kubic/agent/pi-boundary';
+import { summarizeToolArguments } from '@kubic/tui/lane-cells';
 import type { TreeEntryLike } from '@kubic/tui/session-tree';
-import type { TuiSubmitOutcome } from '@kubic/tui/tui-app';
 import {
   busyRefusal,
   refuse,
+  type TuiCommandOutcome,
   type TuiCommandTable,
 } from './commands/handler.js';
 import type { TuiContext } from './context.js';
@@ -88,7 +90,7 @@ export function toolCallText(call: ToolCall, home: string = homedir()): string {
     case 'grep':
       return `grep: /${String(args.pattern ?? '')}/ in ${path}`;
     case 'find':
-      return `find: ${String(args.pattern ?? '')} in ${path}`;
+      return `find: ${summarizeToolArguments(args)}`;
     default: {
       const json = JSON.stringify(args);
       return `${name}: ${json.slice(0, ARGS_CHARS)}${json.length > ARGS_CHARS ? '…' : ''}`;
@@ -131,7 +133,9 @@ function treeFacts(
         return { kind: 'assistant', text: '', state: 'aborted' };
       }
       if (typeof message?.errorMessage === 'string') {
-        const error = message.errorMessage.replace(/\s+/g, ' ').trim();
+        const error = providerErrorText(message.errorMessage)
+          .replace(/\s+/g, ' ')
+          .trim();
         return {
           kind: 'assistant',
           text: error.slice(0, ERROR_CHARS),
@@ -263,7 +267,7 @@ export const sessionTreeCommands: TuiCommandTable = {
 };
 
 /** `/tree`: read the session's branches and open the tree on them. */
-function openSessionTree(ctx: TuiContext, busy: boolean): TuiSubmitOutcome {
+function openSessionTree(ctx: TuiContext, busy: boolean): TuiCommandOutcome {
   if (busy) return busyRefusal(ctx, 'tree');
   const loop = ctx.boot.loop;
   const tree = loop?.sessionTree;
@@ -323,5 +327,5 @@ function openSessionTree(ctx: TuiContext, busy: boolean): TuiSubmitOutcome {
       );
       ctx.render();
     });
-  return 'accepted';
+  return 'command';
 }

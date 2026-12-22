@@ -35,6 +35,15 @@ const INDENT = '  ';
 const COLLAPSED_MARK = '○';
 const WAITING_MARK = '◆';
 
+// The harness's text for a call it refused to run; an approval the user (or
+// the policy) denied says so.
+const REFUSED = /^(?:\[error\] )?Tool call blocked: (not approved: )?/u;
+
+// The note that opens the result of a command the user edited before it ran:
+// what ran. The header keeps the command the model proposed.
+const EDITED =
+  /^\[edited by the user — ran: ([\s\S]*?) \(proposed: [\s\S]*?\)\]\n+/u;
+
 /** Workspace reads: a successful one folds to a single line. */
 const READ_TOOLS: ReadonlySet<string> = new Set([
   'read',
@@ -214,6 +223,8 @@ export interface ToolCardInput {
   readonly runningMs?: number;
   /** The call waits on an approval. */
   readonly waiting?: boolean;
+  /** Why a call without a result does not run. */
+  readonly idle?: 'queued' | 'unfinished';
   readonly expanded: boolean;
   /** The expand key's cap (`^X`); empty hides the hint. */
   readonly expandKey?: string;
@@ -271,47 +282,23 @@ function readMeta(name: string, output: string): string {
   return `${count} line${count === 1 ? '' : 's'}`;
 }
 
-export function renderToolCard(
+// The header's state: its mark, and the outcome on the right.
+function headerState(
   ui: UiTheme,
   card: ToolCardInput,
-  width: number,
-): string[] {
-  const w = Math.max(1, Math.floor(width));
+  shell: ShellOutput | undefined,
+  failed: boolean,
+  refused: RegExpExecArray | null,
+): { mark: string; outcome: string } {
   const done = card.output !== undefined;
-  const shell =
-    card.output === undefined ? undefined : parseShellText(card.output);
-  const failed =
-    card.isError === true ||
-    (shell?.exitCode !== undefined && shell.exitCode !== 0) ||
-    shell?.flags.includes('timed out') === true ||
-    shell?.flags.includes('aborted') === true;
-  const duration =
-    card.durationMs === undefined
-      ? ''
-      : ui.fg('fg2')(` · ${formatToolDuration(card.durationMs)}`);
-  const target =
-    card.target === undefined || card.target === ''
-      ? ''
-      : ui.fg('fg1')(`  ${card.target}`);
-  // Collapsed read: one line, no body.
-  if (
-    done &&
-    !failed &&
-    !card.expanded &&
-    READ_TOOLS.has(card.name) &&
-    shell === undefined
-  ) {
-    const meta = readMeta(card.name, card.output ?? '');
-    const left = `${INDENT}${ui.fg('fg2')(COLLAPSED_MARK)} ${ui.fg('fg1')(card.name)}${card.target === undefined || card.target === '' ? '' : ui.fg('fg2')(`  ${card.target}`)}`;
-    const right = `${ui.fg('fg2')(meta)}${meta === '' ? (card.durationMs === undefined ? '' : ui.fg('fg2')(formatToolDuration(card.durationMs))) : duration} `;
-    return [leftRight(left, right.trim() === '' ? '' : right, w)];
-  }
-  // Header: state mark, name, target; outcome and duration on the right.
   let mark: string;
   let outcome: string;
   if (card.waiting === true) {
     mark = ui.fg('warn')(WAITING_MARK);
     outcome = ui.fg('warn')('waiting for you');
+  } else if (!done && card.idle !== undefined) {
+    mark = ui.fg('fg2')(COLLAPSED_MARK);
+    outcome = ui.fg('fg2')(card.idle === 'queued' ? 'queued' : 'not finished');
   } else if (!done) {
     mark = ui.fg('accent')(spinnerFrame(card.runningMs ?? 0));
     outcome = ui.fg('fg2')(
@@ -336,7 +323,13 @@ export function renderToolCard(
           : ui.fg('err')(`${FAIL} exit ${shell.exitCode}`),
       );
     } else if (card.isError === true) {
-      parts.push(ui.fg('err')(`${FAIL} failed`));
+      const word =
+        refused === null
+          ? 'failed'
+          : refused[1] === undefined
+            ? 'blocked'
+            : 'denied';
+      parts.push(ui.fg('err')(`${FAIL} ${word}`));
     } else if (card.display?.kind === 'diff') {
       parts.push(
         `${ui.fg('add')(`+${card.display.added}`)} ${ui.fg('del')(`−${card.display.removed}`)}`,
@@ -352,6 +345,53 @@ export function renderToolCard(
     }
     outcome = parts.join(ui.fg('fg2')(' · '));
   }
+  return { mark, outcome };
+}
+
+export function renderToolCard(
+  ui: UiTheme,
+  input: ToolCardInput,
+  width: number,
+): string[] {
+  const w = Math.max(1, Math.floor(width));
+  const edited = EDITED.exec(input.output ?? '');
+  const card =
+    edited === null
+      ? input
+      : { ...input, output: input.output?.slice(edited[0].length) ?? '' };
+  const done = card.output !== undefined;
+  const shell =
+    card.output === undefined ? undefined : parseShellText(card.output);
+  const failed =
+    card.isError === true ||
+    (shell?.exitCode !== undefined && shell.exitCode !== 0) ||
+    shell?.flags.includes('timed out') === true ||
+    shell?.flags.includes('aborted') === true;
+  const refused =
+    card.isError === true ? REFUSED.exec(card.output ?? '') : null;
+  const duration =
+    card.durationMs === undefined
+      ? ''
+      : ui.fg('fg2')(` · ${formatToolDuration(card.durationMs)}`);
+  const target =
+    card.target === undefined || card.target === ''
+      ? ''
+      : ui.fg('fg1')(`  ${card.target}`);
+  // Collapsed read: one line, no body.
+  if (
+    done &&
+    !failed &&
+    !card.expanded &&
+    READ_TOOLS.has(card.name) &&
+    shell === undefined
+  ) {
+    const meta = readMeta(card.name, card.output ?? '');
+    const left = `${INDENT}${ui.fg('fg2')(COLLAPSED_MARK)} ${ui.fg('fg1')(card.name)}${card.target === undefined || card.target === '' ? '' : ui.fg('fg2')(`  ${card.target}`)}`;
+    const right = `${ui.fg('fg2')(meta)}${meta === '' ? (card.durationMs === undefined ? '' : ui.fg('fg2')(formatToolDuration(card.durationMs))) : duration} `;
+    return [leftRight(left, right.trim() === '' ? '' : right, w)];
+  }
+  // Header: state mark, name, target; outcome and duration on the right.
+  const { mark, outcome } = headerState(ui, card, shell, failed, refused);
   const name = `${INDENT}${mark} ${ui.style({ fg: 'fg0', bold: true })(card.name)}`;
   const headRight = `${outcome}${done ? duration : ''} `;
   const right = headRight.trim() === '' ? '' : headRight;
@@ -374,6 +414,10 @@ export function renderToolCard(
     out.push(leftRight(`${name}${target}`, right, w));
   }
   if (!done) return out;
+  if (edited !== null) {
+    const ran = `edited by you, ran: ${(edited[1] ?? '').replace(/\s*\n\s*/gu, ' ')}`;
+    out.push(fitLine(`${gutter}${ui.fg('fg1')(ran)}`, w));
+  }
   const key =
     card.expandKey === undefined || card.expandKey === ''
       ? ''
@@ -396,6 +440,7 @@ export function renderToolCard(
           ...shell.stderr.map((text) => ({ text, style: ui.fg('fg1') })),
         ]
       : (card.output ?? '')
+          .slice(refused?.[0].length ?? 0)
           .split('\n')
           .filter(
             (text, index, all) => !(text === '' && index === all.length - 1),
@@ -430,7 +475,7 @@ export function renderToolCard(
   }
   const room =
     summary === undefined ? CARD_PREVIEW_LINES : CARD_PREVIEW_LINES - 1;
-  const shown = usefulSlice(lines, failed, room);
+  const shown = usefulSlice(lines, failed && refused === null, room);
   let cut = false;
   for (const line of shown) {
     if (visibleWidth(line.text) > bodyWidth) cut = true;

@@ -261,19 +261,21 @@ describe('/theme in the TUI', () => {
     let mark = fake.writes.length;
     type(fake, '/theme');
     await waitFor(() => since(mark).includes('┌─ Theme'));
-    expect(since(mark)).toContain('● dark  current');
+    expect(since(mark)).toContain('● auto  current');
     expect(tuiTheme().ui.name).toBe('dark');
     // Moving previews the theme live; esc puts the one before back.
+    fake.feed('\u001b[B');
     fake.feed('\u001b[B');
     expect(tuiTheme().ui.name).toBe('light');
     mark = fake.writes.length;
     fake.feed('\u001b');
-    await waitFor(() => since(mark).includes('theme: dark (kept)'));
+    await waitFor(() => since(mark).includes('theme: auto (kept)'));
     expect(tuiTheme().ui.name).toBe('dark');
     // Enter keeps it for the session and says how to keep it for good.
     mark = fake.writes.length;
     type(fake, '/theme');
     await waitFor(() => since(mark).includes('┌─ Theme'));
+    fake.feed('\u001b[B');
     fake.feed('\u001b[B');
     fake.feed('\r');
     await waitFor(() =>

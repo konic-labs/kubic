@@ -298,7 +298,7 @@ describe('advertised skills outside the workspace are readable', () => {
     }
   }
 
-  it('reads a user skill by its absolute path; an unrelated outside read stays re-rooted', async () => {
+  it('reads a user skill by its absolute path; an unrelated outside read is refused', async () => {
     const home = tempDir('skills-home-');
     const cwd = tempDir('skills-ws-');
     const skillFile = writeSkill(
@@ -318,10 +318,12 @@ describe('advertised skills outside the workspace are readable', () => {
     expect(results).toHaveLength(2);
     const skillRead = results.find((r) => r.text.includes('Body for a.'));
     expect(skillRead?.isError, JSON.stringify(results)).toBe(false);
-    // The unrelated outside path was re-rooted into the workspace (where
-    // no such file exists), never served from $HOME.
+    // The unrelated outside path is refused by name, never served from
+    // $HOME.
     expect(results.some((r) => r.text.includes('top secret'))).toBe(false);
-    expect(results.some((r) => r.text.includes('not_found'))).toBe(true);
+    expect(results.some((r) => r.text.includes('outside the workspace'))).toBe(
+      true,
+    );
   });
 
   it('never lets write or edit reach the skill file', async () => {

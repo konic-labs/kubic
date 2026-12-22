@@ -155,6 +155,8 @@ export interface RuntimeConfigInputs {
 export interface RuntimeVerify {
   commands: Partial<Record<(typeof VERIFY_COMMAND_KEYS)[number], string>>;
   timeoutMs?: number;
+  /** How many times a failed gate goes back to the model. */
+  repair?: number;
 }
 
 // `[run]`: the headless run bounds, used when `--timeout` / `--max-turns`

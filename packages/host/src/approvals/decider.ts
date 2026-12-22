@@ -15,7 +15,6 @@ import type {
   PolicyInput,
   RecordedApprovalDeny,
 } from './installed-policy.js';
-import { NO_ANSWER_SURFACE_REASON } from './installed-policy.js';
 import type { Capability } from './policy.js';
 import { ALLOW_TURN_EDITS, ALWAYS_ASK, KUBIC_STATE_WRITE } from './policy.js';
 import { preApprovalFor } from './pre-approvals.js';
@@ -33,6 +32,7 @@ import {
   outsideFileWriteRefusal,
   triggerContextFor,
 } from './triggers.js';
+import { noAnswerReason } from './unattended.js';
 
 export interface DecisionRecorder {
   ledgerDir: string;
@@ -121,6 +121,7 @@ export async function judge(
       d.controlPlane,
       undefined,
       d.input.requires,
+      d.input.scratch,
     ),
   );
   let capabilities = detected;
@@ -282,7 +283,7 @@ async function decideCapability(
   // approved. The refusal is deliberately NOT
   // persisted: it is a missing surface, not a user decision, and a later
   // overlay must still be able to ask about the same operation.
-  const reason = `${NO_ANSWER_SURFACE_REASON} (capability: ${capability})`;
+  const reason = noAnswerReason(capability, d.input.scratch !== undefined);
   return d.recorder.deny(capability, call.toolName, reason);
 }
 
@@ -307,6 +308,7 @@ async function askSeat(
     key,
     capability,
     toolName: call.toolName,
+    toolCallId: call.toolCallId,
     ...approvalRequestDisplay(call.toolName, capability, call.args),
     ...(preview === undefined ? {} : { preview }),
     ...(editable ? { editable: true } : {}),

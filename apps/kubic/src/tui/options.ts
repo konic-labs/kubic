@@ -44,7 +44,7 @@ export interface TuiRunDeps {
   // are one object created by runTuiCommand: a boot that closed over the deps
   // would never see it, which is exactly the bug the end-to-end test caught
   // (the overlay never appeared, the call was refused with
-  // NO_ANSWER_SURFACE_REASON). The prod boot forwards it to installPolicy;
+  // `noAnswerReason`). The prod boot forwards it to installPolicy;
   // a boot may ignore it (the viewer shell does).
   bootLane: (
     sessionId?: string,
@@ -126,6 +126,9 @@ export interface TuiBootFlags {
   // `--tools <a,b>` / `--no-tools`.
   tools?: string[];
   noTools?: boolean;
+  // Where a slow first walk of the workspace is reported: the main screen, so
+  // only the boot before the TUI's own screen opens has it.
+  onSlowStart?: (line: string) => void;
   // `--model` is deliberately NOT a boot flag: dispatch
   // pre-scans it from the raw argv into the ONE config load as the `cli`
   // layer, so `TuiConfigProjection.model` already carries cli > env > file
@@ -144,6 +147,8 @@ export interface TuiRunOptions {
   // intersected with the classes/role/enterprise sets, never widening.
   toolSelection?: string[];
   noTools?: boolean;
+  // Where a slow first walk of the workspace is reported (TuiBootFlags).
+  onSlowStart?: (line: string) => void;
   // The config layer's own record of where the classes came from
   // ('default' when nothing configured them). Absent means 'default'.
   policySource?: 'config' | 'default';

@@ -5,6 +5,7 @@
 
 import { readPreImage, replaceFile } from './atomic-file.js';
 import { displayDiff } from './display-diff.js';
+import { ambiguityHint, missHint } from './edit-miss.js';
 import { sha256Hex } from './hash.js';
 import type { OpContext, Operation, ToolInvocation } from './types.js';
 import { OpError } from './types.js';
@@ -282,12 +283,15 @@ export const editOperation: Operation<EditArgs, EditResult> = {
     const expected = args.expectCount ?? 1;
     const found = countOccurrences(current, oldText);
     if (found === 0) {
-      throw new OpError('no_match', `edit: oldText not found in ${args.path}`);
+      throw new OpError(
+        'no_match',
+        `edit: oldText not found in ${args.path}. ${missHint(current, oldText, newText)}`,
+      );
     }
     if (found !== expected) {
       throw new OpError(
         'ambiguous_match',
-        `edit: found ${found} matches in ${args.path}, expected ${expected}`,
+        `edit: found ${found} match${found === 1 ? '' : 'es'} in ${args.path} ${ambiguityHint(current, oldText, found, expected)}`,
       );
     }
     const updated =

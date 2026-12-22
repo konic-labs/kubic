@@ -1,9 +1,12 @@
 // The session's own reads and posture: `/session`, `/safety`, and
 // `/approvals` with the full-access toggle behind Alt+A.
 import { noIsolationNoticeLines } from '@kubic/host/doctor';
-import type { TuiSubmitOutcome } from '@kubic/tui/tui-app';
 import type { TuiContext } from '../context.js';
-import { refuse, type TuiCommandTable } from './handler.js';
+import {
+  refuse,
+  type TuiCommandOutcome,
+  type TuiCommandTable,
+} from './handler.js';
 
 export const sessionCommands: TuiCommandTable = {
   session: {
@@ -11,7 +14,7 @@ export const sessionCommands: TuiCommandTable = {
       const report = ctx.app.sessionReport(ctx.boot.cwd);
       ctx.app.appendNotice([report]);
       ctx.say(report);
-      return 'accepted';
+      return 'command';
     },
   },
   safety: {
@@ -36,7 +39,7 @@ export const sessionCommands: TuiCommandTable = {
             ? 'approvals: OFF — full access for this session'
             : 'approvals: on — challenged calls ask',
         );
-        return 'accepted';
+        return 'command';
       }
       // The argument names the state of APPROVALS (the header's
       // `approvals on` / `approvals OFF`), so it never flips the other way.
@@ -46,14 +49,14 @@ export const sessionCommands: TuiCommandTable = {
       if (argument === 'on') {
         if (!ctx.fullAccessLive()) {
           ctx.say('approvals: already on — challenged calls ask');
-          return 'accepted';
+          return 'command';
         }
         return applyFullAccess(ctx, false);
       }
       if (argument === 'off') {
         if (ctx.fullAccessLive()) {
           ctx.say('approvals: already OFF — full access for this session');
-          return 'accepted';
+          return 'command';
         }
         return openFullAccessConfirm(ctx);
       }
@@ -66,7 +69,7 @@ export const sessionCommands: TuiCommandTable = {
 };
 
 // `Alt+A` is the TOGGLE: an already-on session flips off through it.
-export function toggleFullAccess(ctx: TuiContext): TuiSubmitOutcome {
+export function toggleFullAccess(ctx: TuiContext): TuiCommandOutcome {
   return ctx.fullAccessLive()
     ? applyFullAccess(ctx, false)
     : openFullAccessConfirm(ctx);
@@ -76,7 +79,7 @@ export function toggleFullAccess(ctx: TuiContext): TuiSubmitOutcome {
 // path writes posture.json + one audit row and flips the INSTALLED
 // policy's live posture, so the next challenged call follows; the
 // indicator is re-read from the same predicate in this frame.
-function applyFullAccess(ctx: TuiContext, enabled: boolean): TuiSubmitOutcome {
+function applyFullAccess(ctx: TuiContext, enabled: boolean): TuiCommandOutcome {
   const setFullAccess = ctx.boot.setFullAccess;
   if (setFullAccess === undefined) {
     return refuse(ctx, 'approvals: this session cannot change its posture');
@@ -96,7 +99,7 @@ function applyFullAccess(ctx: TuiContext, enabled: boolean): TuiSubmitOutcome {
     );
   }
   ctx.render();
-  return 'accepted';
+  return 'command';
 }
 
 // Turning approvals off asks first (the dialog names the consequence);
@@ -109,7 +112,7 @@ function applyFullAccess(ctx: TuiContext, enabled: boolean): TuiSubmitOutcome {
 // approval surface and Esc/Ctrl-C DENY the challenged call instead of
 // cancelling the dialog. One modal at a time: while an approval owns
 // the keys the confirmation refuses by name.
-function openFullAccessConfirm(ctx: TuiContext): TuiSubmitOutcome {
+function openFullAccessConfirm(ctx: TuiContext): TuiCommandOutcome {
   if (ctx.stopped) return 'refused';
   if (ctx.app.hasPendingApproval()) {
     return refuse(ctx, 'approvals: answer the pending request first');
@@ -140,5 +143,5 @@ function openFullAccessConfirm(ctx: TuiContext): TuiSubmitOutcome {
     );
   }
   ctx.render();
-  return 'accepted';
+  return 'command';
 }

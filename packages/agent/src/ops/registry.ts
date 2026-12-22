@@ -56,7 +56,7 @@ import {
   gitWorktreeListOperation,
 } from './git/index.js';
 import type { GrepResult } from './grep.js';
-import { GREP_DEFAULT_MAX, grepOperation } from './grep.js';
+import { GREP_DEFAULT_MAX, GREP_MAX_CONTEXT, grepOperation } from './grep.js';
 import type { LsResult } from './ls.js';
 import { lsOperation } from './ls.js';
 import type { ReadResult } from './read.js';
@@ -126,10 +126,11 @@ export const OPERATION_PARAMETERS: { readonly [N in OperationName]: Schema } = {
     ),
   }),
   find: obj({
-    root: opt(nonEmpty('Directory to search from (default ".").')),
+    root: opt(nonEmpty('Directory or file to search (default ".").')),
     nameContains: opt(
       str({
-        description: 'Only entries whose name contains this substring.',
+        description:
+          'Only entries whose name contains this text, or matches it as a glob ("*.test.ts", "src/**/*.ts").',
       }),
     ),
     type: opt(
@@ -145,16 +146,24 @@ export const OPERATION_PARAMETERS: { readonly [N in OperationName]: Schema } = {
     pattern: nonEmpty(
       'JavaScript regular expression, matched against each line.',
     ),
-    root: opt(nonEmpty('Directory to search from (default ".").')),
+    root: opt(nonEmpty('Directory or file to search (default ".").')),
     include: opt(
       str({
         description:
-          'Only files whose path contains this substring (not a glob), e.g. ".ts".',
+          'Only files whose path matches this glob ("*.ts", "src/**/*.{ts,tsx}"), or contains this text when it has no glob character.',
       }),
     ),
     maxMatches: opt(
       positiveInt(`Maximum matching lines (default ${GREP_DEFAULT_MAX}).`),
     ),
+    context: opt(
+      int({
+        minimum: 0,
+        maximum: GREP_MAX_CONTEXT,
+        description: `Lines to show before and after each match (default 0, at most ${GREP_MAX_CONTEXT}).`,
+      }),
+    ),
+    ignoreCase: opt(bool({ description: 'Match upper and lower case alike.' })),
   }),
   write: obj({
     path: nonEmpty('File path, relative to the workspace root.'),

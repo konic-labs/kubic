@@ -13,7 +13,6 @@ import {
   PROMPT_PREFIX,
 } from '../lane-cells.js';
 import { sanitizeLaneText } from '../lane-text.js';
-import { parseSlashCommand } from '../slash-commands.js';
 import type { StatusTurnState } from '../status-bar.js';
 import type {
   ToolCallState,
@@ -108,27 +107,39 @@ export class TurnView {
       output += row.usage.output;
     }
     return {
+      ...(this.core.approvalSurface.isShowing() ? { waiting: true } : {}),
       ...(rows.length === 0 ? {} : { input, output }),
       tools: this.toolCells - this.turnToolsBase,
-      interruptKey: keyCap(this.core.keys.label('app.cancel')),
     };
   }
 
   toolStateOf(toolCallId: string): ToolCallState | undefined {
     const time = this.toolTimes.get(toolCallId);
-    if (time === undefined) return undefined;
+    // The ask comes before the lane reports the call as running.
+    if (this.core.approvalSurface.pending()?.toolCallId === toolCallId) {
+      return { waiting: true };
+    }
+    if (time?.running !== true) {
+      return {
+        ...(time?.durationMs === undefined
+          ? {}
+          : { durationMs: time.durationMs }),
+        idle: this.busy && time === undefined ? 'queued' : 'unfinished',
+      };
+    }
     return {
-      ...(time.durationMs === undefined ? {} : { durationMs: time.durationMs }),
-      ...(time.running ? { runningMs: Date.now() - time.seenAt } : {}),
+      runningMs: Date.now() - time.seenAt,
       ...(this.waitingToolCallId() === toolCallId ? { waiting: true } : {}),
     };
   }
 
-  // The call an approval holds: the newest running call of the asking tool
-  // (the lane runs one challenged call at a time).
+  // The call held by an ask that names none: the newest running call of the
+  // asking tool (the lane runs one challenged call at a time).
   private waitingToolCallId(): string | undefined {
     const request = this.core.approvalSurface.pending();
-    if (request === undefined) return undefined;
+    if (request === undefined || request.toolCallId !== undefined) {
+      return undefined;
+    }
     let found: string | undefined;
     for (const [id, time] of this.toolTimes) {
       if (time.running && time.toolName === request.toolName) found = id;
@@ -147,10 +158,8 @@ export class TurnView {
     if (handler === undefined) return;
     const outcome = handler(prompt) ?? 'accepted';
     if (outcome !== 'refused') core.palette.noteRecentCommand(prompt);
-    // The first prompt (not a command) clears the first screen.
-    if (outcome === 'accepted' && parseSlashCommand(prompt) === undefined) {
-      core.session.hideWelcome();
-    }
+    // The first prompt clears the first screen.
+    if (outcome === 'accepted') core.session.hideWelcome();
     if (outcome === 'refused') {
       // A refused prompt never eats the draft. Pi's
       // editor clears the draft BEFORE onSubmit fires, so the text has to go

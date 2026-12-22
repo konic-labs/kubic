@@ -175,6 +175,71 @@ describe('streamed assistant draft', () => {
     }
   });
 
+  const drafted = (text: string, width = 80) => {
+    const view = createTranscriptView();
+    view.setStream(text);
+    return view.render(width);
+  };
+
+  it('looks like the answer it becomes', () => {
+    const answer = [
+      '## Plan',
+      'The **parser** reads `a.ts` and *stops*.',
+      '- one\n- two\n  - nested',
+      '1. first\n2. second',
+      '```ts\nconst a = 1;\n\nrun(a);\n```',
+      '| a | b |\n| - | - |\n| 1 | 2 |',
+      '> quoted',
+      'x'.repeat(200),
+    ].join('\n\n');
+    for (const width of [40, 80, 120]) {
+      const view = createTranscriptView();
+      const before = { id: 'a0', kind: 'text', markdown: 'before' } as const;
+      const after = { id: 'a1', kind: 'text', markdown: answer } as const;
+      view.applyLaneSnapshot({ laneId: 'l' }, [before], 1);
+      view.setStream(answer);
+      const streamed = [...view.render(width)];
+      view.setStream(undefined);
+      view.applyLaneSnapshot({ laneId: 'l' }, [before, after], 2);
+      expect(streamed).toEqual(view.render(width));
+    }
+  });
+
+  it('draws every step of an answer as it grows', () => {
+    const view = createTranscriptView();
+    const answer = 'Use **a**:\n\n```sh\nnpm test\n```\n\n- done\n';
+    for (let end = 1; end <= answer.length; end += 1) {
+      view.setStream(answer.slice(0, end));
+      expect(view.render(40)).toEqual(drafted(answer.slice(0, end), 40));
+    }
+  });
+
+  it.each([
+    ['Things:\n-', 'Things:'],
+    ['Things:\n--', 'Things:'],
+    ['Total\n=', 'Total'],
+    ['Things:\n\n1.', 'Things:'],
+    ['Things:\n\n##', 'Things:'],
+    ['```\ncode\n``', '```\ncode'],
+  ])('holds a mark back until its line says more: %j', (text, shown) => {
+    expect(drafted(text)).toEqual(drafted(shown));
+  });
+
+  it('parses the draft again only when it grew', () => {
+    const view = createTranscriptView();
+    view.setStream('one **two**');
+    for (let frame = 0; frame < 5; frame += 1) view.render(80);
+    expect(view.markdownParses()).toBe(1);
+    view.setStream('one **two** three');
+    for (let frame = 0; frame < 5; frame += 1) view.render(80);
+    expect(view.markdownParses()).toBe(2);
+  });
+
+  it('shows nothing for a lone mark', () => {
+    expect(drafted('-')).toEqual([]);
+    expect(drafted('- a')).not.toEqual([]);
+  });
+
   it('wraps a long draft instead of cutting it', () => {
     const view = createTranscriptView();
     view.setStream('z'.repeat(300));
@@ -188,6 +253,19 @@ describe('streamed assistant draft', () => {
 
 describe('transcript blocks', () => {
   const at = new Date(2026, 9, 6, 14, 1, 52).getTime();
+
+  it('starts with a blank row, so the first prompt stands clear of the header', () => {
+    const view = createTranscriptView();
+    expect(view.render(80)).toEqual([]);
+    view.applyLaneSnapshot(
+      { laneId: 'l' },
+      [{ id: 'u', kind: 'prompt', markdown: '› hello', timestamp: at }],
+      1,
+    );
+    const lines = view.render(80);
+    expect(lines[0]).toBe('');
+    expect(lines[1]).toContain('▌ hello');
+  });
 
   it('draws the prompt block with its edge and time, prose with its mark', () => {
     const view = createTranscriptView();
@@ -204,7 +282,7 @@ describe('transcript blocks', () => {
       ],
       1,
     );
-    const lines = view.render(80);
+    const lines = view.render(80).slice(1);
     expect(formatPromptTime(at)).toBe('14:01:52');
     const left = ' ▌ run npm test and fix the failing test';
     const right = 'you · 14:01:52 ';
@@ -222,7 +300,7 @@ describe('transcript blocks', () => {
       [{ id: 'u', kind: 'prompt', markdown: `› ${'word '.repeat(20)}end` }],
       1,
     );
-    const lines = view.render(40);
+    const lines = view.render(40).slice(1);
     expect(lines.length).toBeGreaterThan(1);
     for (const line of lines) expect(line.startsWith(' ▌ ')).toBe(true);
     expect(lines.join('\n')).not.toContain('you ·');
@@ -236,7 +314,7 @@ describe('transcript blocks', () => {
       [{ id: 'u', kind: 'prompt', markdown: '› hi', timestamp: at }],
       1,
     );
-    const line = view.render(60)[0] ?? '';
+    const line = view.render(60)[1] ?? '';
     expect(visibleWidth(line)).toBe(60);
     expect(line).toContain('\u001b[48;2;');
   });
@@ -253,19 +331,19 @@ describe('thinking and turn receipts', () => {
       [{ id: 't', kind: 'thinking', markdown: thought, durationMs: 4100 }],
       1,
     );
-    const [line] = view.render(120);
+    const [, line] = view.render(120);
     const left =
       '  ⋯ thought for 4.1s — addItem overwrites qty instead of adding to it.';
     expect(line).toBe(
       `${left}${' '.repeat(120 - visibleWidth(left) - 10)}^X expand `,
     );
     // Narrow: the key goes first, the sentence is cut.
-    const [narrow] = view.render(60);
+    const [, narrow] = view.render(60);
     expect(visibleWidth(narrow ?? '')).toBeLessThanOrEqual(60);
     expect(narrow).not.toContain('^X');
     // Expanded: every word, behind the gutter.
     view.toggleExpanded();
-    const open = view.render(60);
+    const open = view.render(60).slice(1);
     expect(open[0]).toBe('  ⋯ thought for 4.1s');
     expect(
       open
@@ -283,7 +361,7 @@ describe('thinking and turn receipts', () => {
       [{ id: 't', kind: 'thinking', markdown: 'Plan first' }],
       1,
     );
-    expect(view.render(80)[0]).toContain('⋯ thinking — Plan first');
+    expect(view.render(80)[1]).toContain('⋯ thinking — Plan first');
   });
 
   it('renders the receipt kinds', () => {
@@ -301,6 +379,19 @@ describe('thinking and turn receipts', () => {
     expect(
       renderReceipt(plainUi, { outcome: 'completed', ...base, files: 0 }, 100),
     ).toBe('  ✓ turn 18.4s · 4 tools · $0.031');
+    // Money spent never reads as nothing, and nothing reads as the status
+    // line's `$0.00`.
+    const cost = (costUsd: number): string =>
+      renderReceipt(
+        plainUi,
+        { outcome: 'completed', ...base, costUsd, files: 0 },
+        100,
+      )
+        .split(' · ')
+        .at(-1) ?? '';
+    expect(cost(0.0004)).toBe('$0.0004');
+    expect(cost(0)).toBe('$0.00');
+    expect(cost(1.5)).toBe('$1.50');
     expect(
       renderReceipt(
         plainUi,

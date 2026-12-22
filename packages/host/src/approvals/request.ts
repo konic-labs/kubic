@@ -8,6 +8,8 @@ export interface ApprovalRequest {
   key: string;
   capability: Capability;
   toolName: string;
+  // The provider's id of the challenged call, so a surface can mark its card.
+  toolCallId?: string;
   summary: string;
   // The FULL command a bash call will run — derived from the
   // same args the key hashes, redacted and with hidden characters made

@@ -32,6 +32,8 @@ class ScenarioTest(unittest.TestCase):
         cases = {
             'start x\nfrobnicate\n': "line 2: unknown step 'frobnicate'",
             'size 80\nstart x\n': 'line 1: size takes two positive numbers',
+            'terminal pink\nstart x\n': 'line 1: terminal takes light',
+            'start x\nterminal light\n': 'line 2: terminal must come before start',
             'start x\nwait soon\n': 'line 2: wait takes milliseconds',
             'start x\nidle a\n': 'line 2: idle takes milliseconds',
             'start x\nsnap ../out\n': 'line 2: snap takes a file name',
@@ -203,6 +205,19 @@ class ScreenTest(unittest.TestCase):
                 for name in kshot.Style.__slots__:
                     self.assertEqual(getattr(cell[1], name),
                                      getattr(copy[1], name), name)
+
+
+class LightTerminalTest(unittest.TestCase):
+    def test_cells_without_a_colour_get_the_terminals_own(self):
+        grid = kshot.on_light(kshot.parse_screen('a\x1b[31mb\x1b[0m\x1b[41mc\x1b[0m', 4, 1))
+        colours = [(style.fg, style.bg) for _, style in grid[0]]
+        red = kshot.ANSI16[1]
+        light = (kshot.LIGHT_FG, kshot.LIGHT_BG)
+        self.assertEqual(colours[:3], [light, (red, light[1]), (light[0], red)])
+
+    def test_the_snapshot_keeps_them(self):
+        grid = kshot.on_light(kshot.parse_screen('a', 2, 1))
+        self.assertIn('48;2;255;255;255', kshot.grid_ansi(grid))
 
 
 class FontTest(unittest.TestCase):

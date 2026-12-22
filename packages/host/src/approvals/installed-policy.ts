@@ -80,6 +80,8 @@ export interface PolicyInput {
   home?: string;
   /** The session root in use; writes into it are refused. */
   sessionsRoot?: string;
+  /** The session's folder for temporary files; writes into it do not ask. */
+  scratch?: string;
   /** Telemetry sink; absent means no telemetry wrapper. */
   telemetry?: (record: { toolName: string; durationMs: number }) => void;
   /** Bounded approval wait (headless never answers; it denies on timeout). */
@@ -179,12 +181,6 @@ export interface RecordedApprovalDeny {
   reason: string;
 }
 
-// The named reason a challenged call is refused with while no surface can
-// collect a verdict. Named once, here, so the block reason and the headless
-// run's terminus say the same sentence.
-export const NO_ANSWER_SURFACE_REASON =
-  'approval required, but no approval surface is installed on this command: kubic run has no ask prompt, so the call is refused; answer approvals in kubic tui, configure an approval broker or a pre-approval file, or change the approval route or policy';
-
 export interface InstalledPolicy {
   classes: PermissionClasses;
   interceptors: PolicyInterceptorOptions;
@@ -196,6 +192,9 @@ export interface InstalledPolicy {
   // approval_timed_out when the reason carries the timeout marker (both exit
   // 4) — never as a silent success.
   denials: () => RecordedApprovalDeny[];
+  // The prompt's word on approvals when nobody can answer one; absent while a
+  // seat, a broker or full access answers.
+  unattended?: string;
   // The decider, exposed so a caller (or a test) can drive it directly.
   ask: ApprovalAsk;
   // The end-of-session posture check — a posture.json written

@@ -69,6 +69,7 @@ keepRecentTokens = 5000
 tests = "npm test"
 typecheck = "npm run typecheck"
 timeoutMs = 600000
+repair = 2
 
 [run]
 timeoutMs = 300000

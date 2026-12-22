@@ -34,8 +34,8 @@ isolation: these tools act on the real workspace.
 | --- | --- | --- |
 | `read` | `path`, `offset?` (≥ 1, default 1), `limit?` (≥ 1, default and cap 2000) | At most 8 MiB scanned; at most 51200 bytes returned. A path a link leads outside the workspace is refused (see [Symlinks](#symlinks)). |
 | `ls` | `path?` (default `.`) | One directory, not recursive. Entries sorted by name, at most 500 (`truncated` + a `notice` naming the total when the cap stopped the listing). |
-| `find` | `root?`, `nameContains?`, `type?` (`"file"` \| `"dir"`), `maxResults?` (default 100) | Recursive; see [Search walk](#search-walk-find-and-grep). |
-| `grep` | `pattern` (JavaScript regex), `root?`, `include?`, `maxMatches?` (default 100) | `include` is a path **substring**, not a glob; same [walk](#search-walk-find-and-grep) as `find`; matching lines are clipped at 500 chars and files that are binary or over 8 MiB are skipped and counted (see [Grep bounds](#grep-bounds)). |
+| `find` | `root?`, `nameContains?`, `type?` (`"file"` \| `"dir"`), `maxResults?` (default 100) | Recursive; `nameContains` is a [substring or a glob](#path-filters); see [Search walk](#search-walk-find-and-grep). |
+| `grep` | `pattern` (JavaScript regex), `root?`, `include?`, `maxMatches?` (default 100), `context?` (0–10, default 0), `ignoreCase?` | `include` is a [glob or a substring](#path-filters) of the path; `context` shows the [lines around each match](#context-lines); same [walk](#search-walk-find-and-grep) as `find`; see also [Grep bounds](#grep-bounds). |
 | `write` | `path`, `content` | Whole-file, atomic (tmp + rename); a symlinked `path` is written through to its target, so the link survives (see [Symlinked writes](#symlinked-writes)); an existing file above 8 MiB is journaled hash-only, so `undo` reports that step non-reversible. |
 | `edit` | `path`, `oldText`, `newText`, `expectCount?` (default 1) | Replaces `oldText` exactly; see [`edit`](#edit-matching). |
 | `bash` | `command`, `timeout?` (seconds, > 0) | A POSIX bash on every platform; see [`bash`](#bash-shells-and-output). |
@@ -55,9 +55,29 @@ isolation: these tools act on the real workspace.
 
 `oldText` must occur exactly `expectCount` times, else `no_match` / `ambiguous_match`; over 8 MiB is refused; writes through a symlink like `write`; matching happens on LF-normalized text with the BOM stripped; every line the edit does not touch keeps its own line ending, and the file keeps its BOM (see [Line endings and BOM](#line-endings-and-bom)).
 
+A near match is never applied, but the refusal says what the next call needs:
+
+- `no_match` quotes the lines that match except for whitespace; else says
+  `newText is already there, at line N`; else quotes the closest lines and names
+  the first one that differs; else says nothing in the file is close. A quote
+  holds at most 2,000 characters.
+- `ambiguous_match` names the line of each match (the first ten) and the
+  `expectCount` that would replace them all.
+
 ### `bash` shells and output
 
 bash, else sh, on Linux and macOS; on Windows a POSIX bash — Git Bash, else WSL, or the bash `KUBIC_BASH` names — because the approval detectors read POSIX shell only, and the tool refuses to run without one; each stream keeps its last 64 KiB / 2000 lines, and a clipped stream is spilled in full to a session file whose path the header and `spillPath` name. Default timeout 120 s, at most 600 s; see [Bash limits](#bash-limits).
+
+### Temporary files
+
+Each session has its own folder for temporary files, in the system's
+temporary folder and open to this user only. The `bash` tool gets it as
+`$TMPDIR`, so `mktemp` and the programs a command runs use it by themselves,
+and the system prompt says so. Writing there needs no approval, while `/tmp`
+itself does ([`outside-write`](approvals.md#outside-write)). The change
+journal does not cover it, and it is deleted when the session closes: a file
+to keep belongs in the workspace. On Windows commands keep the `TMPDIR` they
+had.
 
 ### `git_merge` conflicts
 
@@ -104,13 +124,16 @@ src/b.ts:3: // TODO remove
   empty content.
 - `grep` adds `, truncated (narrow pattern, root or include)` when a cap
   stopped it, followed by `: <notice>` naming the cap — for example
-  `walk entry cap 10000 reached while listing src/gen; results may be
+  `walk entry cap 100000 reached while listing src/gen; results may be
   incomplete`, `walk depth cap 100 reached at <dir>; results may be
   incomplete`, `result cap 100 reached (maxMatches); results may be
   incomplete`, or `output cap 51200B reached; results may be incomplete`.
   `find` returns its structured result as JSON with the same
   `truncated` and `notice` fields. `bash` adds `, timed out`, `, aborted` or
   `, output truncated`, and `(no output)` when both streams are empty.
+- An empty `grep` says what it covers: `0 matches in 214 files`, and `no file
+  matches include "*.py"` when the filter left nothing to search. `find` does
+  the same with `nothing under src matches nameContains "*.py"`.
 - `grep`'s header also names the two things a model must not misread: the
   `lines clipped at 500 chars` flag when match text was cut, and
   `N binary file(s) skipped` / `N oversized file(s) skipped` when files were
@@ -131,6 +154,15 @@ src/b.ts:3: // TODO remove
   `no_match`, `ambiguous_match`, `file_too_large`, `journal_failed`,
   `not_a_repo`, `symlink_escape`, `tool_failed` (and `unknown_tool` /
   `internal`).
+
+## Paths outside the workspace
+
+The file tools work inside the workspace. A path written as if the workspace
+were the root (`/src/a.ts`) is read as `src/a.ts` when that exists. For any
+other outside path, `read`, `ls`, `grep` and `find` answer `error
+invalid_args: read: /etc/hosts is outside the workspace, where the file tools
+do not reach; bash can read it`, so the model does not go looking for a file
+it believes is missing.
 
 ## Symlinks
 
@@ -166,18 +198,40 @@ link itself.
 ## Search walk (`find` and `grep`)
 
 `find` and `grep` share one recursive walk, started at `root`
-(default `.`):
+(default `.`). A `root` that is a file is searched on its own, and one that does
+not exist is refused (`error not_found: grep: no such file or directory:
+sorc`), so an empty result always means nothing matched. Results come in path
+order, each directory before the ones below it.
 
 - **Skipped:** `.git` (always, whatever a `.gitignore` says), `node_modules`,
   and every path a `.gitignore` on the way down excludes (each file's rules
   scope to its own subtree; a nested `!` can re-include a broader ignore). A
-  `.gitignore` in a directory *above* the walk root is not read.
+  `root` below the workspace keeps the rules of the directories above it, up to
+  the workspace; a `root` those rules ignore is searched all the same, because
+  the call named it.
 - **Symlinks are never followed** and never listed — file or directory,
   dangling or not — so a link loop cannot return the same file under many
   paths. The `root` you name is read as given, even if it is itself a link.
-- **Caps:** at most **10,000** entries and **100** directory levels, plus the
+- **Caps:** at most **100,000** entries and **100** directory levels, plus the
   op's own `maxResults` / `maxMatches` (default 100). A result a cap cut is
   marked `truncated` and names the cap and where it hit, as shown above.
+- **Responsive:** the walk hands the thread back every 8 ms, so the terminal
+  keeps drawing during a large search, and an aborted turn stops it there.
+
+### Path filters
+
+`grep`'s `include` and `find`'s `nameContains` read the same two forms:
+
+- **A glob**, when the text holds `*`, `?` or `{a,b}`: `*` and `?` stop at a
+  `/`, `**/` stands for any number of directories, none included. Without a
+  slash it is held against the file name (`*.test.ts`); with one, against the
+  end of the path at any depth (`src/**/*.{ts,tsx}`), so it means the same from
+  every `root`.
+- **A substring** otherwise: `include` looks for it in the path (`src/ui`),
+  `nameContains` in the name, or in the path when it holds a slash.
+
+Brackets are literal, not a character class, so `app/[id]/page.tsx` finds the
+route file of that name.
 
 ## Line endings and BOM
 
@@ -203,11 +257,36 @@ link itself.
 real pre- and post-images (BOM and endings included), so `kubic undo`
 restores the CRLF/BOM file exactly as it was.
 
+## Context lines
+
+`grep` with `context: 2` shows up to two lines before and after each match, so
+a hit can often be understood without a `read`:
+
+```
+[grep /retry/i: 3 matches]
+src/client.ts-40-   const response = await send(request);
+src/client.ts-41-   if (response.ok) return response;
+src/client.ts:42:   return retry(request);
+src/client.ts-43- }
+--
+src/retry.ts:1: export function retry(request: Request) {
+src/retry.ts:2:   // retry once
+src/retry.ts-3-   return send(request);
+src/retry.ts-4- }
+```
+
+A match reads `path:line: text` and a context line `path-line- text`. A line
+is printed once however many matches it is near, a line that matches always
+reads as a match, and `--` stands between groups that do not touch. Context
+lines do not count against `maxMatches`; they are clipped like matches and do
+count against the 51200-byte result cap. `ignoreCase: true` matches upper and
+lower case alike, and the header then shows the pattern as `/retry/i`.
+
 ## Grep bounds
 
 `grep` bounds what it reads and what it returns:
 
-- **Matching lines are clipped at 500 characters** (`GREP_MAX_LINE_LENGTH`, / Pi's own constant) and the result carries `linesTruncated: true`
+- **Lines are clipped at 500 characters** (`GREP_MAX_LINE_LENGTH`, / Pi's own constant) and the result carries `linesTruncated: true`
   — a minified bundle's 5 MB line cannot flood the context. The line
   *number* stays exact; only the text is partial, and the header says
   `lines clipped at 500 chars`.
@@ -227,12 +306,15 @@ restores the CRLF/BOM file exactly as it was.
   text bound rather than by the largest file in the tree. Because an
   unsearched text candidate can hide matches, this one *does* mark the
   result `truncated`, with a notice naming the bound.
+- **A pattern that backtracks cannot hang the session**: `(a+)+$` on a long
+  line of a's would hold Kubic for hours. A file the pattern does not finish
+  within half a second is left where it is stuck, the matches found so far are
+  kept, and the notice names the file. After three such files the search ends.
 - **The whole result stays within 51200 bytes** (`GREP_RESULT_MAX_BYTES`,
   read's output cap): matches are added while they fit, the search stops at
   the last whole line, and the header names `output cap 51200B reached`.
-- `include` remains a **path substring**, not a glob — stated in the tool
-  schema (`OPERATION_PARAMETERS.grep.include`) and in the tool description,
-  and pinned by `ops/grep.test.ts`.
+- **A line ends before its line break**, CRLF included, so `foo$` matches in a
+  Windows file.
 
 ## Bash limits
 
@@ -260,10 +342,10 @@ restores the CRLF/BOM file exactly as it was.
   it —
   `[kubic: N leading chars dropped — full output: <path>]` — with the same
   path on `BashResult.spillPath` (`stdout`'s spill when both streams were
-  clipped; each stream's own header names its own file). Read it back through
-  the shell — `bash cat <path>`, or `tail`/`sed` for a window — because
-  `read` is confined to the workspace and the spill lives in the session
-  directory (outside it). The file holds the
+  clipped; each stream's own header names its own file). `read` opens it with
+  `offset` and `limit`, and `grep` searches it with the path as `root`: the
+  session's own spill files are the one place outside the workspace, besides
+  its skills, that the file tools reach. The file holds the
   stream up to the seam's 10 MiB per-stream cap and is removed with the
   session (`kubic sessions prune`); it is created `0600`, because a command's
   output can carry secrets. A run that injected no sink (tests, a

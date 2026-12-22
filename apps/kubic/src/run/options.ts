@@ -25,7 +25,11 @@ import type { RuntimeOidc } from '@kubic/host/credentials';
 import type { McpServerSpec } from '@kubic/host/mcp';
 import type { EffectivePolicy } from '@kubic/host/policy';
 import type { RoleLayerInput } from '@kubic/host/roles';
-import type { DebugSink, RunProgressSink } from '@kubic/host/run';
+import type {
+  DebugSink,
+  RunProgressSink,
+  RunStreamEvent,
+} from '@kubic/host/run';
 import type { TelemetryTarget } from '@kubic/host/telemetry';
 
 export interface HeadlessRunOptions {
@@ -36,7 +40,7 @@ export interface HeadlessRunOptions {
   // discovery and `--skill <path>` adds one explicitly (repeatable —
   // explicit intent applies even under --no-skills).
   noSkills?: boolean;
-  skills?: string[];
+  skills?: readonly string[];
   // `--invoke-skill <name>` — one explicit skill
   // (hidden included) whose content runs as the turn prompt, with the
   // run's prompt as instructions. Unknown names fail the run closed.
@@ -67,6 +71,8 @@ export interface HeadlessRunOptions {
   // no-isolation notice, one line per tool call). Absent: the full stderr
   // warning block and no progress output.
   progress?: RunProgressSink;
+  // The run's events as they happen (`--stream`).
+  events?: (event: RunStreamEvent) => void;
 }
 
 export interface HeadlessRunDeps {

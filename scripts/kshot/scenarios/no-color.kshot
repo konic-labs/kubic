@@ -1,0 +1,17 @@
+# NO_COLOR=1: every state must still read without a colour.
+size 100 30
+env NO_COLOR=1
+sh git init -q -b main . && printf 'hello\n' > notes.txt && git add . && git -c user.email=kshot@example.com -c user.name=kshot commit -qm init
+start node $REPO/bin/kubic.js tui
+waitfor faux/echo
+idle
+snap first-screen
+type faux:tool bash {"command":"rm -rf build"}
+key Enter
+waitfor APPROVAL 10000
+idle 900
+snap approval-card
+key Escape
+waitfor denied by the user
+idle
+snap denied

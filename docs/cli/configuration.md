@@ -196,7 +196,7 @@ writes nothing.
 - `[roles.<name>]`, one table per name: `model`, `tools`, `requires`, `thinking`, `models`, `escalate`, `timeoutMs`, `maxRetries`, `maxRetryDelayMs`, `cacheRetention`
 - `[ui]`: `theme`, `statusBar`
 - `[session]`: `store`, `dir`, `retentionDays`, `autoCompact`, `reserveTokens`, `keepRecentTokens`
-- `[verify]`: `tests`, `build`, `lint`, `typecheck`, `timeoutMs`
+- `[verify]`: `tests`, `build`, `lint`, `typecheck`, `timeoutMs`, `repair`
 - `[run]`: `timeoutMs`, `maxTurns`
 - `[telemetry]`: `enabled`, `endpoint`, `content`
 - `[cost]`: `team`
@@ -315,7 +315,7 @@ The file-layer thinking default. A session starts with the winner of `--thinking
 
 ### `model.timeoutMs`, `model.maxRetries`, `model.maxRetryDelayMs`, `model.cacheRetention`
 
-Request options for every model request (`settings.stream`): `timeoutMs` bounds one provider request (a positive integer of milliseconds), `maxRetries` caps the provider/SDK retries inside one request attempt and `maxRetryDelayMs` caps the delay a server may ask for before a retry (non-negative integers: `0` disables retries / the cap), and `cacheRetention` is the prompt cache preference (`none`, `short`, `long`). `[roles.<name>]` layers each of them per key for runs as that role. A mistyped value is refused by name at load.
+Request options for every model request (`settings.stream`): `timeoutMs` bounds one provider request (a positive integer of milliseconds): how long the provider may stay silent before the request is given up and retried (unset: five minutes; providers can pause for some minutes in an answer that then ends normally), `maxRetries` caps the provider/SDK retries inside one request attempt and `maxRetryDelayMs` caps the delay a server may ask for before a retry (non-negative integers: `0` disables retries / the cap), and `cacheRetention` is the prompt cache preference (`none`, `short`, `long`). An answer that stops in the middle for a minute is asked for once more beside the silent request (not with `maxRetries = 0`), and again after each further minute in which none of them sends anything, four times at most. The one that ends first is taken; what the others used is not in the reported usage. `[roles.<name>]` layers each of them per key for runs as that role. A mistyped value is refused by name at load.
 
 ### `approvals.route`
 
@@ -355,7 +355,7 @@ The role document's own Pi-agent keys: `name` aliases `role` (a document disagre
 
 ### `ui.theme`
 
-TUI theme (token themes). A built-in name — `default` or `dark` (the shipped Konic brand palette), `light` (for light terminal backgrounds) or `terminal` (your terminal's own colours: no backgrounds of its own, semantic colours on the ANSI palette slots) — or a path to a JSON theme file, read relative to the current directory (an absolute path is taken as typed). Resolved and validated **before the alt-screen opens**: a missing file, malformed JSON, an unknown key or colour, an unknown `extends` base, or a value that is not `#rrggbb` is one `error: theme '<ref>': …` line on stderr and exit 2 (the message never quotes the file). A theme assigns colours to the design-token roles: `bg0`–`bg3` surfaces, `fg0`–`fg3` text levels, `accent`/`accentBg`, `ok`/`okBg`, `warn`/`warnBg`, `err`/`errBg`, `info`, `add`/`addBg`, `del`/`delBg`, `addWordBg`/`delWordBg` (the changed words of a diff line). Schema (v2): `{ "name": "mine", "extends": "dark", "colors": { "accent": "#00aaff", "bg2": "#202030" } }` — any subset of roles; the rest come from `extends` (`default`/`dark` when absent). A v1 file (exactly the seven keys `accent`, `warm`, `success`, `error`, `warning`, `muted`, `prompt`) is still accepted and mapped onto the dark palette (`accent`→accent, `success`→ok, `error`→err, `warning`→warn, `muted`→fg2, `prompt`→fg0; `warm` is accepted and unused); a file cannot mix v1 keys with `extends`. Every colour is downgraded to the terminal's colour level (truecolor RGB, else the nearest xterm-256 entry, else the nearest ANSI colour — surfaces drop their background at 16 colours except the selection — and the identity under `NO_COLOR`). Unset ⇒ `default`.
+TUI theme (token themes). `auto` (the default) asks the terminal for its background after the first frame and takes `light` on a light one, else `dark`; a terminal that does not answer gets `dark`, and a `/theme` pick wins over a late answer. Or a built-in name — `default` or `dark` (the shipped Konic brand palette), `light` (for light terminal backgrounds) or `terminal` (your terminal's own colours: no backgrounds of its own, semantic colours on the ANSI palette slots) — or a path to a JSON theme file, read relative to the current directory (an absolute path is taken as typed). Resolved and validated **before the alt-screen opens**: a missing file, malformed JSON, an unknown key or colour, an unknown `extends` base, or a value that is not `#rrggbb` is one `error: theme '<ref>': …` line on stderr and exit 2 (the message never quotes the file). A theme assigns colours to the design-token roles: `bg0`–`bg3` surfaces, `fg0`–`fg3` text levels, `accent`/`accentBg`, `ok`/`okBg`, `warn`/`warnBg`, `err`/`errBg`, `info`, `add`/`addBg`, `del`/`delBg`, `addWordBg`/`delWordBg` (the changed words of a diff line). Schema (v2): `{ "name": "mine", "extends": "dark", "colors": { "accent": "#00aaff", "bg2": "#202030" } }` — any subset of roles; the rest come from `extends` (`default`/`dark` when absent). A v1 file (exactly the seven keys `accent`, `warm`, `success`, `error`, `warning`, `muted`, `prompt`) is still accepted and mapped onto the dark palette (`accent`→accent, `success`→ok, `error`→err, `warning`→warn, `muted`→fg2, `prompt`→fg0; `warm` is accepted and unused); a file cannot mix v1 keys with `extends`. Every colour is downgraded to the terminal's colour level (truecolor RGB, else the nearest xterm-256 entry, else the nearest ANSI colour — surfaces drop their background at 16 colours except the selection — and the identity under `NO_COLOR`). Unset ⇒ `auto`.
 
 ### `ui.statusBar`
 
@@ -392,6 +392,10 @@ The gate commands (see [Gate verification](#gate-verification-verify)). After ea
 ### `verify.timeoutMs`
 
 Per-command bound for the `[verify]` gates, a positive integer of milliseconds up to 2147483647 (default 600000). A command still running at the bound is killed and its gate is `fail`.
+
+### `verify.repair`
+
+How many times a `kubic run` gives failed gates back to the model, 0 to 5 (default 0). When the model says it is done, the gates run; a failed one is sent to it with its command, exit code and the end of its output, secrets removed, and the model may fix its work. The rounds count against the time, turn and spend limits of the run, and the last verdict is the one recorded. `kubic benchmark` never does this: a suite scores with its gates.
 
 ### `run.timeoutMs`
 
@@ -565,6 +569,14 @@ after it settles, before it writes its trajectory:
    no gate regressed, `fail` = at least one did). Outside a git checkout no
    regression is claimed.
 
+With `repair = 2` a gate that fails is not only recorded. The model gets the
+command, its exit code and the last 60 lines of its output, and may fix its
+work; then the gates run again, for at most two rounds. stderr names each round
+(`verify: tests failed; giving it back to the model (1 of 2)`), and the label
+`verify:repairs` records how many there were. Gates that fail before the run
+too are given back as well: the model is told to leave alone what its change
+did not cause.
+
 `kubic eval --trajectory`, the reference verifier and the RL exporters read
 these labels; see the signal and quality rules in
 [the eval package](../packages/eval.md). With no
@@ -666,12 +678,12 @@ room below that reserve, so a small-window model compacts only near its limit.
 (`autoCompact`, `reserveTokens`, `keepRecentTokens`), and `kubic config` and
 `kubic doctor` print the reserve in effect after the clamp.
 
-The system prompt and the default tool set take about 3200 tokens of every
+The system prompt and the default tool set take about 3400 tokens of every
 request, so the room a compaction leaves is smaller than the window suggests.
-As estimates (the threshold, minus those 3200 tokens and the kept window, with
-a summary of 700 to 1400 tokens): at most about 660 tokens on an 8192-token
+As estimates (the threshold, minus those 3400 tokens and the kept window, with
+a summary of 700 to 1400 tokens): at most about 510 tokens on an 8192-token
 window, and none after a long summary, so agent work needs a larger window;
-about 4600 on 16384; about 13800 on 32768; and about 90000 on 131072. `kubic doctor`
+about 4400 on 16384; about 13600 on 32768; and about 90000 on 131072. `kubic doctor`
 warns (`context-room`) when a model you can configure, one defined in
 `models.json` or your default model, keeps less than 4096 estimated tokens of
 room.

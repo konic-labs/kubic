@@ -47,7 +47,7 @@ import type { FileJournalStore } from '@kubic/exec/journal';
 import { BASH_RESULT_MAX_CHARS, type BashResult } from '../ops/bash.js';
 import type { ToolDisplay } from '../ops/display-diff.js';
 import type { GrepResult } from '../ops/grep.js';
-import { GREP_MAX_LINE_LENGTH } from '../ops/grep.js';
+import { GREP_MAX_LINE_LENGTH, grepMatchText } from '../ops/grep.js';
 import type { ReadResult } from '../ops/read.js';
 import {
   callOperation,
@@ -193,12 +193,16 @@ function toInvocation(api: ToolExecutionApi, context: Context): ToolInvocation {
   };
 }
 
-/** The appended part of a cumulative snapshot, or all of a trimmed stream. */
-function appended(previous: string, next: string): string {
-  // env.ts keeps the tail once its 10 MiB per-stream cap trims the head, so
-  // the retained text stops being an extension of the previous snapshot and
-  // the live view restarts from what the seam still holds.
-  return next.startsWith(previous) ? next.slice(previous.length) : next;
+/**
+ * The part of a stream's retained text past `seen`, the position (in
+ * characters from the stream's start) already sent. `dropped` is how far the
+ * capped seam has moved the retained text's head, so past the cap only the new
+ * output is sent, never the whole retained window per chunk. A stream that
+ * ends before `seen` restarted: all of it is new.
+ */
+function unseen(text: string, dropped: number, seen: number): string {
+  const from = seen - dropped;
+  return from <= 0 || from > text.length ? text : text.slice(from);
 }
 
 // Running output for the live view: pi-durable exposes one
@@ -208,23 +212,22 @@ function appended(previous: string, next: string): string {
 function createOutputStreamer(
   api: ToolExecutionApi,
 ): (snapshot: ProcessSnapshot) => void {
-  let stdout = '';
-  let stderr = '';
-  let stdoutOpen = false;
-  let stderrOpen = false;
+  const seen = { stdout: 0, stderr: 0 };
+  const open = { stdout: false, stderr: false };
+  const push = (stream: 'stdout' | 'stderr', snapshot: ProcessSnapshot) => {
+    const text = snapshot[stream];
+    const dropped = snapshot.dropped?.[stream] ?? 0;
+    const end = dropped + text.length;
+    if (end === seen[stream]) return;
+    const next = unseen(text, dropped, seen[stream]);
+    seen[stream] = end;
+    if (next === '') return;
+    api.output(`${open[stream] ? '' : `--- ${stream} ---\n`}${next}`);
+    open[stream] = true;
+  };
   return (snapshot) => {
-    const nextOut = appended(stdout, snapshot.stdout);
-    const nextErr = appended(stderr, snapshot.stderr);
-    stdout = snapshot.stdout;
-    stderr = snapshot.stderr;
-    if (nextOut !== '') {
-      api.output(`${stdoutOpen ? '' : '--- stdout ---\n'}${nextOut}`);
-      stdoutOpen = true;
-    }
-    if (nextErr !== '') {
-      api.output(`${stderrOpen ? '' : '--- stderr ---\n'}${nextErr}`);
-      stderrOpen = true;
-    }
+    push('stdout', snapshot);
+    push('stderr', snapshot);
   };
 }
 
@@ -264,7 +267,8 @@ function renderReadText(result: ReadResult): string {
   return `[read ${result.path}: lines ${result.offset}-${end} of ${total}${more}${notice}]\n${withNewline(result.content)}`;
 }
 
-// `[grep /<pattern>/: N matches]` + one `path:line: text` per match.
+// `[grep /<pattern>/: N matches]` + one `path:line: text` per match, with its
+// context when the call asked for some.
 /** @internal */
 export function renderGrepText(result: GrepResult): string {
   const count = result.matches.length;
@@ -287,17 +291,20 @@ export function renderGrepText(result: GrepResult): string {
   if ((result.skippedOversized ?? 0) > 0) {
     flags.push(`${result.skippedOversized} oversized file(s) skipped`);
   }
-  const cut =
-    flags.length === 0
+  // An empty result says what it covers, so "nothing found" is not mistaken
+  // for "nothing searched".
+  const files =
+    count > 0 || result.searched === undefined
       ? ''
-      : `, ${flags.join(', ')}${
-          result.notice === undefined ? '' : `: ${result.notice}`
-        }`;
-  const head = `[grep /${result.pattern}/: ${count} ${count === 1 ? 'match' : 'matches'}${cut}]\n`;
+      : ` in ${result.searched} ${result.searched === 1 ? 'file' : 'files'}`;
+  const cut = flags.map((flag) => `, ${flag}`).join('');
+  const notice = result.notice === undefined ? '' : `: ${result.notice}`;
+  const flag = result.ignoreCase === true ? 'i' : '';
+  const head = `[grep /${result.pattern}/${flag}: ${count} ${count === 1 ? 'match' : 'matches'}${files}${cut}${notice}]\n`;
   return (
     head +
     result.matches
-      .map((match) => `${match.path}:${match.line}: ${match.text}\n`)
+      .map((match, i) => grepMatchText(match, result.matches[i - 1]))
       .join('')
   );
 }
@@ -387,7 +394,12 @@ export function kubicToolsToPiTools(
         const text = out.ok
           ? renderToolText(op.name, out.result)
           : `error ${out.error.code}: ${out.error.message}`;
-        return { output: [{ type: 'text', text }], details };
+        return {
+          output: [{ type: 'text', text }],
+          details,
+          // The card, the hooks, the spans and the exports go by this flag.
+          ...(out.ok ? {} : { isError: true }),
+        };
       },
     }),
   );

@@ -29,6 +29,8 @@ export interface ApprovalViewRequest {
   readonly key: string;
   readonly capability: string;
   readonly toolName: string;
+  // The challenged call, whose transcript card shows it waits.
+  readonly toolCallId?: string;
   readonly command?: string;
   readonly paths?: ReadonlyArray<string>;
   readonly justification?: string;

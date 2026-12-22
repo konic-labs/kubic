@@ -115,7 +115,7 @@ export function loadSuiteFiles(
       let suite: FileSuite;
       try {
         suite = suiteFromRecord(
-          parseTomlDocument(bridge.readTextFile(path)),
+          parseTomlDocument(bridge.readTextFile(path), { prose: true }),
           path,
           basename(path, '.toml'),
         );

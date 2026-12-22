@@ -88,6 +88,7 @@ export async function installBootPolicy(
       sessionDir: join(root, id),
       // The session root in use is refused control-plane state.
       sessionsRoot: root,
+      ...(boot.scratch === undefined ? {} : { scratch: boot.scratch.path }),
       // Audit identity for the ledger record of each resolved ask, read at
       // record time.
       sessionId: id,

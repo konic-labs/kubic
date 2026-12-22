@@ -153,17 +153,13 @@ describe('working line (mid-turn frame)', () => {
         input: 9200,
         output: 640,
         tools: 3,
-        interruptKey: 'esc',
       },
       120,
     );
-    expect(
-      line.startsWith(
-        ` ${spinnerFrame(12_000)} Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools`,
-      ),
-    ).toBe(true);
-    expect(line.endsWith('esc interrupt   ⏎ queue a message ')).toBe(true);
-    expect(visibleWidth(line)).toBe(120);
+    // The key-hint row below names the keys, so this line does not.
+    expect(line.trimEnd()).toBe(
+      ` ${spinnerFrame(12_000)} Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools`,
+    );
   });
 
   it('leaves tokens out until usage is known', () => {
@@ -173,13 +169,20 @@ describe('working line (mid-turn frame)', () => {
     expect(line).not.toContain('tools');
   });
 
-  it('drops the keys before the facts when narrow', () => {
+  it('says the turn waits for you, and offers no key the card took', () => {
+    const line = renderWorkingLine(
+      plain,
+      { elapsedMs: 12_000, tools: 1, waiting: true },
+      120,
+    );
+    expect(line).toMatch(/^ ◆ Waiting for you · 0:12 · 1 tool *$/);
+  });
+
+  it('keeps the clock when narrow', () => {
     const info = { elapsedMs: 72_000, tools: 1 } as const;
-    expect(renderWorkingLine(plain, info, 60)).toContain('esc interrupt');
-    expect(renderWorkingLine(plain, info, 60)).not.toContain('queue');
-    const narrow = renderWorkingLine(plain, info, 30);
-    expect(narrow).not.toContain('interrupt');
+    const narrow = renderWorkingLine(plain, info, 20);
     expect(narrow).toContain('Working · 1:12');
+    expect(visibleWidth(narrow)).toBeLessThanOrEqual(20);
     expect(renderWorkingLine(rich, info, 80)).toContain(
       rich.fg('accent')(` ${spinnerFrame(72_000)} `),
     );

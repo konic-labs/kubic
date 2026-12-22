@@ -53,6 +53,10 @@
       "source": "./src/sandbox.ts",
       "default": "./src/sandbox.ts"
     },
+    "./scratch": {
+      "source": "./src/scratch.ts",
+      "default": "./src/scratch.ts"
+    },
     "./secret-runner": {
       "source": "./src/secret-runner.ts",
       "default": "./src/secret-runner.ts"

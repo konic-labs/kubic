@@ -12,7 +12,6 @@ import {
 } from '@kubic/agent/test-support/lane-harness';
 import { describe, expect, it } from 'vitest';
 import { installPolicy } from './install.js';
-import { NO_ANSWER_SURFACE_REASON } from './installed-policy.js';
 import type { ApprovalVerdict } from './policy.js';
 
 // The seat as the TUI supplies it: an ask that resolves with the user's
@@ -68,6 +67,36 @@ async function runDestructive(
 }
 
 describe('installed policy answer seat', () => {
+  it('names the call it asks about, so the surface can mark its card', async () => {
+    const asked: Array<string | undefined> = [];
+    const installed = installPolicy({
+      workspace: '/fake',
+      answer: async (request) => {
+        asked.push(request.toolCallId);
+        return { approved: true, by: 'allow-once' };
+      },
+    });
+    const lane = await bootFauxLane({
+      policy: {
+        classes: installed.classes,
+        interceptors: installed.interceptors,
+        contributions: installed.contributions,
+      },
+      responses: [
+        fauxToolUse([
+          fauxToolCall('bash', { command: 'rm -rf /tmp/x' }, { id: 'call-7' }),
+        ]),
+        fauxAssistantMessage('done'),
+      ],
+    });
+    try {
+      await lane.run('clean up');
+      expect(asked).toEqual(['call-7']);
+    } finally {
+      await lane.cleanup();
+    }
+  });
+
   it('lets an approving seat resolve the challenged call', async () => {
     const result = await runDestructive(async () => ({
       approved: true,
@@ -76,7 +105,7 @@ describe('installed policy answer seat', () => {
     expect(result.asks).toBe(1);
     // The call really ran: the refusal is nowhere and the command executed.
     expect(result.toolResults.join('\n')).not.toContain(
-      'no approval surface is installed',
+      'nobody can give one in this run',
     );
     expect(result.toolResults.join('\n')).not.toContain('not approved');
     expect(result.terminus).toBe('completed');
@@ -97,11 +126,21 @@ describe('installed policy answer seat', () => {
     const result = await runDestructive(undefined);
     expect(result.asks).toBe(0);
     expect(result.toolResults.join('\n')).toContain(
-      'no approval surface is installed',
+      'nobody can give one in this run',
     );
     expect(result.toolResults.join('\n')).toContain(
       'answer approvals in kubic tui',
     );
+  });
+
+  it('hands the model the whole comment of a denial', async () => {
+    const comment = `Not like this. ${'Read the notes in docs first. '.repeat(12)}Then ask again.`;
+    const result = await runDestructive(async () => ({
+      approved: false,
+      reason: comment,
+    }));
+    expect(comment.length).toBeGreaterThan(350);
+    expect(result.toolResults.join('\n')).toContain(comment);
   });
 
   it('a seat that answers nothing times out to deny (never hangs)', async () => {
@@ -117,11 +156,5 @@ describe('installed policy answer seat', () => {
     );
     expect(result.asks).toBe(0);
     expect(result.terminus).toBe('completed');
-  });
-
-  it('says why a headless run cannot ask, and how to get an answer', () => {
-    expect(NO_ANSWER_SURFACE_REASON).toBe(
-      'approval required, but no approval surface is installed on this command: kubic run has no ask prompt, so the call is refused; answer approvals in kubic tui, configure an approval broker or a pre-approval file, or change the approval route or policy',
-    );
   });
 });

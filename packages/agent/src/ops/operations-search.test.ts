@@ -79,8 +79,8 @@ describe('find operation', () => {
     for (let i = 0; i < WALK_MAX_ENTRIES + 1; i += 1) {
       env.fs.writeFile(`f${i}.txt`, 'x');
     }
-    const { entries, hitCap } = walkFiles(env.fs, '.');
-    expect(hitCap).toBe(true);
+    const { entries, end } = walkFiles(env.fs, '.');
+    expect(end).toEqual({ capAt: '.' });
     expect(entries.length).toBe(WALK_MAX_ENTRIES);
   });
 });

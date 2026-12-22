@@ -121,6 +121,7 @@ describe('transcript blocks', () => {
         .render(60)
         .map((line) => plain(line).trimEnd()),
     ).toEqual([
+      '',
       ' ▌ list files',
       '',
       '  ◆ Looking now.',
@@ -166,7 +167,7 @@ describe('transcript blocks', () => {
       [{ id: 'c', kind: 'tool', markdown: 'tool bash', toolCallId: 'c' }],
       1,
     );
-    const head = view.render(40)[0] ?? '';
+    const head = view.render(40)[1] ?? '';
     expect(head).toContain('38;2;255;0;77m');
     expect(plain(head)).toContain('running');
   });
@@ -187,7 +188,7 @@ describe('transcript blocks', () => {
       ],
       1,
     );
-    const lines = view.render(30);
+    const lines = view.render(30).slice(1);
     // Collapsed: both rows are CUT at the width (no wrap), and the output's
     // hint says so instead of pretending the row is complete.
     expect(lines).toHaveLength(3);
@@ -234,25 +235,15 @@ describe('app chrome', () => {
     app.setBusy(true);
     expect(app.busyElapsedMs()).toBeGreaterThanOrEqual(0);
     // The working line sits on the notice row above the
-    // editor; the hint row switches to the keys that act on a running turn.
+    // editor; the hint row switches to the keys that act on a running turn,
+    // and is the only row that names them.
     const rows = app.render(100);
-    expect(rows.join('\n')).toMatch(
-      /Working · 0:0\d .*esc interrupt {3}⏎ queue a message/,
-    );
-    expect(rows.at(-1)).toContain('esc interrupt');
+    expect(rows.join('\n')).toMatch(/Working · 0:0\d *\n/);
+    expect(rows.at(-1)).toContain('esc interrupt   ⏎ queue');
+    expect(rows.filter((row) => row.includes('interrupt'))).toHaveLength(1);
     expect(rows.at(-2)?.endsWith(' working ')).toBe(true);
     app.setBusy(false);
     expect(app.busyElapsedMs()).toBeUndefined();
-  });
-
-  it('names the queue key while a turn runs', () => {
-    const app = createTuiApp({
-      sessionId: 's',
-      model: 'faux/m',
-      approvalsSkipped: false,
-    });
-    app.setBusy(true);
-    expect(app.render(100).join('\n')).toContain('⏎ queue a message');
   });
 
   it('toggles tool output expansion with Ctrl-X', () => {
@@ -291,8 +282,8 @@ describe('app chrome', () => {
       ` ■ KUBIC ${' '.repeat(11)}`,
     );
     const working = renderWorkingLine(tuiTheme().ui, { elapsedMs: 1500 }, 80);
-    expect(visibleWidth(working)).toBe(80);
-    expect(plain(working)).toContain('esc interrupt   ⏎ queue a message ');
+    expect(visibleWidth(working)).toBeLessThanOrEqual(80);
+    expect(plain(working)).toContain('Working · 0:01');
   });
 });
 

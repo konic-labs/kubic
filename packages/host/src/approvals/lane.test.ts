@@ -106,7 +106,7 @@ describe('credential access is challenged and audited', () => {
       'credentials',
     );
     expect(installed.denials()[0]?.reason).toContain(
-      'kubic run has no ask prompt',
+      'nobody can give one in this run',
     );
     const record = readAuditLedger(auditLedgerDirFor(dir)).find(
       (row) => row.permission.permission === 'trigger:credentials',

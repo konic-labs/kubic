@@ -330,7 +330,8 @@ function keyRows(
   escDeny: string,
 ): string[] {
   const oneRow = `${INDENT}${set.join(KEY_GAP)}`;
-  if (!narrow && visibleWidth(oneRow) + visibleWidth(escDeny) + 1 <= inner) {
+  const gap = escDeny === '' ? 0 : KEY_GAP.length;
+  if (!narrow && visibleWidth(oneRow) + gap + visibleWidth(escDeny) <= inner) {
     return [leftRight(oneRow, escDeny, inner)];
   }
   const rows: string[] = [];

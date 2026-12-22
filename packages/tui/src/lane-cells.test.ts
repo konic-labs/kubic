@@ -96,6 +96,31 @@ describe('lane entries to transcript cells', () => {
     ]);
   });
 
+  it('unwraps the harness diagnostics that close a result', () => {
+    const output = (...texts: string[]): string | undefined =>
+      entriesToCells([
+        {
+          id: 'r1',
+          seq: 1,
+          type: 'message',
+          message: {
+            role: 'toolResult',
+            toolCallId: 'c1',
+            isError: true,
+            content: texts.map((text) => ({ type: 'text', text })),
+          },
+        },
+      ])[0]?.markdown;
+    const refusal = '[error] Tool call blocked: not approved: no';
+    expect(output(`<harness>\n${refusal}\n</harness>`)).toBe(refusal);
+    expect(output('partial', '<harness>\n[warn] cut\n</harness>')).toBe(
+      'partial\n[warn] cut',
+    );
+    // Only the closing part is the harness's; a tool's own text stays.
+    const own = '<harness>\nx\n</harness>';
+    expect(output(own, 'after')).toBe(`${own}\nafter`);
+  });
+
   it('unpacks a shell JSON record into its stdout and exit code', () => {
     const record = JSON.stringify({
       command: 'false',
@@ -129,10 +154,38 @@ describe('lane entries to transcript cells', () => {
         { type: 'toolCall', id: 'c2', name: 'x', arguments: { n: 1 } },
       ]),
     ]);
-    expect(cells.map((cell) => cell.detail)).toEqual(['ls -la', '{"n":1}']);
+    expect(cells.map((cell) => cell.detail)).toEqual(['ls -la', 'n 1']);
     expect(summarizeToolArguments({ path: 'a'.repeat(200) }).length).toBe(
       TOOL_DETAIL_MAX_CHARS,
     );
+  });
+
+  it('words a find by the name and the folder it looks in', () => {
+    expect(summarizeToolArguments({ nameContains: '.js' })).toBe('.js');
+    expect(
+      summarizeToolArguments({
+        nameContains: '.js',
+        root: 'src',
+        type: 'file',
+      }),
+    ).toBe('.js in src');
+    expect(summarizeToolArguments({ nameContains: '.js', root: '.' })).toBe(
+      '.js',
+    );
+    expect(summarizeToolArguments({ root: 'src', maxResults: 5 })).toBe('src');
+  });
+
+  it('lists arguments it has no wording for without JSON around them', () => {
+    expect(summarizeToolArguments({ type: 'dir', maxResults: 5 })).toBe(
+      'type dir, maxResults 5',
+    );
+    expect(summarizeToolArguments({ paths: ['a.ts', 'b.ts'] })).toBe(
+      'paths a.ts b.ts',
+    );
+    expect(summarizeToolArguments({ range: { from: 1 } })).toBe(
+      'range {"from":1}',
+    );
+    expect(summarizeToolArguments({})).toBe('');
   });
 
   it('skips entries it cannot render and keeps ids unique', () => {

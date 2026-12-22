@@ -122,10 +122,12 @@ export interface LaneIdentity {
 export const TOOL_OUTPUT_PREVIEW_LINES = 5;
 
 // What the composition root knows about a call that the
-// committed entries do not say — how long it took (or has been running) and
-// whether an approval holds it.
+// committed entries do not say — how long it took (or has been running),
+// whether an approval holds it, and why a call without a result does not run:
+// it has not started, or its turn ended first.
 export interface ToolCallState {
   readonly durationMs?: number;
   readonly runningMs?: number;
   readonly waiting?: boolean;
+  readonly idle?: 'queued' | 'unfinished';
 }

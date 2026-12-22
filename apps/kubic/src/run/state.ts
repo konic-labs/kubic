@@ -4,11 +4,12 @@ import type { SessionHandle } from '@kubic/agent/lane/session-store';
 import type { RunMode } from '@kubic/agent/permissions';
 import { BACKGROUND_CONTEXT, type Context } from '@kubic/agent/pi-boundary';
 import { gitHeadOf } from '@kubic/exec/git-clean';
-import { type RunOutcome, RunSpans } from '@kubic/host/run';
+import { type RunOutcome, RunSpans, type VerifyResults } from '@kubic/host/run';
 import type { SessionBoot } from '../session/bootstrap.js';
 import type { ModelFallback } from '../session/fallback.js';
 import type { HeadlessRunDeps, HeadlessRunOptions } from './options.js';
 import { type RunSinks, runSinks } from './output.js';
+import { createRunStream, type RunStream } from './stream.js';
 
 // What the settled run leaves for its trajectory: filled
 // as the run boots, read once after it settles.
@@ -26,6 +27,10 @@ export interface RunCapture {
   skills: string[];
   entries: unknown[];
   lane?: RunOutcome['lane'];
+  // `[verify] repair`: how often failed gates went back to the model, and the
+  // verdicts on the finished work, when a round already ran them.
+  repairs: number;
+  gates?: VerifyResults | undefined;
   interrupted: boolean;
   // Every provider key the request-time resolver has handed out so far: what
   // the debug channel, the session writes, the result and the trajectory are
@@ -66,6 +71,8 @@ export class RunState {
   readonly base: ReturnType<typeof gitHeadOf>;
   readonly context: Context;
   readonly sinks: RunSinks;
+  // Set only under `--stream`.
+  readonly stream?: RunStream;
   // Spans on the live path: the run, its lane accept/drive
   // steps and every harness tool call are recorded on the SpanRecorder
   // and persisted to <root>/<id>/spans.jsonl when the run settles.
@@ -91,6 +98,7 @@ export class RunState {
       startedAt: Date.now(),
       skills: [],
       entries: [],
+      repairs: 0,
       interrupted: false,
       liveSecrets: () => [],
       tally: {
@@ -106,6 +114,11 @@ export class RunState {
     this.base = gitHeadOf(deps.env?.cwd ?? process.cwd());
     this.context = deps.context ?? BACKGROUND_CONTEXT;
     this.sinks = runSinks(options, deps, () => this.capture.liveSecrets());
+    if (options.events !== undefined) {
+      this.stream = createRunStream(options.events, () =>
+        this.capture.liveSecrets(),
+      );
+    }
     this.effectivePrompt = prompt;
     this.spans = new RunSpans(Date.now, this.sinks.debugSink);
     this.runSpan = this.spans.startRun();

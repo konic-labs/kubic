@@ -33,61 +33,15 @@ import {
   sessionRetentionDays,
   withRunBounds,
 } from '../config/projections.js';
+import { prodRunDeps } from '../config/run-deps.js';
 import { runHeadlessPrompt } from '../run/command.js';
 import { headlessApprovalDeps } from '../run/headless-approvals.js';
-import type { HeadlessRunDeps } from '../run/options.js';
 import { createRunProgress } from '../run/progress.js';
 import type { TuiDepsInput } from '../tui/deps.js';
 import { tuiDepsWithDefaults } from '../tui/deps.js';
 import { runTuiCommand } from '../tui/run.js';
 import type { ProdRunnerIo, ProdRunners } from './shared.js';
 import { noteOverriddenModelPins, presentation } from './shared.js';
-
-// The lane deps `kubic run` boots the headless runner with: every config
-// projection the lane consumes, from the ONE config load. Exported so
-// the wiring is tested through the same builder the runner calls — a test
-// that hand-spreads these keys stays green when the production spread is
-// dropped.
-/** @internal */
-export function prodRunDeps(cliConfig: CliConfigResult): HeadlessRunDeps {
-  const enterprisePolicy = runtimePolicy(cliConfig);
-  // The session compaction keys, threaded to the lane boot
-  // below.
-  const compaction = runtimeCompactionDeps(cliConfig);
-  // The system prompt file section, read at load.
-  const systemPromptSection = runtimeSystemPromptSection(cliConfig);
-  // The `[model]` / `[roles.<name>]` request tuning
-  // the headless boot resolves against the run's role. Undefined when
-  // nothing is tuned — the lane then omits `settings.stream`.
-  const streamTuning = runtimeStreamTuning(cliConfig);
-  return {
-    model: runtimeModelPin(cliConfig),
-    ...(compaction === undefined ? {} : { compaction }),
-    ...(systemPromptSection === undefined ? {} : { systemPromptSection }),
-    ...(streamTuning === undefined ? {} : { streamTuning }),
-    // Enterprise policy: the model gate, the role grant
-    // check and the lane tool intersection all read this one resolved
-    // object.
-    ...(enterprisePolicy === undefined
-      ? {}
-      : { modelPolicy: enterprisePolicy }),
-    ...runtimeRunDeps(cliConfig),
-    // One per-path check gates the project models.json
-    // and each ancestor skill root on the tree the files live in — never a
-    // cwd boolean applied to ancestors.
-    trustProject: projectTrustFor(cliConfig),
-    // The shared lane projections — the configured agent id
-    // (journal attribution) and the config-sourced role layers `--role`
-    // merges under the document.
-    ...runtimeLaneDeps(cliConfig),
-    // The config `skills` projection — resolved at
-    // load, loaded with source 'settings'. The lane falls back to the
-    // prod home/cwd/trust around it (only this key is set).
-    skills: { ...runtimeSkillsDeps(cliConfig) },
-    // The `[policy]` spend caps the run is held to.
-    ...runtimeSpendDeps(cliConfig),
-  };
-}
 
 // The deps `kubic tui` (and the bare interactive `kubic`) hands
 // `tuiDepsWithDefaults`: the SAME projections `prodRunDeps` threads, from the
@@ -211,7 +165,11 @@ export function runRunner(io: ProdRunnerIo): ProdRunners['run'] {
   return (options, cliConfig) => {
     noteOverriddenModelPins(io, cliConfig);
     const telemetry = telemetryFor(io, cliConfig);
-    const view = presentation(out, debug, options.json === true);
+    const view = presentation(
+      out,
+      debug,
+      options.json === true || options.stream === true,
+    );
     // A pre-approval file that does not verify refuses the run before a
     // session exists.
     const approvals = headlessApprovalDeps(
@@ -236,6 +194,7 @@ export function runRunner(io: ProdRunnerIo): ProdRunners['run'] {
       // interactive colour terminal (stdout AND stderr) and not --json;
       // a redirected stdout keeps the plain lines scripts read.
       ...(options.json !== true &&
+      options.stream !== true &&
       isFancy(process.stdout) &&
       isFancy(process.stderr)
         ? {

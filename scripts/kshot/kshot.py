@@ -11,7 +11,7 @@ writes the screen four ways:
   NAME.txt   the plain text of the screen
   NAME.ansi  the screen with its SGR colour sequences
 
-Usage: kshot.py SCENARIO [--out DIR] [--keep] [--font PATH]
+Usage: kshot.py SCENARIO [--out DIR] [--keep] [--font PATH] [--raw]
 
 SCENARIO is a file, or the name of one in scripts/kshot/scenarios (`panels`
 for scenarios/panels.kshot). The snapshots go to .kshot/NAME/ in the
@@ -21,6 +21,8 @@ A scenario has one step per line; '#' starts a comment. $WORK, $KHOME and
 $REPO expand to a fresh workspace, a fresh HOME and the Kubic checkout.
 
   size COLS ROWS      the terminal size, before start (default 120 40)
+  terminal light      a terminal with dark text on white, before start: it
+                      is drawn so, and says so to an app that asks
   env KEY=VALUE       a variable for the sh steps and the app (repeatable)
   model FILE          answer the app with the scripted model in FILE (a
                       path beside the scenario), before start: see model.py
@@ -49,7 +51,9 @@ the caller's environment, so no key or setting leaks in. When a step fails
 after start, the screen at that moment is written as error.png (with .svg,
 .txt and .ansi), and kshot exits 1.
 
-Needs tmux, and Pillow to draw the PNG (python3 -m pip install Pillow).
+Needs tmux, and Pillow to draw the PNG (python3 -m pip install Pillow);
+--raw does without it, and leaves every scrub out: check.py, which compares the
+screens with the approved ones, masks what changes on its own.
 """
 
 import argparse
@@ -78,12 +82,12 @@ IDLE_MS = 400
 IDLE_LIMIT_S = 10
 POLL_S = 0.05
 
-STEPS = ('size', 'env', 'model', 'sh', 'start', 'type', 'key', 'wait',
+STEPS = ('size', 'terminal', 'env', 'model', 'sh', 'start', 'type', 'key', 'wait',
          'waitfor', 'idle', 'scrub', 'snap', 'frame')
 # The steps that act on the running app.
 APP_STEPS = ('type', 'key', 'waitfor', 'idle', 'snap', 'frame')
 # The steps that set up the app, so come before it starts.
-SETUP_STEPS = ('size', 'model')
+SETUP_STEPS = ('size', 'terminal', 'model')
 # The snapshot a failed step writes, and the film frames make.
 ERROR_SNAP = 'error'
 FILM = 'film'
@@ -94,6 +98,9 @@ PAD = 12
 DEFAULT_FG = (205, 214, 244)
 DEFAULT_BG = (17, 17, 27)
 CURSOR = (255, 200, 0)
+# The text and the background of a `terminal light`.
+LIGHT_FG = (40, 42, 54)
+LIGHT_BG = (255, 255, 255)
 # The 16 base colours, close to xterm's but softer on a dark background.
 ANSI16 = [
     (40, 42, 54), (230, 80, 80), (80, 200, 120), (230, 200, 80),
@@ -144,6 +151,9 @@ def check_argument(verb, rest):
         parts = rest.split()
         if len(parts) != 2 or not all(p.isdigit() and int(p) > 0 for p in parts):
             raise KshotError('size takes two positive numbers: COLS ROWS')
+    elif verb == 'terminal':
+        if rest != 'light':
+            raise KshotError('terminal takes light')
     elif verb == 'env':
         if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', rest):
             raise KshotError('env takes KEY=VALUE')
@@ -596,10 +606,13 @@ class Tmux:
             raise KshotError(f'tmux {args[0]}: {result.stderr.strip()}')
         return result.stdout
 
-    def start(self, command, cwd, cols, rows):
+    def start(self, command, cwd, cols, rows, light=False):
         # The pane stays after the app exits, so a last snap can show its
         # final screen, and the window keeps the scenario's size.
-        self('new-session', '-d', '-s', self.SESSION, '-x', str(cols),
+        # tmux answers an app that asks for the colours from this style.
+        style = ['set-option', '-g', 'window-style',
+                 f'fg={hex_colour(LIGHT_FG)},bg={hex_colour(LIGHT_BG)}', ';'] if light else []
+        self(*style, 'new-session', '-d', '-s', self.SESSION, '-x', str(cols),
              '-y', str(rows), '-c', cwd, command,
              ';', 'set-option', '-g', 'remain-on-exit', 'on',
              ';', 'set-option', '-g', 'window-size', 'manual')
@@ -620,22 +633,41 @@ class Tmux:
             self.started = False
 
 
-def capture(tmux, cols, rows, scrubs):
+def hex_colour(colour):
+    return '#%02x%02x%02x' % colour
+
+
+def on_light(grid):
+    """The grid as a light terminal shows it: its own colours where the app
+    set none. The snapshot then holds them, whatever draws it later."""
+    for row in grid:
+        for cell in row:
+            if cell is not None:
+                cell[1].fg = cell[1].fg or LIGHT_FG
+                cell[1].bg = cell[1].bg or LIGHT_BG
+    return grid
+
+
+def capture(tmux, cols, rows, scrubs, light=False):
     """The screen as a grid, scrubbed."""
     ansi = tmux.screen(styled=True)
-    return scrub_grid(parse_screen(ansi.rstrip('\n'), cols, rows), scrubs)
+    grid = scrub_grid(parse_screen(ansi.rstrip('\n'), cols, rows), scrubs)
+    return on_light(grid) if light else grid
 
 
-def snapshot(tmux, out_dir, name, cols, rows, fonts, scrubs=()):
-    """Write NAME.ansi, NAME.txt, NAME.png and NAME.svg; return the PNG's
-    path."""
-    grid = capture(tmux, cols, rows, scrubs)
+def snapshot(tmux, out_dir, name, cols, rows, fonts, scrubs=(), light=False):
+    """Write NAME.ansi, NAME.txt, NAME.svg and, with FONTS, NAME.png; return
+    the path of the picture."""
+    grid = capture(tmux, cols, rows, scrubs, light)
     with open(os.path.join(out_dir, f'{name}.ansi'), 'w') as handle:
         handle.write(grid_ansi(grid))
     with open(os.path.join(out_dir, f'{name}.txt'), 'w') as handle:
         handle.write(grid_text(grid))
-    with open(os.path.join(out_dir, f'{name}.svg'), 'w') as handle:
+    svg = os.path.join(out_dir, f'{name}.svg')
+    with open(svg, 'w') as handle:
         handle.write(film.film_svg([(grid, 0)], 'Kubic', f'The Kubic TUI: {name}.'))
+    if fonts is None:
+        return svg
     png = os.path.join(out_dir, f'{name}.png')
     render_png(grid, tmux.cursor(), png, fonts)
     return png
@@ -706,42 +738,49 @@ def wait_for_idle(tmux, quiet_ms):
         time.sleep(POLL_S)
 
 
-def run(scenario, out_dir, keep, font=None):
+def run(scenario, out_dir, keep, font=None, raw=False):
     with open(scenario) as handle:
         steps = parse_scenario(handle.read())
     fonts = Fonts(choose_faces(font_index(), font),
                   [path for name, path in sorted(font_index().items())
-                   if name in SYMBOL_FONTS])
+                   if name in SYMBOL_FONTS]) if not raw else None
     tmux = Tmux()
     os.makedirs(out_dir, exist_ok=True)
     for ext in ('png', 'txt', 'ansi'):
         stale = os.path.join(out_dir, f'{ERROR_SNAP}.{ext}')
         if os.path.exists(stale):
             os.remove(stale)
-    # Real paths, so the app's `~` matches HOME where /tmp is a link.
-    work = os.path.realpath(tempfile.mkdtemp(prefix='kshot-work-'))
-    khome = os.path.realpath(tempfile.mkdtemp(prefix='kshot-home-'))
+    # Real paths, so the app's `~` matches HOME where /tmp is a link. /tmp is
+    # short on every machine; a longer $TMPDIR would wrap where a path shows.
+    base = '/tmp' if os.access('/tmp', os.W_OK) else None
+    work = os.path.realpath(tempfile.mkdtemp(prefix='kshot-work-', dir=base))
+    khome = os.path.realpath(tempfile.mkdtemp(prefix='kshot-home-', dir=base))
     places = {'WORK': work, 'KHOME': khome, 'REPO': REPO}
     cols, rows = DEFAULT_SIZE
     env = base_env(khome)
+    light = False
     scrubs = []
     frames = []
     served = None
     try:
-        for number, verb, raw in steps:
-            rest = expand(raw, places)
+        for number, verb, argument in steps:
+            rest = expand(argument, places)
             try:
                 if verb == 'size':
                     cols, rows = (int(v) for v in rest.split())
+                elif verb == 'terminal':
+                    light = True
                 elif verb == 'env':
                     key, _, value = rest.partition('=')
                     env[key] = value
                 elif verb == 'model':
                     served = serve_model(rest, scenario, khome, env)
                 elif verb == 'scrub':
-                    scrubs.append(parse_scrub(raw))
+                    if not raw:
+                        scrubs.append(parse_scrub(argument))
                 elif verb == 'frame':
-                    frames.append((capture(tmux, cols, rows, scrubs), int(rest)))
+                    frames.append((capture(tmux, cols, rows, scrubs, light),
+                                   int(rest)))
                 elif verb == 'sh':
                     code = subprocess.run(rest, shell=True, cwd=work,
                                           env=env).returncode
@@ -751,7 +790,7 @@ def run(scenario, out_dir, keep, font=None):
                     assignments = ' '.join(f'{k}={shlex.quote(v)}'
                                            for k, v in env.items())
                     tmux.start(f'env -i {assignments} {rest}', work, cols,
-                               rows)
+                               rows, light)
                 elif verb == 'type':
                     tmux('send-keys', '-t', Tmux.SESSION, '-l', rest)
                 elif verb == 'key':
@@ -763,7 +802,8 @@ def run(scenario, out_dir, keep, font=None):
                 elif verb == 'idle':
                     wait_for_idle(tmux, int(rest) if rest else IDLE_MS)
                 elif verb == 'snap':
-                    png = snapshot(tmux, out_dir, rest, cols, rows, fonts, scrubs)
+                    png = snapshot(tmux, out_dir, rest, cols, rows, fonts, scrubs,
+                                   light)
                     print(f'snap {rest}: {png}')
             except KshotError as error:
                 raise KshotError(f'line {number}: {error}') from None
@@ -772,7 +812,8 @@ def run(scenario, out_dir, keep, font=None):
             print(f'film of {len(frames)} frames: {path}')
     except KshotError:
         if tmux.started:
-            png = snapshot(tmux, out_dir, ERROR_SNAP, cols, rows, fonts, scrubs)
+            png = snapshot(tmux, out_dir, ERROR_SNAP, cols, rows, fonts, scrubs,
+                           light)
             print(f'the screen at the failure: {png}', file=sys.stderr)
         raise
     finally:
@@ -805,12 +846,15 @@ def main(argv=None):
                              'are used when present (default: $KSHOT_FONT, '
                              'else the first of JetBrains Mono, Menlo, DejaVu '
                              'Sans Mono and Liberation Mono found)')
+    parser.add_argument('--raw', action='store_true',
+                        help='write no PNG, so Pillow is not needed, and '
+                             'leave the scrub steps out')
     args = parser.parse_args(argv)
     try:
         scenario = resolve_scenario(args.scenario)
         name = os.path.splitext(os.path.basename(scenario))[0]
         out_dir = args.out or os.path.join(REPO, '.kshot', name)
-        run(scenario, out_dir, args.keep, args.font)
+        run(scenario, out_dir, args.keep, args.font, args.raw)
     except KshotError as error:
         print(f'kshot: {error}', file=sys.stderr)
         return 1

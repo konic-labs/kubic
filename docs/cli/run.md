@@ -10,7 +10,7 @@ kubic run [-p] <prompt> [--session <id>] [--timeout <ms>] [--max-turns <n>]
           [--role <name>] [--model <provider/id>] [--thinking <level>]
           [--skill <path>]... [--invoke-skill <name>] [--no-skills]
           [--tools <a,b,...>] [--no-tools] [--debug] [--autonomous] [--json]
-          [--dangerously-skip-approvals] [--pre-approvals <file>]
+          [--stream] [--dangerously-skip-approvals] [--pre-approvals <file>]
 ```
 
 A non-interactive run: no screen, no questions, output a script can read.
@@ -24,7 +24,7 @@ kubic run -p "add tests for titleCase" --json
 
 | Flag | Meaning |
 | --- | --- |
-| `-p`, `--prompt <text>` | The prompt to run, or pass it as an operand (`kubic run "fix the tests"`). [More](#-p---prompt-text). |
+| `-p`, `--prompt <text>` | The prompt to run, or pass it as an operand (`kubic run "fix the tests"`), or pipe it in. [More](#-p---prompt-text). |
 | `--session <id>` | Resume into an existing session. [More](#--session-id). |
 | `--timeout <ms>` | A wall-clock bound for the run: by default five minutes, or `[run] timeoutMs`. [More](#--timeout-ms). |
 | `--max-turns <n>` | End the run after this many model responses (`turn_limit`, exit 3). [More](#--max-turns-n). |
@@ -41,6 +41,7 @@ kubic run -p "add tests for titleCase" --json
 | `--tools <a,b,...>` | Narrow the tool set (comma-separated, repeatable). [More](#--tools-ab). |
 | `--no-tools` | The empty tool set (a chat-only run). Mutually exclusive with `--tools` — both at once exits 2 naming both. |
 | `--json` | Write one JSON envelope, on one line, instead of human lines. [More](#--json). |
+| `--stream` | Write one JSON line per event as it happens, the envelope last. [More](#--stream). |
 
 #### `-p`, `--prompt <text>`
 
@@ -52,7 +53,7 @@ Resume into an existing session. Ids accept only `[A-Za-z0-9_-]` — anything el
 
 #### `--timeout <ms>`
 
-Wall-clock bound for the run's turn — settling the pending work plus the prompt's own run (positive integer ms, max `2147483647`). Default `300000` (5 minutes), or the config's `[run] timeoutMs` when it sets one; the flag wins over the config. A model that never settles is cut off and the run ends `timeout` with the ref triple intact — a wall-clock bound never claims the turn-limit status. When the bound fires mid-tool, the in-flight work is **aborted and killed, not abandoned**: the turn's context is cancelled, the run states a durable `conversation.abort()`, drains the kill registry (detached bash children die with their process groups), and only then runs the end-of-run reconciliation sweep — so a late write from orphaned work cannot land outside the journal. A provider that ignores cancellation cannot hang the run: the abort and the harness close are bounded, and the mapped result is reported either way.
+Wall-clock bound for the run's turn — settling the pending work plus the prompt's own run (positive integer ms, max `2147483647`). Default `300000` (5 minutes), or the config's `[run] timeoutMs` when it sets one; the flag wins over the config. A response that goes silent is given up and asked for again (after ten minutes by default, see [`model.timeoutMs`](configuration.md#modeltimeoutms-modelmaxretries-modelmaxretrydelayms-modelcacheretention)). A model that never settles is cut off and the run ends `timeout` with the ref triple intact — a wall-clock bound never claims the turn-limit status. When the bound fires mid-tool, the in-flight work is **aborted and killed, not abandoned**: the turn's context is cancelled, the run states a durable `conversation.abort()`, drains the kill registry (detached bash children die with their process groups), and only then runs the end-of-run reconciliation sweep — so a late write from orphaned work cannot land outside the journal. A provider that ignores cancellation cannot hang the run: the abort and the harness close are bounded, and the mapped result is reported either way.
 
 #### `--max-turns <n>`
 
@@ -102,6 +103,30 @@ Narrow the run's tool set to these tools — comma-separated and repeatable (`--
 
 Emit one JSON envelope (`ok`, `exitCode`, `sessionId`, `status`, `result` — its `summary` is the model's final answer, whole —, `journal`/`usage`/`trajectory` refs — `usage` also carries the run's `input`, `output`, `cacheRead`, `cacheWrite`, `costUsd` and `toolCalls` once a session exists —, `model` — the `provider/id` the session actually ran, present once a session started —, `approvals.posture` — `approvals` or `full-access` — once the policy is installed, `mode` — the mode the run resolved (`autonomous` with `--autonomous`, else `interactive`) —, `fallbacks` — each move along `[model] fallback` as `{from, to, reason}`, when one was made —, optional `error`, and — on a classified failure — `failure: {code, remedy, strategy}`, the failure code with its retry remedy and strategy) instead of human lines. The envelope is deliberately **one compact line** (not pretty-printed), so a script can read it as the last stdout line.
 
+#### `--stream`
+
+Write what the run does as it does it: one JSON object per line on stdout, each
+with a `type`. The last line is the `--json` envelope with `"type":"result"`,
+on a failure too, so `--json` adds nothing beside it.
+
+| `type` | Fields | When |
+| --- | --- | --- |
+| `start` | `sessionId`, `model`, `role` | The session is ready. |
+| `message` | `text` | The model wrote text: one line per response, whole. |
+| `tool_start` | `id`, `name`, `args` | A tool call starts. |
+| `tool_end` | `id`, `name`, `ok`, `durationMs`, `output` | It ended. `ok` is false for a refused or failed call; a command that ran and exited non-zero is `true`. `output` is what the model reads. |
+| `usage` | `model`, `input`, `output`, `cacheRead`, `cacheWrite`, `costUsd` | One response's tokens and cost. |
+| `retry` | `attempt`, `error` | A model request failed and is tried again. |
+| `compaction` | `phase` (`start`, `end`), `reason` | The conversation is being summarized. |
+| `result` | the `--json` envelope | The run ended. |
+
+```sh
+kubic run "fix the failing test" --stream | jq -r 'select(.type == "tool_start") | .name'
+```
+
+Notices and errors stay on stderr. Skip a `type` you do not know: new ones may
+be added. Provider keys the run resolved are redacted from every line.
+
 ### Project instructions
 
 The trusted `AGENTS.md` files from the repository
@@ -114,19 +139,41 @@ or left out because its directory is untrusted is named on stderr
 
 Every skill
 advertised in the `<skills>` block names its absolute `<filePath>`. Paths
-outside the workspace are normally re-rooted under it, so one narrow,
-read-only exception applies to exactly the advertised skills that live
+outside the workspace are normally refused, so one narrow, read-only
+exception applies to exactly the advertised skills that live
 outside the cwd: user skills (`~/.pi/agent/skills`, `~/.agents/skills`),
 trusted project skills (the cwd up to the repository top level — the cwd
 alone outside a repository, and a user root is never relabelled `project`),
 and explicit `--skill` paths. For a
 `SKILL.md`, `read` may open anything inside that skill's own directory
-(so the skill's relative references resolve); a flat skill file opens
-only itself. Nothing else changes: `write`, `edit`, `ls`, `find` and
-`grep` still re-root every outside path, any other outside `read` is
-still re-rooted, and skills hidden from the model
-(`disable-model-invocation`) open nothing. `kubic tui` applies the same
+(so the skill's relative references resolve), and `ls`, `find` and `grep`
+may look there; a flat skill file opens only itself. Nothing else changes:
+`write` and `edit` stay inside the workspace, any other outside path is
+[refused by name](tools.md#paths-outside-the-workspace), and skills hidden
+from the model (`disable-model-invocation`) open nothing. `kubic tui` applies the same
 rule.
+
+### Piped input
+
+```sh
+git diff | kubic run "review this change"
+kubic run "why does this fail?" < test.log
+kubic run < prompt.md
+```
+
+Text piped into `kubic run` goes under the prompt, in a `<stdin>` block; with
+no prompt it is the prompt. The run starts once the input ends. A pipe that
+stays open and sends nothing for 3 seconds, as a parent process may hand down,
+is left aside with a `warning:` line on stderr. Input that is not UTF-8 text or
+is larger than 1 MiB exits 2 before a session starts: save it to a file in the
+workspace and name the file in the prompt.
+
+A run in a `while read` loop takes the rest of the loop's input as its own.
+Give it an empty one:
+
+```sh
+while read -r task; do kubic run "$task" < /dev/null; done < tasks.txt
+```
 
 ### Interrupts
 
@@ -267,7 +314,12 @@ no TTY to ask on and no approval card (the card is the TUI's): unless an
 `[approvals] broker` answers it or a `--pre-approvals` file grants it (see
 [Headless approvals](enterprise.md#headless-approvals)), a
 challenged call is **refused rather than executed**, and the run ends `approval_denied`
-(exit 4) with the refusal named on the `error:` line. Both labels map to
+(exit 4) with the refusal named on the `error:` line. The system
+prompt of such a run tells the model beforehand which kinds of command are
+refused, less what `autoApprove` and the permission classes allow, and the
+refusal of a call names the rule and what works in its place: files in the
+workspace, temporary ones in
+[`$TMPDIR`](tools.md#temporary-files), plain `rm` for a file of its own. Both labels map to
 exit 4 — the `status` string is the honest half: `approval_denied` for a
 recorded refusal (no installed approval surface, a policy route, a
 decider's no), `approval_timed_out` for a denial whose recorded reason

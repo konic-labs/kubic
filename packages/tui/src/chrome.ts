@@ -218,14 +218,8 @@ export function keyHintSet(
   };
   if (context === 'approval') {
     return {
-      hints: [
-        ...bound('approval.allowOnce', 'allow once'),
-        ...bound('approval.allowSession', 'allow for session'),
-        ...bound('approval.deny', 'deny'),
-        ...bound('approval.comment', 'deny + comment'),
-        ...bound('approval.explain', 'explain'),
-        ['PgUp', 'read transcript'],
-      ],
+      // The card names the keys that answer it.
+      hints: [['PgUp', 'read transcript']],
       ...quitHint(),
     };
   }

@@ -166,6 +166,15 @@ const CHECKS: Record<KeyCheck, Check> = {
     }
     return value;
   },
+  // Each round runs the gates and a model turn: past a handful, a model that
+  // has not found the cause does not find it.
+  repairs: (value, path, key) => {
+    const rounds = nonNegativeInteger(value, path, key);
+    if (rounds > 5) {
+      throw new ConfigError(`'${path}': '${key}' must be at most 5`);
+    }
+    return rounds;
+  },
   roleModel: (value, path) => checkModelRef(value, path),
   roleModels: (value, path) => checkRoleModels(value, path),
   tokens: (value, path, key) => {

@@ -56,6 +56,11 @@ class ChunkTest(unittest.TestCase):
         self.assertEqual(chunks[-1]['usage'],
                          {'prompt_tokens': 10, 'completion_tokens': 2, 'total_tokens': 12})
 
+    def test_holds_the_last_word_back(self):
+        waits = [wait for wait, _ in model.reply_chunks(
+            {'text': 'a b c', 'delay': 0, 'pace': 40, 'hold': 9000}, 0, 'm')]
+        self.assertEqual(waits[:3], [0, 0.04, 9])
+
     def test_waits_before_the_first_chunk_then_paces_the_words(self):
         waits = [wait for wait, _ in model.reply_chunks(
             {'text': 'a b', 'delay': 500, 'pace': 40}, 0, 'm')]

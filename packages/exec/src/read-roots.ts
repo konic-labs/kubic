@@ -4,8 +4,10 @@
 // would refuse every one of them, so the advertised skills could never be
 // loaded. This seam opens EXACTLY those roots (a skill's directory, or the
 // skill file itself) for the read-shaped calls — readFile, readFileRange,
-// stat, lstat — and nothing else: writes, renames, chmod and listings keep
+// stat, lstat, listDir — and nothing else: writes, renames and chmod keep
 // the cwd confinement, and any path outside a root falls through to it.
+// Listings belong with the reads: a folder that can be opened but not listed
+// makes a search of it end with no matches instead of an error.
 // Every optional method the base seam offers is forwarded: the
 // wrapper once dropped `lstat`, so a walk fell back to `stat` and followed
 // symlink loops for any user with a skill outside the workspace.
@@ -49,7 +51,7 @@ export function withReadRoots(
     stat: (path) => (via(path) ?? base).stat(path),
     writeFile: (path, content) => base.writeFile(path, content),
     rename: (from, to) => base.rename(from, to),
-    listDir: (path) => base.listDir(path),
+    listDir: (path) => (via(path) ?? base).listDir(path),
     ...(base.lstat === undefined
       ? {}
       : {

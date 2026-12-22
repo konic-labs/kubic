@@ -24,6 +24,9 @@ export type Baseline = Record<string, string>;
  */
 export const UNREADABLE_HASH = 'unreadable';
 
+// A walk that takes longer is reported through `onSlow`.
+const SLOW_MS = 1_000;
+
 export interface BaselineOptions {
   outOfScope?: string[];
   /**
@@ -70,6 +73,11 @@ export interface BaselineOptions {
    */
   headBaseline?: HeadState | null;
   /**
+   * Called once, when the walk has taken a second: the caller can say why
+   * nothing else happens.
+   */
+  onSlow?: () => void;
+  /**
    * Digests of files a previous walk hashed, reused while a file is provably
    * unchanged (baseline-cache.ts). Absent: every file is read.
    */
@@ -105,6 +113,8 @@ export function captureBaseline(
   const bridge = options.bridge ?? createNodeFileBridge('/');
   const outOfScope = options.outOfScope ?? [];
   const baseline: Baseline = {};
+  let onSlow = options.onSlow;
+  const started = onSlow === undefined ? 0 : performance.now();
   const walk = (dir: string, rel: string, rules: IgnoreRule[]): void => {
     let infos: ReturnType<typeof bridge.listDir> = [];
     try {
@@ -169,6 +179,10 @@ export function captureBaseline(
         // Skipped deliberately (biome's noUselessContinue fix deletes a bare
         // trailing `continue` together with this rationale — do not re-add it).
       } else {
+        if (onSlow !== undefined && performance.now() - started > SLOW_MS) {
+          onSlow();
+          onSlow = undefined;
+        }
         const reused = options.cache?.reuse(relPath, info);
         if (reused !== undefined) {
           baseline[relPath] = reused;

@@ -1,0 +1,34 @@
+{
+  "provider": "demo",
+  "model": "scripted",
+  "replies": [
+    {
+      "text": "I'll look at the code, its tests and who calls it, all at once.",
+      "tools": [
+        { "name": "read", "arguments": { "path": "src/slug.js" } },
+        { "name": "read", "arguments": { "path": "test/slug.test.js" } },
+        { "name": "grep", "arguments": { "pattern": "slugify" } },
+        { "name": "find", "arguments": { "nameContains": "**/*.js" } },
+        { "name": "bash", "arguments": { "command": "node test/slug.test.js" } }
+      ]
+    },
+    {
+      "text": "Two inputs behave differently from what the tests promise:\n\n| Input | Now | Wanted |\n| --- | --- | --- |\n| `Crème brûlée` | `cr-me-br-l-e` | `creme-brulee` |\n| an empty title | `` | `untitled` |\n\n## The fix\n\n1. Split accents with **NFKD**, then drop the marks.\n2. Fall back to `untitled`.\n\n```js\nexport function slugify(title) {\n  // Letters and marks apart, then the marks go.\n  return title.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '') || 'untitled';\n}\n```\n\n> The fallback changes stored slugs, see [the notes](https://example.com/slugs).\n\nShall I apply it?"
+    },
+    {
+      "tools": [
+        {
+          "name": "edit",
+          "arguments": {
+            "path": "src/slug.js",
+            "oldText": "    .toLowerCase()\n",
+            "newText": "    .normalize('NFKD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .toLowerCase()\n"
+          }
+        },
+        { "name": "read", "arguments": { "path": "src/missing.js" } },
+        { "name": "bash", "arguments": { "command": "rm -rf dist" } }
+      ]
+    },
+    { "text": "Done." }
+  ]
+}

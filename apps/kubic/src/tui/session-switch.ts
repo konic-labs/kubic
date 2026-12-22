@@ -7,12 +7,13 @@
 
 import { formatCost } from '@kubic/core/cli/kit';
 import type { SessionSummary } from '@kubic/host/sessions';
-import type { TuiPickerRow, TuiSubmitOutcome } from '@kubic/tui/tui-app';
+import type { TuiPickerRow } from '@kubic/tui/tui-app';
 import { formatAge } from '@kubic/tui/ui/palette';
 import { isSafeDecimalInteger } from '../cli/argv.js';
 import {
   busyRefusal,
   refuse,
+  type TuiCommandOutcome,
   type TuiCommandTable,
 } from './commands/handler.js';
 import type { TuiContext } from './context.js';
@@ -75,7 +76,7 @@ async function rebindSession(
   await adoptBoot(ctx, next);
 }
 
-export function refuseSessionSwitch(ctx: TuiContext): TuiSubmitOutcome {
+export function refuseSessionSwitch(ctx: TuiContext): TuiCommandOutcome {
   return refuse(
     ctx,
     'session switch in progress — press Enter when it finishes',
@@ -141,7 +142,7 @@ async function adoptBoot(ctx: TuiContext, next: TuiLaneBoot): Promise<void> {
   ctx.render();
 }
 
-function openNewSession(ctx: TuiContext): TuiSubmitOutcome {
+function openNewSession(ctx: TuiContext): TuiCommandOutcome {
   ctx.say('session: booting a fresh session…');
   void whileSwitchingSession(ctx, () => rebindSession(ctx, undefined))
     .then(() => {
@@ -156,7 +157,7 @@ function openNewSession(ctx: TuiContext): TuiSubmitOutcome {
       );
       ctx.screen?.render();
     });
-  return 'accepted';
+  return 'command';
 }
 
 // `/resume`'s choice, and the palette's SESSIONS rows.
@@ -210,7 +211,7 @@ function sessionPickerRow(summary: SessionSummary): TuiPickerRow {
   };
 }
 
-function openResumePicker(ctx: TuiContext): TuiSubmitOutcome {
+function openResumePicker(ctx: TuiContext): TuiCommandOutcome {
   if (ctx.boot.summarizeSessions !== undefined) {
     return openSessionPicker(ctx, ctx.boot.summarizeSessions);
   }
@@ -256,13 +257,13 @@ function openResumePicker(ctx: TuiContext): TuiSubmitOutcome {
       );
       ctx.screen?.render();
     });
-  return 'accepted';
+  return 'command';
 }
 
 function openSessionPicker(
   ctx: TuiContext,
   summarize: (exclude?: string) => Promise<readonly SessionSummary[]>,
-): TuiSubmitOutcome {
+): TuiCommandOutcome {
   ctx.say('resume: reading this project’s sessions…');
   void summarize(ctx.boot.sessionId)
     .then((summaries) => {
@@ -297,7 +298,7 @@ function openSessionPicker(
       );
       ctx.screen?.render();
     });
-  return 'accepted';
+  return 'command';
 }
 
 // Pi-durable branches by forking, so `/fork` and `/tree` fork the live
@@ -339,7 +340,7 @@ function runFork(
   ctx: TuiContext,
   at: number,
   prefill?: string,
-): TuiSubmitOutcome {
+): TuiCommandOutcome {
   ctx.say(`fork: forking at #${at}…`);
   void whileSwitchingSession(ctx, () => forkInto(ctx, at, prefill))
     .catch((error: unknown) => {
@@ -351,5 +352,5 @@ function runFork(
     .finally(() => {
       ctx.render();
     });
-  return 'accepted';
+  return 'command';
 }

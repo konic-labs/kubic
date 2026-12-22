@@ -1,0 +1,27 @@
+# The states of a tool card: a failure, a clipped result, a search that found
+# nothing, a file change, and all of them expanded.
+size 110 48
+sh git init -q -b main . && printf 'one\ntwo\nthree\n' > notes.txt && git add . && git -c user.email=kshot@example.com -c user.name=kshot commit -qm init
+start node $REPO/bin/kubic.js tui
+waitfor faux/echo
+idle
+type faux:tool read {"path":"missing.txt"}
+key Enter
+waitfor read failed
+idle
+type faux:tool bash {"command":"seq 1 40; echo oops >&2; exit 3"}
+key Enter
+waitfor exit 3 8000
+idle
+type faux:tool grep {"pattern":"absent"}
+key Enter
+waitfor grep returned
+idle
+type faux:tool edit {"path":"notes.txt","oldText":"two","newText":"2"}
+key Enter
+waitfor edit returned
+idle
+snap cards
+key C-x
+idle
+snap cards-expanded

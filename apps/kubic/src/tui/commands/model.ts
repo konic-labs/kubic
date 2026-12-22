@@ -26,7 +26,7 @@ export const modelCommands: TuiCommandTable = {
         return refuse(ctx, 'model: finish the current turn before switching');
       }
       handleModelCommand(ctx, command);
-      return 'accepted';
+      return 'command';
     },
   },
   // `/escalate <ref> [reason]` climbs the same
@@ -44,7 +44,7 @@ export const modelCommands: TuiCommandTable = {
         );
       }
       handleEscalateCommand(ctx, command);
-      return 'accepted';
+      return 'command';
     },
   },
   // `/thinking <level>` — same busy rule as `/model`: a
@@ -61,7 +61,7 @@ export const modelCommands: TuiCommandTable = {
         );
       }
       handleThinkingCommand(ctx, command);
-      return 'accepted';
+      return 'command';
     },
   },
   'scoped-models': {
@@ -76,7 +76,7 @@ export const modelCommands: TuiCommandTable = {
       );
       ctx.app.appendNotice([report]);
       ctx.say(report);
-      return 'accepted';
+      return 'command';
     },
   },
 };

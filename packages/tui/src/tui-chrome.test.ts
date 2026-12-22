@@ -107,7 +107,9 @@ describe('status line state word', () => {
     });
     const rows = app.render(100);
     expect(rows.at(-2)?.endsWith(' needs approval ')).toBe(true);
-    expect(rows.at(-1)).toContain('a allow once   ^S allow for session');
+    expect(rows.at(-1)).toMatch(/^ PgUp read transcript .*\^C \^C quit $/);
+    expect(rows.join('\n')).toContain('◆ Waiting for you · 0:00');
+    expect(rows.join('\n')).not.toContain('interrupt');
     app.handleInput('\x1b');
     await decision;
     expect(stateOf(app)).toBe('working');
@@ -189,6 +191,29 @@ describe('tool cards on the app', () => {
     approvals: [],
     usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
     connection: { status: 'connected' as const },
+  });
+
+  it('marks the held call by its id before the lane reports it running', async () => {
+    const app = seed();
+    app.setBusy(true);
+    app.applyLaneEntries([call('tc1')]);
+    const row = (): string =>
+      app.transcript.render(100).find((line) => line.includes('bash')) ?? '';
+    expect(row()).toMatch(/○ bash .*queued $/);
+    const decision = app.requestApproval({
+      key: 'bash:rm',
+      capability: 'destructive-shell',
+      toolName: 'bash',
+      toolCallId: 'tc1',
+      summary: 'rm -rf dist',
+    });
+    expect(row()).toMatch(/◆ bash .*waiting for you $/);
+    app.handleInput('\x1b');
+    await decision;
+    expect(row()).toMatch(/○ bash .*queued $/);
+    // Its turn ended with no result: it runs no more.
+    app.setBusy(false);
+    expect(row()).toMatch(/○ bash .*not finished $/);
   });
 
   it('marks the call an approval holds, then shows its duration', async () => {
@@ -277,7 +302,7 @@ describe('turn receipts and thinking time on the app', () => {
     app.setBusy(false);
     let doc = app.transcript.render(120).join('\n');
     expect(doc).toMatch(
-      /✓ turn \d+\.\ds · 1 file \+1 −1 · \$0\.000 +\^O review diff {3}\/undo revert/,
+      /✓ turn \d+\.\ds · 1 file \+1 −1 · \$0\.00 +\^O review diff {3}\/undo revert/,
     );
     // The next turn's prompt lands after the receipt; a late entry of the
     // settled turn would still sit above it.

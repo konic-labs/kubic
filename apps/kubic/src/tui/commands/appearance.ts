@@ -17,11 +17,15 @@ import {
   setTuiTheme,
   ThemeError,
 } from '@kubic/tui/theme';
-import type { TuiSubmitOutcome } from '@kubic/tui/tui-app';
+import { askTerminalBackground } from '../auto-theme.js';
 import type { TuiContext } from '../context.js';
-import { refuse, type TuiCommandTable } from './handler.js';
+import {
+  refuse,
+  type TuiCommandOutcome,
+  type TuiCommandTable,
+} from './handler.js';
 
-// `/theme [name]` — the built-ins and the configured theme
+// `/theme [name]` — `auto`, the built-ins and the configured theme
 // file, previewed live as the selection moves; ⏎ keeps it for this
 // session (the config is never written), esc restores the one before.
 export const appearanceCommands: TuiCommandTable = {
@@ -32,7 +36,7 @@ export const appearanceCommands: TuiCommandTable = {
   },
 };
 
-function openThemePicker(ctx: TuiContext, argument: string): TuiSubmitOutcome {
+function openThemePicker(ctx: TuiContext, argument: string): TuiCommandOutcome {
   const choices = themeChoices(ctx);
   if (argument !== '') {
     if (!choices.includes(argument)) {
@@ -45,15 +49,16 @@ function openThemePicker(ctx: TuiContext, argument: string): TuiSubmitOutcome {
     keepTheme(ctx, argument);
     return 'command';
   }
-  const before = ctx.activeTheme;
+  const before = ctx.followsTerminal ? 'auto' : ctx.activeTheme;
   const configured = configuredTheme(ctx);
   const opened = ctx.app.openPicker({
     title: 'Theme',
     rows: choices.map((name) => ({
       value: name,
       label: name === configured ? basename(name) : name,
-      ...(name === ctx.activeTheme ? { current: true } : {}),
+      ...(name === before ? { current: true } : {}),
       ...(name === configured ? { description: 'from [ui] theme' } : {}),
+      ...(name === 'auto' ? { description: 'follows the terminal' } : {}),
     })),
     onMove: (value) => {
       if (value !== undefined) applyTheme(ctx, value);
@@ -63,6 +68,7 @@ function openThemePicker(ctx: TuiContext, argument: string): TuiSubmitOutcome {
     },
     onCancel: () => {
       if (ctx.stopped) return;
+      ctx.followsTerminal = before === 'auto';
       applyTheme(ctx, before);
       ctx.app.setEditorFooter(`theme: ${before} (kept)`);
       ctx.screen?.render();
@@ -70,21 +76,30 @@ function openThemePicker(ctx: TuiContext, argument: string): TuiSubmitOutcome {
   });
   if (!opened) {
     ctx.say('theme picker needs a wider terminal — use /theme <name>');
+    return 'command';
   }
+  // An answer about the background that comes now would repaint a preview.
+  ctx.followsTerminal = false;
   return 'command';
+}
+
+// `[ui] theme` unset or `auto`: the palette that suits the terminal.
+export function isAutoTheme(
+  ref: string | undefined,
+): ref is undefined | '' | 'auto' {
+  return ref === undefined || ref === '' || ref === 'auto';
 }
 
 // The configured `[ui] theme` file, when it names one (not a built-in).
 function configuredTheme(ctx: TuiContext): string | undefined {
   const theme = ctx.deps.theme;
-  return theme !== undefined && theme !== '' && !isThemeBuiltin(theme)
-    ? theme
-    : undefined;
+  return !isAutoTheme(theme) && !isThemeBuiltin(theme) ? theme : undefined;
 }
 
 function themeChoices(ctx: TuiContext): string[] {
   const configured = configuredTheme(ctx);
   return [
+    'auto',
     'dark',
     'light',
     'terminal',
@@ -92,9 +107,30 @@ function themeChoices(ctx: TuiContext): string[] {
   ];
 }
 
+/**
+ * While the theme is `auto`: draws in the palette that suits the terminal once
+ * it says what its background is. A theme picked in the meantime stays.
+ */
+export function followTerminal(ctx: TuiContext): void {
+  if (!ctx.followsTerminal) return;
+  askTerminalBackground(ctx, (theme) => {
+    ctx.terminalTheme = theme;
+    if (ctx.stopped || !ctx.followsTerminal || theme === ctx.activeTheme) {
+      return;
+    }
+    if (applyTheme(ctx, theme)) ctx.activeTheme = theme;
+  });
+}
+
+// The palette behind a name: `auto` is dark until the terminal has answered.
+function shownTheme(ctx: TuiContext, name: string): string {
+  return name === 'auto' ? (ctx.terminalTheme ?? 'dark') : name;
+}
+
 function applyTheme(ctx: TuiContext, name: string): boolean {
   try {
-    setTuiTheme(resolveTuiTheme(name, ctx.theme.level, ctx.files));
+    const shown = shownTheme(ctx, name);
+    setTuiTheme(resolveTuiTheme(shown, ctx.theme.level, ctx.files));
   } catch (error) {
     ctx.say(`theme: ${error instanceof Error ? error.message : String(error)}`);
     return false;
@@ -104,7 +140,9 @@ function applyTheme(ctx: TuiContext, name: string): boolean {
 }
 
 function keepTheme(ctx: TuiContext, name: string): void {
-  ctx.activeTheme = name;
+  ctx.followsTerminal = name === 'auto';
+  ctx.activeTheme = shownTheme(ctx, name);
+  if (ctx.terminalTheme === undefined) followTerminal(ctx);
   ctx.app.appendNotice([
     `theme: ${name} for this session — to keep it: [ui] theme = "${name}" in ~/.kubic/config.toml`,
   ]);
@@ -122,8 +160,9 @@ export function resolveTuiTheme(
   level: ColorLevel,
   files: FileBridge,
 ): TuiTheme {
-  if (ref === undefined || ref === '' || isThemeBuiltin(ref)) {
-    const name = ref === undefined || ref === '' ? 'dark' : ref;
+  if (isAutoTheme(ref) || isThemeBuiltin(ref)) {
+    // `auto` starts dark and follows the terminal's answer (`followTerminal`).
+    const name = isAutoTheme(ref) ? 'dark' : ref;
     return createThemeFromPalette(builtinThemePalette(name), level, name);
   }
   let text: string;

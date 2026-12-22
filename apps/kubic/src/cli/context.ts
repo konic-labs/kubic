@@ -20,6 +20,7 @@ import type { SkillsCommandOptions } from '@kubic/host/skills';
 import type { AnalysisRunners } from '../commands/analysis.js';
 import type { CliConfigResult } from '../config/load.js';
 import type { TuiCommandOptions } from '../tui/options.js';
+import type { PipedInput } from './piped-input.js';
 
 // A command's runner takes the options commander parsed (the `Input`
 // parameter). `config` is the one process-wide config load, so every runner
@@ -58,6 +59,8 @@ export interface CommandContext {
   // leading `--`). Commands read commander's parsed values; only `run`'s
   // prompt typo guard inspects the raw spelling.
   readonly rest: readonly string[];
+  // What is piped into this process; absent when nothing can be (a terminal).
+  readonly pipedInput?: () => Promise<PipedInput>;
   // stdout (data) and stderr (diagnostics) line channels.
   readonly out: (line: string) => void;
   readonly err: (line: string) => void;

@@ -83,8 +83,9 @@ function argumentsOf(part: unknown): unknown {
 }
 
 // A one-line summary of a tool call's arguments: the argument an operator
-// recognises first (path, command, pattern, …), else compact JSON. Untrusted
-// (model-authored), so sanitized and newline-collapsed.
+// recognises first (path, command, pattern, …), what a `find` looks for and
+// where, else every argument by name. Untrusted (model-authored), so sanitized
+// and newline-collapsed.
 const PRIMARY_ARGUMENT_KEYS = [
   'command',
   'path',
@@ -94,6 +95,20 @@ const PRIMARY_ARGUMENT_KEYS = [
   'url',
 ] as const;
 
+// `find` names its folder `root` and what it looks for `nameContains`.
+function findSummary(args: Record<string, unknown>): string | undefined {
+  const name = typeof args.nameContains === 'string' ? args.nameContains : '';
+  const root = typeof args.root === 'string' ? args.root : '';
+  if (name === '') return root === '' ? undefined : root;
+  return root === '' || root === '.' ? name : `${name} in ${root}`;
+}
+
+function argumentText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.map(argumentText).join(' ');
+  return JSON.stringify(value) ?? '';
+}
+
 export function summarizeToolArguments(args: unknown): string {
   let summary = '';
   if (isRecord(args)) {
@@ -102,8 +117,12 @@ export function summarizeToolArguments(args: unknown): string {
     );
     if (key !== undefined) {
       summary = args[key] as string;
-    } else if (Object.keys(args).length > 0) {
-      summary = JSON.stringify(args);
+    } else {
+      summary =
+        findSummary(args) ??
+        Object.entries(args)
+          .map(([name, value]) => `${name} ${argumentText(value)}`)
+          .join(', ');
     }
   } else if (typeof args === 'string') {
     summary = args;
@@ -251,6 +270,13 @@ function compactionSummaryOf(text: string): string {
     .trim();
 }
 
+// pi-durable closes a result that carries diagnostics (a refusal, a fault, a
+// cut output) with one more text part, its lines inside <harness> tags
+// (`harness/tool.js`'s renderDiagnostics). The tags are for the model.
+function unwrapNotes(text: string): string {
+  return /^<harness>\n([\s\S]*)\n<\/harness>$/u.exec(text)?.[1] ?? text;
+}
+
 // The display record a file change put in the result's details.
 // Its text is file content — untrusted like every other lane string — so
 // each row is sanitized after its `+12 ` / `-12 ` / ` 12 ` prefix (tabs then
@@ -302,7 +328,20 @@ function displayOf(details: unknown): CellDisplay | undefined {
   return undefined;
 }
 
-function cellsForEntry(entry: LaneEntryLike): TranscriptEntry[] {
+// The cells of a committed entry, built once: an entry never changes, and
+// the transcript asks for every entry's cells again on each lane event.
+const entryCells = new WeakMap<LaneEntryLike, readonly TranscriptEntry[]>();
+
+function cellsForEntry(entry: LaneEntryLike): readonly TranscriptEntry[] {
+  let cells = entryCells.get(entry);
+  if (cells === undefined) {
+    cells = buildCells(entry);
+    entryCells.set(entry, cells);
+  }
+  return cells;
+}
+
+function buildCells(entry: LaneEntryLike): TranscriptEntry[] {
   const id = typeof entry.id === 'string' ? entry.id : '';
   if (id === '') return [];
   if (entry.type === 'compaction' || entry.type === 'reset') {
@@ -388,6 +427,7 @@ function cellsForEntry(entry: LaneEntryLike): TranscriptEntry[] {
     const text = parts
       .map(textOf)
       .filter((t) => t !== undefined)
+      .map((t, index, all) => (index === all.length - 1 ? unwrapNotes(t) : t))
       .map(truncate)
       .filter((t) => t !== '')
       .join('\n');

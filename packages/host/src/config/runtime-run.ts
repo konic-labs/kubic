@@ -29,6 +29,9 @@ export function verifyFrom(config: KubicConfig): RuntimeVerify {
     ...(verifyConfig.timeoutMs === undefined
       ? {}
       : { timeoutMs: verifyConfig.timeoutMs }),
+    ...(verifyConfig.repair === undefined
+      ? {}
+      : { repair: verifyConfig.repair }),
   };
 }
 

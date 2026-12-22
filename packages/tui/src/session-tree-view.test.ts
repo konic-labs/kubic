@@ -1,5 +1,5 @@
-// The session tree drawn and driven: the header's key hints, the rows'
-// connectors and marks, the position line, panning, and the keys through the
+// The session tree drawn and driven: the frame, the rows'
+// connectors and marks, the position, the key hints, panning, and the keys through the
 // registry (move, select, search, filters, label, copy). Plain text at depth
 // none reads like the design.
 import { createUiTheme } from '@kubic/core/ui/style';
@@ -7,11 +7,7 @@ import { DARK_PALETTE } from '@kubic/core/ui/tokens';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_KEY_REGISTRY } from './keybindings.js';
 import { SessionTreeState, type TreeEntryLike } from './session-tree.js';
-import {
-  formatLabelTime,
-  renderTreeHeader,
-  renderTreeRows,
-} from './session-tree-render.js';
+import { formatLabelTime, renderTreeRows } from './session-tree-render.js';
 import {
   SessionTreeView,
   type SessionTreeViewOptions,
@@ -19,6 +15,11 @@ import {
 import { parseKey, visibleWidth } from './tui-boundary.js';
 
 const plain = createUiTheme(DARK_PALETTE, 'none');
+
+// Without the cursor cell and marker Pi's field draws.
+const bare = (line: string): string =>
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: escapes are the subject
+  line.replace(/\u001b(?:\[[0-9;]*m|_[^\u0007]*\u0007)/gu, '');
 
 const UP = '\x1b[A';
 const ENTER = '\r';
@@ -65,27 +66,45 @@ function view(over: Partial<SessionTreeViewOptions> = {}) {
 }
 
 describe('the tree drawn', () => {
-  it('draws the header: a rule, the title, the keys and the search', () => {
-    const header = renderTreeHeader(
-      plain,
-      40,
-      [{ keys: '↑/↓', label: 'move' }],
-      'pars',
-    );
-    expect(header).toEqual([
-      '',
-      '─'.repeat(40),
-      '   Session tree',
-      '  ↑/↓ move',
-      '  Type to search: pars',
-      '─'.repeat(40),
+  it('draws one frame: the title and position on its rule, the search, the rows, the keys', () => {
+    const tree = new SessionTreeView({
+      entries: BRANCHED,
+      currentId: '6',
+      maxVisible: 10,
+      keys: DEFAULT_KEY_REGISTRY,
+      onSelect: vi.fn(),
+      onCancel: vi.fn(),
+      onCopy: vi.fn(),
+      onLabel: vi.fn(),
+    });
+    const lines = tree.render(plain, 60).map(bare);
+    expect(lines).toEqual([
+      '┌─ Session tree ───────────────────────────────── 4 of 6 ──┐',
+      '│ ›                                         type to search │',
+      '│                                                          │',
+      '│   • user: text 1                                         │',
+      '│   • assistant: text 2                                    │',
+      '│   ├⊟ • user: text 5                                      │',
+      '│ ▌ │     • assistant: text 6                              │',
+      '│   └⊟ user: text 3                                        │',
+      '│         assistant: text 4                                │',
+      '│                                                          │',
+      '│ ↑/↓ move   ←/→ page   alt+←/→ branch   ^X copy   L label │',
+      '│ T label time   ^D/T/U/L/A filters   ^O/^⇧O cycle         │',
+      '└──────────────────────────────────────────────────────────┘',
     ]);
   });
 
-  it('hints the keys the registry binds, compacted as pi writes them', () => {
-    expect(view().lines()).toContain(
-      '  ↑/↓ move · ←/→ page · alt+←/→ branch · ^X copy · L label · T label time · filters ^D/T/U/L/A · cycle ^O/^⇧O',
-    );
+  it('is exactly as wide as asked, down to a sliver', () => {
+    const { tree, press } = view();
+    for (const label of [false, true]) {
+      if (label) press('L');
+      for (const width of [120, 60, 24, 10, 4, 1]) {
+        for (const line of tree.render(plain, width)) {
+          expect(visibleWidth(line), `${width}: ${line}`).toBe(width);
+        }
+      }
+    }
   });
 
   it('draws connectors, fold marks, gutters and the path to the current entry', () => {
@@ -94,22 +113,23 @@ describe('the tree drawn', () => {
       '  • user: text 1',
       '  • assistant: text 2',
       '  ├⊟ • user: text 5',
-      '› │     • assistant: text 6',
+      '▌ │     • assistant: text 6',
       '  └⊟ user: text 3',
       '        assistant: text 4',
-      '  (4/6)',
     ]);
   });
 
   it('says so when nothing shows, with the filter in force', () => {
-    const state = new SessionTreeState(BRANCHED, '6', {
-      maxVisible: 10,
-      filter: 'labeled-only',
-    });
-    expect(renderTreeRows(plain, state, 60)).toEqual([
-      '  No entries found',
-      '  (0/0) [labeled]',
-    ]);
+    const lines = view({ filter: 'labeled-only' }).lines();
+    expect(lines[0]).toMatch(
+      /^┌─ Session tree · labelled only ─+ 0 of 0 ──┐$/u,
+    );
+    expect(lines[3]).toMatch(/^│ {3}no entries here\b/u);
+    const { press, lines: found } = view();
+    for (const ch of 'zzz') press(ch);
+    expect(found()[3]).toMatch(
+      /^│ {3}no entry matches — esc clears the search/u,
+    );
   });
 
   it('pans a deep selection so its text stays in view', () => {
@@ -121,7 +141,7 @@ describe('the tree drawn', () => {
     }
     const state = new SessionTreeState(deep, 'a7', { maxVisible: 20 });
     const selected = renderTreeRows(plain, state, 24).find((line) =>
-      line.startsWith('›'),
+      line.startsWith('▌'),
     );
     expect(selected).toContain('user:');
     expect(visibleWidth(selected ?? '')).toBeLessThanOrEqual(24);
@@ -152,7 +172,7 @@ describe('the tree driven', () => {
   it('searches as it is typed; Esc clears the search, then closes', () => {
     const tree = view();
     for (const ch of 'text 3') tree.press(ch);
-    expect(tree.lines()).toContain('  Type to search: text 3');
+    expect(bare(tree.lines()[1] ?? '')).toMatch(/^│ › text 3 +│$/u);
     expect(tree.tree.state.rows.map((row) => row.id)).toEqual(['3']);
     tree.press(ESC);
     expect(tree.tree.state.rows).toHaveLength(6);
@@ -165,7 +185,7 @@ describe('the tree driven', () => {
     const tree = view();
     tree.press(CTRL_U);
     expect(tree.tree.state.filter).toBe('user-only');
-    expect(tree.lines().some((line) => line.endsWith('[user]'))).toBe(true);
+    expect(tree.lines()[0]).toContain('Session tree · prompts only ');
     tree.press(CTRL_U);
     expect(tree.tree.state.filter).toBe('default');
   });
@@ -173,7 +193,10 @@ describe('the tree driven', () => {
   it('labels the selected entry in place, and keeps a cancelled label out', () => {
     const tree = view();
     tree.press('L');
-    expect(tree.lines()).toContain('  Label (empty to remove):');
+    expect(tree.lines()[0]).toContain('Session tree · label this entry ');
+    expect(tree.lines()[1]).toContain('empty removes it');
+    // The rows stay in view, the entry selected.
+    expect(tree.lines()[6]).toContain('▌ │     • assistant: text 6');
     for (const ch of 'keep') tree.press(ch);
     tree.press(ESC);
     expect(tree.onLabel).not.toHaveBeenCalled();

@@ -137,10 +137,16 @@ removed rather than executed by your terminal.
 #### Tool cards
 
 Each tool call is one card: a header with its state (`●` green when done, red
-when failed; the accent spinner and `running · 3.00s` while it runs; `◆ …
-waiting for approval` while an approval holds it), the tool name and its
-target (the command or path), and on the right the outcome (`✓ exit 0` or
-`✕ exit 1`, `truncated` when the output was clipped) and the duration. Then
+when failed; the accent spinner and `running · 3.00s` while it runs; `○ …
+queued` until its turn comes, since calls run one at a time; `◆ … waiting for
+you` while an approval holds it; `○ … not finished` when its turn ended
+first), the tool name and its target (the command or path), and on the right
+the outcome (`✓ exit 0` or `✕ exit 1`, `truncated` when the output was
+clipped) and the duration. A call that could not do its work, such as a read of
+a file that is not there, reads `✕ failed` with the error under it. A call that
+was refused reads `✕ denied` (an approval) or `✕ blocked` (a policy guard) with
+the reason under it. A command you edited on its approval card keeps the
+proposed command in its header and opens with what ran instead. Then
 up to five body lines behind a `│` gutter (for a failure the error lines
 first, for a test run its tally, `tests 4 · pass 3 · fail 1`) and a `└ +35
 lines   ^X expand` footer.
@@ -180,9 +186,10 @@ process only; they are not written to the session.
 The row above the editor, which the rest of this page calls the footer,
 carries a command's reply, a refusal, a turn's outcome (`cancelled`, `error:
 …`), retry and compaction activity, and while a turn runs the working line:
-`⠹ Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools … esc interrupt   ⏎ queue a
-message` (tokens once a usage row has reported them). It takes no row when it
-has nothing to say, and wraps to at most two rows.
+`⠹ Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools` (tokens once a usage row has
+reported them). While an approval holds the turn it reads `◆ Waiting for you ·
+0:12 …`. It names no key: the key-hint row, or the approval card, does. It
+takes no row when it has nothing to say, and wraps to at most two rows.
 
 While the model provider retries a transient error the line reads `⟳ retrying
 · attempt <n> — <error>`, and while the context compacts, `⟳ compacting
@@ -245,7 +252,8 @@ shows its real key and an unbound one is not hinted:
   … ^C ^C quit` (`⇧⏎ newline` on terminals that report Shift+Enter).
 - While a turn runs: `esc interrupt  ⏎ queue  alt+⏎ steer  ^X expand output
   ^P palette … ^C ^C quit`.
-- With an approval pending: its allow and deny keys.
+- With an approval pending: `PgUp read transcript … ^C ^C quit`; the card names
+  the keys that answer it.
 - With the palette open: `↑↓ move  ⏎ run  tab next group  → details … esc
   close`; with the model picker open: `↑↓ move  ⏎ switch  → expand provider …
   esc keep current`; with another picker or dialog: `↑↓ move  ⏎ select  esc
@@ -293,8 +301,8 @@ back`.
 
 ## Running a turn
 
-Type a prompt and press `Enter`. The answer appears as it is generated (a
-plain draft, replaced by the rendered entry when the message lands), tool
+Type a prompt and press `Enter`. The answer appears as it is generated,
+formatted from the first line on, tool
 calls appear as cards and in the tree, and the status line fills with usage.
 
 - **Queue.** `Enter` while a turn runs queues the draft as a follow-up in the
@@ -518,11 +526,12 @@ editor to edit and send; `Enter` on any other entry continues from there. The
 session moves to that point **in place**: the branch it leaves stays in the
 session, and `/tree` goes back to it at any time. Typing searches the rows
 (every word must appear), and filters show the default rows, hide tool results,
-show prompts only, labelled entries only, or everything. `L` labels the
-selected entry (an empty label removes it), `T` shows when labels were set, and
-`Ctrl+X` copies the entry's text; labels are kept with the session. The list
-takes half the terminal, and a deep row pans the tree sideways so its text
-stays in view. The tree's keys are on [TUI keys](tui-keys.md#session-tree).
+show prompts only, labelled entries only, or everything; the frame's title
+names the filter in force, with the selection's position on its right. `L`
+turns the search field into a label field for the selected entry (an empty
+label removes it), `T` shows when labels were set, and `Ctrl+X` copies the
+entry's text; labels are kept with the session. The list takes half the
+terminal, and a deep row pans the tree sideways so its text stays in view. The tree's keys are on [TUI keys](tui-keys.md#session-tree).
 
 `/fork <entry>` copies this session up to and including `<entry>` into a new
 session and switches to it, leaving the editor as it was (`kubic sessions
@@ -695,16 +704,18 @@ The TUI runs the same session as `kubic run`, with the same context:
 
 Colour follows the Konic palette on truecolor terminals, falls back to 256 and
 16 colours, and is off for `NO_COLOR`, `TERM=dumb` or a stdout that is not a
-terminal (`FORCE_COLOR=0..3` overrides). `[ui] theme` takes a built-in name
-(`default` or `dark`, the brand palette; `light`; or `terminal`, for the
-terminal's own colours) or the path of a JSON theme file of design-token
+terminal (`FORCE_COLOR=0..3` overrides). The palette follows the terminal: the
+TUI asks it for its background and takes the light palette on a light one.
+`[ui] theme` sets it instead: a built-in name (`default` or `dark`, the brand
+palette; `light`; or `terminal`, for the terminal's own colours) or the path of a JSON theme file of design-token
 roles, resolved and checked before the screen opens: a missing or invalid file
 is one `error: theme '<ref>': …` line on stderr and exit 2. A custom theme's
 truecolor values are reduced to the terminal's colour level like the built-in
 palette's; see `[ui] theme` under [configuration](configuration.md#uitheme).
 
-`/theme` opens the theme picker: the built-ins `dark`, `light` and `terminal`,
-and the configured `[ui] theme` file if there is one. Moving the selection
+`/theme` opens the theme picker: `auto`, which follows the background of the
+terminal, the built-ins `dark`, `light` and `terminal`, and the configured
+`[ui] theme` file if there is one. Moving the selection
 previews each theme; `Enter` keeps it for this session and prints `to keep
 it: [ui] theme = "<name>" in ~/.kubic/config.toml` (the config is never
 written), and `Esc` restores the theme you had. `/theme <name>` switches

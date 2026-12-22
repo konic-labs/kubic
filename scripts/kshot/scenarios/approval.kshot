@@ -1,6 +1,6 @@
 # The approval card for a destructive shell command, then Esc denying it.
 size 120 36
-sh git init -q . && printf 'hello\n' > notes.txt && git add notes.txt && git -c user.email=kshot@example.com -c user.name=kshot commit -qm init
+sh git init -q -b main . && printf 'hello\n' > notes.txt && git add notes.txt && git -c user.email=kshot@example.com -c user.name=kshot commit -qm init
 start node $REPO/bin/kubic.js tui
 waitfor faux/echo
 idle
@@ -13,3 +13,15 @@ key Escape
 waitfor denied by the user
 idle
 snap denied
+type faux:tool bash {"command":"rm -rf dist"}
+key Enter
+waitfor edit command 10000
+idle 900
+key e
+waitfor edit the command
+key C-u
+type cat absent
+key Enter
+waitfor edited by you 10000
+idle
+snap edited

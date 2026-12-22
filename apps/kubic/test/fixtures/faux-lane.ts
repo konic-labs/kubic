@@ -97,7 +97,7 @@ export function fauxLaneBoot(
       session,
       models,
       model,
-      env: new FakeExecutionEnv({}),
+      env: new FakeExecutionEnv({}, { allowUnscripted: true }),
       sessionId: id,
       agentId: 'root',
       journal,

@@ -9,7 +9,7 @@ export const journalCommands: TuiCommandTable = {
     run(ctx) {
       ctx.app.openPanel('diff');
       ctx.say('diff: panel open (Ctrl-O closes)');
-      return 'accepted';
+      return 'command';
     },
   },
   undo: {
@@ -23,7 +23,7 @@ export const journalCommands: TuiCommandTable = {
       const plan = planUndo(store, {}, root);
       if (plan.steps.length === 0) {
         ctx.say('undo: nothing to undo');
-        return 'accepted';
+        return 'command';
       }
       const result = applyUndo(store, plan, root, {});
       const summary = `undo: ${result.restored.length} restored, ${result.skipped.length} skipped`;
@@ -34,7 +34,7 @@ export const journalCommands: TuiCommandTable = {
       ctx.app.setEditorFooter(summary);
       ctx.journalFeed?.now();
       ctx.render();
-      return 'accepted';
+      return 'command';
     },
   },
 };

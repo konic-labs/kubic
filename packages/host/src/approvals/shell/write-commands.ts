@@ -116,19 +116,29 @@ function commandWrites(words: readonly string[], depth = 0): Writes[] {
   return rule === undefined ? [] : [{ paths: rule(args), removal: false }];
 }
 
+// The quote a place stands in. `AFTER` is a double-quoted text past a
+// substitution in it: its end is still to come, and until then separators
+// count, as in a text that `eval` or another shell runs.
+const AFTER = 'after';
+type Quote = "'" | '"' | typeof AFTER | null;
+
 // The command segments, split the way the shell splits them: at `|`, `;`,
 // `&`, a line break, a `(`, a backtick and a `$(…)` span's closer — never
-// inside single quotes, and inside double quotes only where a substitution
-// starts.
+// inside single quotes, and inside double quotes only from the first
+// substitution on.
 function commandSegments(
   command: string,
   closers: ReadonlySet<number>,
 ): Array<[number, number]> {
   const segments: Array<[number, number]> = [];
   let start = 0;
-  let quote: string | null = null;
+  let quote: Quote = null;
+  // The quotes the open substitutions stand in: `"$(a)"; b` ends its text
+  // before the `;`.
+  const around: Quote[] = [];
+  let inBackticks = false;
   for (let index = 0; index < command.length; index += 1) {
-    const char = command[index];
+    const char = command[index] ?? '';
     if (quote === "'") {
       if (char === "'") quote = null;
       continue;
@@ -137,20 +147,22 @@ function commandSegments(
       index += 1;
       continue;
     }
-    const substitution =
-      char === '`' ||
-      (char === '(' && (quote === null || command[index - 1] === '$'));
-    const breaks =
-      substitution ||
-      closers.has(index) ||
-      (quote === null && /[|;&\n\r]/.test(char ?? ''));
-    if (breaks) {
+    const closes = char === '`' ? inBackticks : closers.has(index);
+    const opens =
+      !closes && (char === '`' || (char === '(' && command[index - 1] === '$'));
+    if (char === '`') inBackticks = !inBackticks;
+    if (closes || opens || (quote !== '"' && /[|;&\n\r(]/.test(char))) {
       segments.push([start, index]);
       start = index + 1;
+    }
+    if (opens) {
+      around.push(quote);
       quote = null;
-    } else if (quote === '"') {
-      if (char === '"') quote = null;
-    } else if (char === '"' || char === "'") {
+    } else if (closes) {
+      quote = (around.pop() ?? null) === null ? null : AFTER;
+    } else if (char === '"') {
+      quote = quote === null ? '"' : null;
+    } else if (char === "'" && quote === null) {
       quote = char;
     }
   }

@@ -3,9 +3,10 @@
 // unchanged, so a steady frame parses nothing.
 
 import type { LaneImagePart } from '@kubic/core/presentation';
-import { FOCUS_EDGE, PROSE } from '@kubic/core/ui/glyphs';
+import { FOCUS_EDGE } from '@kubic/core/ui/glyphs';
 import { createAttachmentComponent } from './attachments.js';
-import { pushBlockRows, thinkingRows, toolCardRows } from './cell-rows.js';
+import { compactionRows, thinkingRows, toolCardRows } from './cell-rows.js';
+import { LONE_MARK, proseRows } from './prose-rows.js';
 import type { TuiTheme } from './theme.js';
 import { tuiTheme } from './theme.js';
 import type {
@@ -58,6 +59,7 @@ export class TranscriptDocument implements Component {
   // Rendered as a plain draft after the committed cells; the committed
   // assistant entry replaces it, so it is never part of the cell list.
   stream: string | undefined;
+  private draft: { key: string; text: string; md: Markdown } | undefined;
   expanded = false;
   inline: ((width: number) => string[] | undefined) | undefined;
   // Per-call facts from the composition root, and the expand
@@ -77,6 +79,21 @@ export class TranscriptDocument implements Component {
     string,
     { text: string; width: number; lines: string[] }
   >();
+  // The closed rows of a finished tool card, reasoning, compaction or receipt,
+  // keyed by its cell object: a snapshot keeps the object of an unchanged
+  // cell, so an entry is good until its cell, its result or its stamp changes,
+  // and a cell that leaves the transcript takes its rows with it.
+  private drawnRows = new WeakMap<
+    TranscriptEntry,
+    {
+      readonly result: TranscriptEntry | undefined;
+      readonly stamp: string;
+      readonly rows: readonly string[];
+    }
+  >();
+  // Each call's result cell, and the calls in view, for the current cells.
+  private outputs = new Map<string, TranscriptEntry>();
+  private called = new Set<string>();
   // A parse is forced by constructing a Markdown or by setText; tests pin
   // that a steady frame adds none.
   private parses = 0;
@@ -90,6 +107,7 @@ export class TranscriptDocument implements Component {
     this.markdownText.clear();
     this.lineCache.clear();
     this.imageCache.clear();
+    this.drawnRows = new WeakMap();
   }
 
   // The cells a snapshot carries REPLACE the previous set, so a
@@ -98,6 +116,13 @@ export class TranscriptDocument implements Component {
   // components are keyed by cell too, so they are pruned the same way.
   setCells(cells: TranscriptEntry[]): void {
     this.cells = cells;
+    this.outputs = new Map();
+    this.called = new Set();
+    for (const cell of cells) {
+      if (cell.toolCallId === undefined) continue;
+      if (cell.kind === 'output') this.outputs.set(cell.toolCallId, cell);
+      else if (cell.kind === 'tool') this.called.add(cell.toolCallId);
+    }
     const live = new Set(cells.map((cell) => cell.id));
     for (const key of this.markdownCache.keys()) {
       if (!live.has(cellIdOf(key))) {
@@ -121,23 +146,41 @@ export class TranscriptDocument implements Component {
     return this.parses;
   }
 
+  private newMarkdown(text: string, theme: TuiTheme): Markdown {
+    // File references become OSC 8 links — only where the
+    // terminal opens them (Pi's fallback would print every URL inline).
+    const resolve = this.fileUrl;
+    return new Markdown(
+      text,
+      0,
+      0,
+      markdownThemeFor(theme),
+      undefined,
+      resolve !== undefined && getCapabilities().hyperlinks
+        ? { transform: (raw: string) => linkFileReferences(raw, resolve) }
+        : undefined,
+    );
+  }
+
+  // The draft keeps one component while it grows: only its last block is
+  // parsed again.
+  private draftMarkdown(text: string, theme: TuiTheme): Markdown {
+    const key = themeKey(theme);
+    if (this.draft?.key === key && this.draft.text === text) {
+      return this.draft.md;
+    }
+    this.parses += 1;
+    const held = this.draft?.key === key ? this.draft.md : undefined;
+    held?.setText(text);
+    this.draft = { key, text, md: held ?? this.newMarkdown(text, theme) };
+    return this.draft.md;
+  }
+
   private markdown(cell: TranscriptEntry, theme: TuiTheme): Markdown {
     const key = `${themeKey(theme)}\u0000${cell.id}`;
     let md = this.markdownCache.get(key);
     if (md === undefined) {
-      // File references become OSC 8 links — only where the
-      // terminal opens them (Pi's fallback would print every URL inline).
-      const resolve = this.fileUrl;
-      md = new Markdown(
-        cell.markdown,
-        0,
-        0,
-        markdownThemeFor(theme),
-        undefined,
-        resolve !== undefined && getCapabilities().hyperlinks
-          ? { transform: (text: string) => linkFileReferences(text, resolve) }
-          : undefined,
-      );
+      md = this.newMarkdown(cell.markdown, theme);
       this.markdownCache.set(key, md);
       this.parses += 1;
     } else if (this.markdownText.get(key) !== cell.markdown) {
@@ -180,6 +223,58 @@ export class TranscriptDocument implements Component {
     });
   }
 
+  // A finished cell's rows, drawn when its result or stamp changed.
+  private pushDrawn(
+    out: string[],
+    cell: TranscriptEntry,
+    result: TranscriptEntry | undefined,
+    stamp: string,
+    draw: () => string[],
+  ): void {
+    const held = this.drawnRows.get(cell);
+    if (held !== undefined && held.result === result && held.stamp === stamp) {
+      out.push(...held.rows);
+      return;
+    }
+    const rows = draw().map(closeOpenStyles);
+    this.drawnRows.set(cell, { result, stamp, rows });
+    out.push(...rows);
+  }
+
+  // A tool card. A finished call's rows are kept; a running or waiting one
+  // moves, so it is drawn each frame. True when every row came closed.
+  private pushToolCard(
+    out: string[],
+    call: TranscriptEntry | undefined,
+    result: TranscriptEntry | undefined,
+    width: number,
+    theme: TuiTheme,
+    expanded: boolean,
+  ): boolean {
+    const id = call?.toolCallId ?? result?.toolCallId;
+    const state = id === undefined ? undefined : this.toolState?.(id);
+    const hint = this.keyHint();
+    const draw = (): string[] =>
+      toolCardRows(call, result, width, theme, expanded, state, () => hint);
+    const cell = call ?? result;
+    if (
+      cell === undefined ||
+      result === undefined ||
+      state?.runningMs !== undefined ||
+      state?.waiting === true
+    ) {
+      out.push(...draw());
+      return false;
+    }
+    const stamp = `${this.stampOf(theme, width, expanded)}\u0000${state?.durationMs ?? ''}`;
+    this.pushDrawn(out, cell, result, stamp, draw);
+    return true;
+  }
+
+  private stampOf(theme: TuiTheme, width: number, expanded: boolean): string {
+    return `${themeKey(theme)}\u0000${width}\u0000${expanded}\u0000${this.keyHint()}`;
+  }
+
   render(width: number): string[] {
     const w = Math.max(1, Math.floor(width));
     const inline = this.inline?.(w);
@@ -192,18 +287,9 @@ export class TranscriptDocument implements Component {
     const out: string[] = welcome.flatMap((line) =>
       line === '' ? [''] : wrapStyled(line, w).map((part) => fit(part, w)),
     );
-    const outputs = new Map<string, TranscriptEntry>();
-    for (const cell of this.cells) {
-      if (cell.kind === 'output' && cell.toolCallId !== undefined) {
-        outputs.set(cell.toolCallId, cell);
-      }
-    }
-    const called = new Set<string>();
-    for (const cell of this.cells) {
-      if (cell.kind === 'tool' && cell.toolCallId !== undefined) {
-        called.add(cell.toolCallId);
-      }
-    }
+    // A blank first row, as the first screen has: the top cell is a bar of its
+    // own and would run into the header.
+    if (out.length === 0 && this.cells.length > 0) out.push('');
     const gap = (): void => {
       if (out.length > 0 && out[out.length - 1] !== '') out.push('');
     };
@@ -211,7 +297,7 @@ export class TranscriptDocument implements Component {
     const blocks: TranscriptBlock[] = [];
     for (const cell of this.cells) {
       const before = out.length;
-      const info = this.renderCell(cell, out, w, theme, outputs, called, gap);
+      const info = this.renderCell(cell, out, w, theme, this.called, gap);
       // No style a cell opens (a wrapped code row's colour, say)
       // bleeds past the row it was drawn on. Cached rows were closed when
       // they were cached, so a steady frame never scans them again.
@@ -241,22 +327,10 @@ export class TranscriptDocument implements Component {
         out[at] = withEdge(out[at] ?? '', edge);
       }
     }
-    if (this.stream !== undefined && this.stream !== '') {
-      // The in-flight generation's text, rendered as it
-      // arrives. Plain text, not markdown — the committed entry is the one
-      // markdown rebuild per entry — and dim, because it is not committed.
+    const draft = this.stream?.replace(LONE_MARK, '') ?? '';
+    if (draft.trim() !== '') {
       gap();
-      const lines = wrapStyled(this.stream, Math.max(1, w - 4));
-      lines.forEach((line, index) => {
-        out.push(
-          fit(
-            index === 0
-              ? `  ${theme.ui.fg('fg1')(PROSE)} ${theme.dim(line)}`
-              : `    ${theme.dim(line)}`,
-            w,
-          ),
-        );
-      });
+      out.push(...proseRows(this.draftMarkdown(draft, theme), w, theme));
     }
     if (this.pending !== undefined) {
       gap();
@@ -284,7 +358,6 @@ export class TranscriptDocument implements Component {
     out: string[],
     w: number,
     theme: TuiTheme,
-    outputs: ReadonlyMap<string, TranscriptEntry>,
     called: ReadonlySet<string>,
     gap: () => void,
     forceExpanded = false,
@@ -313,58 +386,47 @@ export class TranscriptDocument implements Component {
         const result =
           cell.toolCallId === undefined
             ? undefined
-            : outputs.get(cell.toolCallId);
-        out.push(
-          ...toolCardRows(
-            cell,
-            result,
-            w,
-            theme,
-            expanded,
-            this.toolState,
-            () => this.keyHint(),
-          ),
-        );
+            : this.outputs.get(cell.toolCallId);
+        const closed = this.pushToolCard(out, cell, result, w, theme, expanded);
         const name = stripPrefix(cell.markdown, 'tool ');
         return {
           kind: 'tool',
           copy: result?.markdown ?? '',
           meta: `${name}${cell.detail === undefined ? '' : ` ${cell.detail}`}`,
+          closed,
         };
       }
       case 'compaction': {
         // A rule names what happened; the summary
         // follows, collapsed like a card body (Ctrl-X expands it).
         gap();
-        const label = ` compacted${cell.detail === undefined ? '' : ` · ${cell.detail}`} `;
-        const side = Math.max(2, Math.floor((w - visibleWidth(label)) / 2));
-        const rest = Math.max(0, w - side - visibleWidth(label));
-        out.push(
-          fit(
-            theme.ui.fg('fg2')(
-              `${'─'.repeat(side)}${label}${'─'.repeat(rest)}`,
-            ),
-            w,
-          ),
+        const stamp = this.stampOf(theme, w, expanded);
+        this.pushDrawn(out, cell, undefined, stamp, () =>
+          compactionRows(cell, w, theme, expanded, () => this.keyHint()),
         );
-        pushBlockRows(out, cell.markdown.split('\n'), w, theme, expanded, () =>
-          this.keyHint(),
-        );
-        return { kind: 'compaction', copy: cell.markdown };
+        return { kind: 'compaction', copy: cell.markdown, closed: true };
       }
       case 'thinking': {
         gap();
-        out.push(
-          ...thinkingRows(cell, w, theme, expanded, () => this.keyHint()),
+        const stamp = this.stampOf(theme, w, expanded);
+        this.pushDrawn(out, cell, undefined, stamp, () =>
+          thinkingRows(cell, w, theme, expanded, () => this.keyHint()),
         );
-        return { kind: 'thinking', copy: cell.markdown };
+        return { kind: 'thinking', copy: cell.markdown, closed: true };
       }
       case 'receipt': {
-        if (cell.receipt === undefined) return undefined;
+        const { receipt } = cell;
+        if (receipt === undefined) return undefined;
         gap();
-        const line = renderReceipt(theme.ui, cell.receipt, w);
-        out.push(line);
-        return { kind: 'receipt', copy: plainText(line).trim() };
+        const stamp = this.stampOf(theme, w, false);
+        this.pushDrawn(out, cell, undefined, stamp, () => [
+          renderReceipt(theme.ui, receipt, w),
+        ]);
+        return {
+          kind: 'receipt',
+          copy: plainText(out.at(-1) ?? '').trim(),
+          closed: true,
+        };
       }
       case 'output': {
         // Paired outputs render under their call; an orphan (no call in
@@ -373,18 +435,15 @@ export class TranscriptDocument implements Component {
           return undefined;
         }
         gap();
-        out.push(
-          ...toolCardRows(
-            undefined,
-            cell,
-            w,
-            theme,
-            expanded,
-            this.toolState,
-            () => this.keyHint(),
-          ),
+        const closed = this.pushToolCard(
+          out,
+          undefined,
+          cell,
+          w,
+          theme,
+          expanded,
         );
-        return { kind: 'tool', copy: cell.markdown };
+        return { kind: 'tool', copy: cell.markdown, closed };
       }
       default: {
         if (cell.markdown.startsWith(`${PROMPT_MARK} `)) {
@@ -401,24 +460,7 @@ export class TranscriptDocument implements Component {
           out.push(...cached);
           return { kind: 'prose', copy: cell.markdown, closed: true };
         }
-        const body = this.markdown(cell, theme).render(Math.max(1, w - 4));
-        const lines: string[] = [];
-        let first = true;
-        for (const raw of body) {
-          // Markdown pads rows to the width; the padding is dropped so a
-          // row's length is its text (the alt-screen clears the rest).
-          const line = raw.replace(/ +$/, '');
-          if (first && line.trim() !== '') {
-            lines.push(
-              closeOpenStyles(fit(`  ${theme.ui.fg('fg1')(PROSE)} ${line}`, w)),
-            );
-            first = false;
-          } else {
-            lines.push(
-              closeOpenStyles(fit(line === '' ? '' : `    ${line}`, w)),
-            );
-          }
-        }
+        const lines = proseRows(this.markdown(cell, theme), w, theme);
         this.storeLines(cell, w, theme, lines);
         out.push(...lines);
         return { kind: 'prose', copy: cell.markdown, closed: true };
@@ -431,19 +473,12 @@ export class TranscriptDocument implements Component {
     const w = Math.max(1, Math.floor(width));
     const cell = this.cells.find((candidate) => candidate.id === id);
     if (cell === undefined) return [];
-    const outputs = new Map<string, TranscriptEntry>();
-    for (const candidate of this.cells) {
-      if (candidate.kind === 'output' && candidate.toolCallId !== undefined) {
-        outputs.set(candidate.toolCallId, candidate);
-      }
-    }
     const out: string[] = [];
     this.renderCell(
       cell,
       out,
       w,
       tuiTheme(),
-      outputs,
       new Set<string>(),
       () => {},
       true,

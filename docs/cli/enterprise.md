@@ -714,7 +714,10 @@ on stdin:
 ```
 
 An `afterTool` payload adds `isError` and `output` (at most 64 KiB) under
-`tool`; a `runEnd` payload carries `status` and `summary` instead of `tool`.
+`tool`. `isError` is true for a call that was refused or could not do its
+work (a missing file, an `oldText` that matches nothing) and false for a
+command that ran and exited non-zero, whose code is in `output`. A `runEnd`
+payload carries `status` and `summary` instead of `tool`.
 `KUBIC_HOOK_EVENT` names the event. The environment is the one the tools
 get, so a hook never sees a provider key, and a hook keeps at most 64 KiB of
 what it prints.

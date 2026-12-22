@@ -123,5 +123,8 @@ export function frameLines(
     );
     return `${edge} ${content} ${edge}`;
   });
-  return [top, ...lines, bottom];
+  const all = [top, ...lines, bottom];
+  // Narrower than its own edges, a frame is cut: a line wider than the
+  // terminal breaks the screen.
+  return width < 4 ? all.map((line) => fitLine(line, width)) : all;
 }

@@ -46,6 +46,28 @@ export function resolveThroughLinks(
 }
 
 /**
+ * The error for a path a read-shaped op cannot find. A path outside the
+ * workspace may well exist: calling it missing sends the model looking for it.
+ */
+export function notFound(
+  ctx: OpContext,
+  opName: string,
+  what: string,
+  path: string,
+): OpError {
+  const cwd = resolve(ctx.env.cwd);
+  const lexical = resolve(cwd, path);
+  const root = resolveThroughLinks(ctx.env.fs, cwd) ?? cwd;
+  if (inside(cwd, lexical) || inside(root, lexical)) {
+    return new OpError('not_found', `${opName}: no such ${what}: ${path}`);
+  }
+  return new OpError(
+    'invalid_args',
+    `${opName}: ${path} is outside the workspace, where the file tools do not reach; bash can read it`,
+  );
+}
+
+/**
  * Refuse a read-shaped op whose path is inside the workspace — lexically, or
  * spelled through the workspace root's own realpath — but resolves through a
  * link to somewhere outside it. A path outside the workspace entirely is the

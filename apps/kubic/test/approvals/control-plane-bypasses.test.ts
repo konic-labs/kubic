@@ -24,7 +24,7 @@ import {
   FileApprovalStore,
   installPolicy,
   KUBIC_STATE_WRITE,
-  NO_ANSWER_SURFACE_REASON,
+  noAnswerReason,
   type TriggerContext,
   validatePolicy,
 } from '@kubic/host/approvals';
@@ -389,10 +389,11 @@ describe('control-plane detector: $HOME expands like ~', () => {
 });
 
 describe('still-documented misses stay misses (honest limits)', () => {
-  it('a variable-built or symlinked path is not seen', () => {
-    expect(triggers('D=.kubic; echo x > $D/roles/r.md')).not.toContain(
+  it('a variable is followed only when the command sets it', () => {
+    expect(triggers('D=.kubic; echo x > $D/roles/r.md')).toContain(
       KUBIC_STATE_WRITE,
     );
+    expect(triggers('echo x > $D/roles/r.md')).not.toContain(KUBIC_STATE_WRITE);
   });
 
   it('an in-place edit is a write like any other', () => {
@@ -432,13 +433,13 @@ describe('autoApprove never answers an always-ask capability', () => {
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(verdict).toEqual({
       approved: false,
-      reason: `${NO_ANSWER_SURFACE_REASON} (capability: ${KUBIC_STATE_WRITE})`,
+      reason: noAnswerReason(KUBIC_STATE_WRITE, false),
     });
     expect(policy.denials()).toEqual([
       {
         capability: KUBIC_STATE_WRITE,
         toolName: 'write',
-        reason: `${NO_ANSWER_SURFACE_REASON} (capability: ${KUBIC_STATE_WRITE})`,
+        reason: noAnswerReason(KUBIC_STATE_WRITE, false),
       },
     ]);
   });

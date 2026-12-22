@@ -35,6 +35,7 @@ import {
   laneActivityDebugLine,
   overflowRecoveryNotice,
 } from './output.js';
+import { repairFailedGates } from './repair.js';
 import type { RunState } from './state.js';
 
 type Submission = Awaited<ReturnType<Lane['harness']['submission']>>;
@@ -65,13 +66,18 @@ export async function runTurn(
       return stopped;
     }
     const driven = await driveTurn(state, lane, guard, resumed);
-    const outcome = await fallBackOnProviderFailure(
+    const answered = await fallBackOnProviderFailure(
       state,
       boot,
       lane,
       guard,
       driven.outcome,
     );
+    // A refused call has already failed the run: nothing is left to repair.
+    const outcome =
+      (boot.installed?.denials().length ?? 0) > 0
+        ? answered
+        : await repairFailedGates(state, lane, guard, answered);
     const retry = driven.retry;
     state.capture.lane = turnLaneRecord(outcome);
     return await settledStop(
@@ -147,6 +153,7 @@ function onLaneEvent(
 ): void {
   const activity = laneActivityDebugLine(event);
   if (activity !== undefined) state.sinks.debug?.(activity);
+  state.stream?.lane(event);
   if (event.type === 'tool-start') {
     state.options.progress?.toolStart({
       toolCallId: event.toolCallId,

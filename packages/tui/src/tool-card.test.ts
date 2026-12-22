@@ -266,6 +266,81 @@ describe('tool cards', () => {
     expect(waiting[0]).toContain(rich.fg('warn')('waiting for you'));
   });
 
+  it('says which calls have not started, and which never finished', () => {
+    const card = (idle: 'queued' | 'unfinished') =>
+      renderToolCard(
+        plain,
+        { name: 'bash', target: 'npm test', idle, expanded: false },
+        80,
+      );
+    expect(card('queued')).toEqual([
+      between('  ○ bash  npm test', 'queued ', 80),
+    ]);
+    expect(card('unfinished')).toEqual([
+      between('  ○ bash  npm test', 'not finished ', 80),
+    ]);
+  });
+
+  it('tells a refused call from a failed one, and shows only the reason', () => {
+    const card = (output: string) =>
+      renderToolCard(
+        plain,
+        {
+          name: 'bash',
+          target: 'rm -rf dist',
+          output,
+          isError: true,
+          expanded: false,
+        },
+        80,
+      );
+    expect(
+      card(
+        '[error] Tool call blocked: not approved: denied by the user\n\nRetry differently.',
+      ),
+    ).toEqual([
+      between('  ● bash  rm -rf dist', '✕ denied ', 80),
+      '  │ denied by the user',
+      '  │ ',
+      '  │ Retry differently.',
+    ]);
+    expect(card('[error] Tool call blocked: read-only: rm writes')).toEqual([
+      between('  ● bash  rm -rf dist', '✕ blocked ', 80),
+      '  │ read-only: rm writes',
+    ]);
+    expect(card('[error] Tool failed')[0]).toContain('✕ failed');
+  });
+
+  it('says what ran when the user edited the command, and how it ended', () => {
+    const note =
+      '[edited by the user — ran: npm test (proposed: rm -rf dist)]\n';
+    const card = (record: string): string[] =>
+      renderToolCard(
+        plain,
+        {
+          name: 'bash',
+          target: 'rm -rf dist',
+          output: `${note}${record}`,
+          expanded: false,
+        },
+        80,
+      );
+    expect(
+      card(
+        '[bash exit 1 (bash)]\n--- stdout ---\nlooking\n--- stderr ---\nError: boom\n',
+      ),
+    ).toEqual([
+      between('  ● bash  rm -rf dist', '✕ exit 1 ', 80),
+      '  │ edited by you, ran: npm test',
+      '  │ Error: boom',
+      '  └ +1 line',
+    ]);
+    expect(card('[bash exit 0 (bash)]\n(no output)\n')).toEqual([
+      between('  ● bash  rm -rf dist', '✓ exit 0 ', 80),
+      '  │ edited by you, ran: npm test',
+    ]);
+  });
+
   it('cuts the target before the outcome on a narrow terminal', () => {
     const lines = renderToolCard(
       plain,

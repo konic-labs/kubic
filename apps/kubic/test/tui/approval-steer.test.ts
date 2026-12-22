@@ -118,7 +118,7 @@ describe('steering an approval in the TUI', () => {
   it('`e` runs the edited command instead of the proposed one', async () => {
     const root = tempDir('kubic-tui-approval-');
     const fake = fakeTerminal(110);
-    const env = new FakeExecutionEnv({});
+    const env = new FakeExecutionEnv({}, { allowUnscripted: true });
     const { models } = fauxModels([
       fauxAssistantMessage([
         fauxToolCall('bash', { command: 'rm -rf build/' }),
@@ -145,7 +145,7 @@ describe('steering an approval in the TUI', () => {
     for (const ch of 'ls build/') fake.feed(ch);
     fake.feed('\r');
     await waitFor(() => fake.frame.includes('cleaned'));
-    expect(fake.frame).toContain('edited by the user — ran: ls build/');
+    expect(fake.frame).toContain('edited by you, ran: ls build/');
     const ran = JSON.stringify(env.calls);
     expect(ran).toContain('ls build/');
     expect(ran).not.toContain('rm -rf build/');

@@ -286,7 +286,7 @@ describe('kubicToolsToPiTools', () => {
       );
       expect(description).toContain(symlinks);
       expect(description).toContain(
-        'at most 10000 entries and 100 directory levels',
+        `at most ${WALK_MAX_ENTRIES} entries and ${WALK_MAX_DEPTH} directory levels`,
       );
       expect(description).toContain(cap);
     },
@@ -386,7 +386,7 @@ describe('kubicToolsToPiTools', () => {
     const env = new FakeExecutionEnv({});
     env.fs.writeFile('a.txt', 'nothing\n');
     expect(await text('grep', { pattern: 'zzz' }, toolContext({ env }))).toBe(
-      '[grep /zzz/: 0 matches]\n',
+      '[grep /zzz/: 0 matches in 1 file]\n',
     );
   });
 
@@ -398,7 +398,7 @@ describe('kubicToolsToPiTools', () => {
     expect(
       await text('grep', { pattern: 'needle' }, toolContext({ env })),
     ).toBe(
-      `[grep /needle/: 0 matches, truncated (narrow pattern, root or include): walk entry cap ${WALK_MAX_ENTRIES} reached while listing zzz; results may be incomplete]\n`,
+      `[grep /needle/: 0 matches in ${WALK_MAX_ENTRIES - 1} files, truncated (narrow pattern, root or include): walk entry cap ${WALK_MAX_ENTRIES} reached while listing zzz; results may be incomplete]\n`,
     );
   });
 
@@ -410,7 +410,7 @@ describe('kubicToolsToPiTools', () => {
     env.fs.writeFile(`${deep}/x.txt`, 'needle\n');
     const out = await text('grep', { pattern: 'needle' }, toolContext({ env }));
     expect(out).toBe(
-      `[grep /needle/: 0 matches, truncated (narrow pattern, root or include): walk depth cap ${WALK_MAX_DEPTH} reached at ${Array.from({ length: WALK_MAX_DEPTH + 1 }, () => 'd').join('/')}; results may be incomplete]\n`,
+      `[grep /needle/: 0 matches in 0 files, truncated (narrow pattern, root or include): walk depth cap ${WALK_MAX_DEPTH} reached at ${Array.from({ length: WALK_MAX_DEPTH + 1 }, () => 'd').join('/')}; results may be incomplete]\n`,
     );
   });
 
@@ -457,11 +457,17 @@ describe('kubicToolsToPiTools', () => {
         }),
       },
     });
-    const out = await text('bash', { command: 'x' }, toolContext({ env }));
+    const { text: out, isError } = await run(
+      'bash',
+      { command: 'x' },
+      toolContext({ env }),
+    );
     expect(out).toMatch(/^\[bash exit 2 \((bash|sh)\)\]\n/);
     expect(out).toContain('--- stdout ---\nline "one"\nline two\n');
     expect(out).toContain('--- stderr ---\nwarn\n');
     expect(out).not.toContain('\\n');
+    // The command failed, the call did not.
+    expect(isError).toBeUndefined();
   });
 
   it('other tools keep their structured JSON result', async () => {
@@ -477,8 +483,7 @@ describe('kubicToolsToPiTools', () => {
   it('an unexpected throw stays an internal error result and never rejects', async () => {
     // readFailure names known fs failures and propagates anything else
     // unchanged, so a raw seam fault reaches callOperation's catch and
-    // becomes code 'internal' content — the promise resolves, pi-durable
-    // only marks a throw as an error result.
+    // becomes code 'internal' content: the promise resolves.
     const base = new FakeExecutionEnv({});
     const fault = (): never => {
       throw new Error('disk on fire');
@@ -488,7 +493,7 @@ describe('kubicToolsToPiTools', () => {
     });
     const out = await run('read', { path: 'x.txt' }, toolContext({ env }));
     expect(out.text).toBe('error internal: disk on fire');
-    expect(out.isError).toBeUndefined();
+    expect(out.isError).toBe(true);
     expect(out.details).toEqual({
       ok: false,
       toolCallId: 'call-1',
@@ -508,7 +513,9 @@ describe('kubicToolsToPiTools', () => {
       toolContext({ env }),
       api,
     );
-    expect(out.text).toBe('error no_match: edit: oldText not found in x.txt');
+    expect(out.text).toMatch(
+      /^error no_match: edit: oldText not found in x\.txt\. /,
+    );
     expect(out.details).toEqual({
       ok: false,
       toolCallId: 'call-edit-1',
@@ -520,9 +527,9 @@ describe('kubicToolsToPiTools', () => {
   it('an op error stays a model-readable error line', async () => {
     const out = await run('read', { path: 'missing.txt' });
     expect(out.text).toBe('error not_found: read: no such file: missing.txt');
-    // A structured refusal is content, not a fault: pi-durable only marks a
-    // throw as an error result.
-    expect(out.isError).toBeUndefined();
+    // The flag is what every reader but the model goes by: the card, the
+    // hooks, the spans and the exports.
+    expect(out.isError).toBe(true);
     expect(out.details).toEqual({
       ok: false,
       toolCallId: 'call-1',
@@ -690,6 +697,38 @@ describe('kubicToolsToPiTools on the pi-durable surface', () => {
     const api = drive();
     await run('bash', { command: 'x' }, toolContext({ env: shell.env }), api);
     expect(api.output).toEqual(['--- stdout ---\nhead-tail', 'tail']);
+  });
+
+  it('streams only the new output once the seam trims the head', async () => {
+    // Past the per-stream cap a snapshot keeps its length while its head
+    // moves; `dropped` says how far. Re-sending the retained text per chunk
+    // would cost the whole cap each time.
+    const shell = shellEnv({
+      updates: [
+        { stdout: 'abcdef', stderr: '', exitCode: null },
+        {
+          stdout: 'defghi',
+          stderr: '',
+          exitCode: null,
+          dropped: { stdout: 3, stderr: 0 },
+        },
+        {
+          stdout: 'ghijkl',
+          stderr: '',
+          exitCode: 0,
+          dropped: { stdout: 6, stderr: 0 },
+        },
+      ],
+      result: {
+        exitCode: 0,
+        stdout: 'ghijkl',
+        stderr: '',
+        provenance: new FakeExecutionEnv({}).provenance,
+      },
+    });
+    const api = drive();
+    await run('bash', { command: 'x' }, toolContext({ env: shell.env }), api);
+    expect(api.output).toEqual(['--- stdout ---\nabcdef', 'ghi', 'jkl']);
   });
 
   it('does not copy a never-replay result into a memo on the lane', async () => {

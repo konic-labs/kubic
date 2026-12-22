@@ -27,17 +27,9 @@ export function sha256HexOfBytes(bytes: Uint8Array): string {
 }
 
 /**
- * Hash a file exactly as `sha256Hex(bridge.readTextFile(path))` does, without
- * ever holding the whole file.
- *
- * The digest must stay byte-identical for files already journaled: the baseline
- * is compared against digests written by older versions, so a changed digest
- * would read as "every file changed" and rewrite journal history. That means
- * hashing the UTF-8 DECODE rather than the raw bytes — `readTextFile` returns a
- * string and `sha256Hex` hashes it as utf8, so invalid sequences collapse to
- * U+FFFD and must collapse identically here. The decoder is therefore carried
- * across chunk boundaries, so a multi-byte character split between two reads
- * decodes once.
+ * The sha256 of a file's bytes, with at most one chunk of it in memory. For a
+ * text file that is `sha256Hex` of its text, so the walk agrees with the
+ * digest a tool journaled for what it wrote.
  *
  * A bridge without `readFileRange` falls back to the whole-file read: correct,
  * unbounded, and reachable only from a test double (the node bridge implements
@@ -58,32 +50,16 @@ export function sha256HexOfFile(
     onUnbounded?.(
       `bounded hashing unavailable for ${path} (${size} bytes): the file bridge does not implement readFileRange — reading it whole`,
     );
-    return sha256Hex(bridge.readTextFile(path));
+    return sha256HexOfBytes(bridge.readBinaryFile(path));
   }
   if (size <= HASH_CHUNK_BYTES) {
-    return sha256Hex(bridge.readTextFile(path));
+    return sha256HexOfBytes(bridge.readBinaryFile(path));
   }
-  // `ignoreBOM: true` is load-bearing, not a stylistic choice. The default
-  // decoder STRIPS a leading U+FEFF while `readFileSync(path, 'utf8')` keeps
-  // it, so without this flag a BOM-prefixed file above the chunk size hashed
-  // differently from a whole-file read — measured: 8MiB with a BOM diverged
-  // while the no-BOM control matched. The consequence would be the failure
-  // this bound must not cause: a baseline written by another build, swept by
-  // this one appends a spurious unattributed write, and a tool-authored change
-  // gets a duplicate entry shadowing it. A BOM-prefixed CSV/JSON export is all
-  // it takes, nothing malicious.
-  const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
   const hash = createHash('sha256');
-  let offset = 0;
-  while (offset < size) {
-    const end = Math.min(offset + HASH_CHUNK_BYTES, size);
-    const chunk = decoder.decode(readRange(path, offset, end), {
-      stream: true,
-    });
-    if (chunk !== '') hash.update(chunk, 'utf8');
-    offset = end;
+  for (let offset = 0; offset < size; offset += HASH_CHUNK_BYTES) {
+    hash.update(
+      readRange(path, offset, Math.min(offset + HASH_CHUNK_BYTES, size)),
+    );
   }
-  const tail = decoder.decode();
-  if (tail !== '') hash.update(tail, 'utf8');
   return hash.digest('hex');
 }

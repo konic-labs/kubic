@@ -1,0 +1,58 @@
+# A light terminal, whose background picks the light theme, over a real session: a batch of calls, an answer with a
+# table and code, a diff, an approval, the palette, the panel and the tree.
+size 110 44
+terminal light
+model light.json
+sh sh $REPO/scripts/kshot/scenarios/acme-web.sh $KHOME/code/acme-web
+scrub \d\d:\d\d:\d\d => 09:41:07
+scrub \b\d\d:\d\d\b => 09:41
+scrub [0-9a-z]{4}…[0-9a-z]{4} => 0193…a7c2
+scrub turn \d+(\.\d+)?s => turn 4.6s
+scrub [ ]{2,}(\S(?:\S| (?! ))*· )\d+ms\b => \g<1>12ms
+scrub \b\d+ms\b => 12ms
+start sh -c 'cd $KHOME/code/acme-web && exec node $REPO/bin/kubic.js tui'
+waitfor PREFLIGHT
+idle
+idle 500
+snap first-screen
+type what does slugify get wrong?
+key Enter
+waitfor Shall I apply 20000
+idle 700
+snap answer
+key PageUp
+idle
+snap batch
+key PageDown
+idle
+type yes, and clear the build output
+key Enter
+waitfor APPROVAL 15000
+idle 900
+snap approval
+key Escape
+waitfor Done. 15000
+idle 600
+snap after-denial
+key C-o
+idle
+snap diff-panel
+key Escape
+idle
+key C-p
+idle
+snap palette
+key Escape
+idle
+type /tree
+key Enter
+waitfor Session tree
+idle
+snap tree
+key Escape
+idle
+type /theme
+key Enter
+waitfor follows the terminal
+idle
+snap theme-picker

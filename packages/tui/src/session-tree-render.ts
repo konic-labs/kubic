@@ -15,17 +15,11 @@ import {
   sliceByColumn,
   truncateToWidth,
   visibleWidth,
-  wrapTextWithAnsi,
 } from './tui-boundary.js';
+import { frameInnerWidth, frameLines } from './ui/frame.js';
+import { KEY_HINT_GAP, type KeyHint, keyHintText } from './ui/key-hints.js';
+import { fitLine, leftRight } from './ui/line.js';
 import { fillLine } from './ui/surface.js';
-
-/** One key-hint item of the header: `↑/↓ move`, `filters ^D/^T`. */
-export interface TreeHelpItem {
-  readonly keys: string;
-  readonly label: string;
-  /** Put the label before the keys (`filters ^D/^T/^U`). */
-  readonly labelFirst?: boolean;
-}
 
 const TITLE = 'Session tree';
 // The cursor's gutter: `› ` on the selected row, kept while the rows pan.
@@ -39,12 +33,13 @@ const MAX_CONTEXT = 12;
 // An entry's text is cut here before it is drawn; a row never shows more.
 const MAX_TEXT_CHARS = 200;
 
-const FILTER_TAG: Record<TreeFilter, string> = {
+// The filter in force, as the title names it.
+const FILTER_NAME: Record<TreeFilter, string> = {
   default: '',
-  'no-tools': ' [no-tools]',
-  'user-only': ' [user]',
-  'labeled-only': ' [labeled]',
-  all: ' [all]',
+  'no-tools': 'no tool results',
+  'user-only': 'prompts only',
+  'labeled-only': 'labelled only',
+  all: 'everything',
 };
 
 function oneLine(text: string): string {
@@ -72,7 +67,7 @@ function entryText(ui: UiTheme, entry: TreeEntryLike): string {
     case 'user':
       return `${ui.fg('accent')('user: ')}${text}`;
     case 'assistant': {
-      const role = ui.fg('ok')('assistant: ');
+      const role = ui.fg('fg2')('assistant: ');
       if (entry.state === 'aborted')
         return `${role}${ui.fg('fg2')('(aborted)')}`;
       if (entry.state === 'error') return `${role}${ui.fg('err')(text)}`;
@@ -156,7 +151,7 @@ function drawRow(
   const text = entryText(ui, entry);
   const lead = `${tree}${fold}${path}`;
   return {
-    gutter: selected ? ui.fg('accent')('› ') : '  ',
+    gutter: selected ? ui.fg('accent')('▌ ') : '  ',
     body: `${lead}${label}${time}${selected ? ui.style({ bold: true })(text) : text}`,
     anchor: visibleWidth(lead),
     selected,
@@ -191,23 +186,26 @@ function pan(ui: UiTheme, rows: readonly DrawnRow[], width: number): string[] {
     const body =
       shift > 0 ? sliceByColumn(row.body, shift, viewport, true) : row.body;
     const line = truncateToWidth(`${row.gutter}${body}`, width, '');
-    return row.selected ? fillLine(ui, line, width, 'bg2') : line;
+    return row.selected ? fillLine(ui, line, width, 'bg3') : line;
   });
 }
 
-/** The rows in view and the position line under them. */
+/**
+ * The rows in view, or why there are none.
+ * @internal
+ */
 export function renderTreeRows(
   ui: UiTheme,
   state: SessionTreeState,
   width: number,
 ): string[] {
-  const tags = `${FILTER_TAG[state.filter]}${state.labelTimes ? ' [+label time]' : ''}`;
   const rows = state.rows;
   if (rows.length === 0) {
-    return [
-      truncateToWidth(ui.fg('fg2')('  No entries found'), width),
-      truncateToWidth(ui.fg('fg2')(`  (0/0)${tags}`), width),
-    ];
+    const why =
+      state.search === ''
+        ? 'no entries here'
+        : 'no entry matches — esc clears the search';
+    return [fitLine(ui.fg('fg2')(`  ${why}`), width)];
   }
   const index = state.selectedIndex;
   const start = Math.max(
@@ -217,70 +215,78 @@ export function renderTreeRows(
       rows.length - state.maxVisible,
     ),
   );
-  const end = Math.min(start + state.maxVisible, rows.length);
   const drawn = rows
-    .slice(start, end)
+    .slice(start, start + state.maxVisible)
     .map((row, offset) => drawRow(ui, state, row, start + offset === index));
-  return [
-    ...pan(ui, drawn, width),
-    truncateToWidth(
-      ui.fg('fg2')(`  (${index + 1}/${rows.length})${tags}`),
-      width,
-    ),
-  ];
+  return pan(ui, drawn, width);
 }
 
-/** A full-width rule in the tree's border colour. */
-export function renderTreeRule(ui: UiTheme, width: number): string {
-  return ui.fg('info')('─'.repeat(Math.max(0, width)));
-}
-
-// The key hints, joined with ` · ` and wrapped whole at the width.
-function helpLines(
+// The key hints, wrapped whole at the width.
+function keyLines(
   ui: UiTheme,
-  help: readonly TreeHelpItem[],
+  hints: readonly KeyHint[],
   width: number,
 ): string[] {
-  const items = help.map((item) =>
-    item.keys === ''
-      ? item.label
-      : item.labelFirst === true
-        ? `${item.label} ${item.keys}`
-        : `${item.keys} ${item.label}`,
-  );
-  const indent = '  ';
   const lines: string[] = [];
-  let line = '';
-  for (const item of items) {
-    const candidate = line === '' ? `${indent}${item}` : `${line} · ${item}`;
-    if (line === '' || visibleWidth(candidate) <= width) {
-      line = candidate;
-      continue;
-    }
-    lines.push(...wrapTextWithAnsi(line, Math.max(1, width)));
-    line = `${indent}${item}`;
+  for (const hint of hints) {
+    const text = keyHintText(ui, hint);
+    const last = lines.at(-1);
+    const joined = `${last}${KEY_HINT_GAP}${text}`;
+    if (last !== undefined && visibleWidth(joined) <= width) {
+      lines[lines.length - 1] = joined;
+    } else lines.push(text);
   }
-  if (line !== '') lines.push(...wrapTextWithAnsi(line, Math.max(1, width)));
-  return lines.map((text) => ui.fg('fg2')(text));
+  return lines;
 }
 
-/** The header: a blank line, a rule, the title, the keys, the search, a rule. */
-export function renderTreeHeader(
+/** The mark before the search and the label field. */
+export const TREE_FIELD_MARK = '› ';
+
+export interface TreeFrameParts {
+  /** The search or label field as Pi's Input draws it, with its cursor. */
+  readonly field: string;
+  /** What the field is for, on its right. */
+  readonly hint: string;
+  /** The field takes a label for the selected entry. */
+  readonly labelling: boolean;
+  readonly keys: readonly KeyHint[];
+}
+
+/**
+ * The tree in its frame: the title with the filter in force and the position
+ * on the top rule, then the field, the rows and the keys.
+ */
+export function renderTreeFrame(
   ui: UiTheme,
+  state: SessionTreeState,
   width: number,
-  help: readonly TreeHelpItem[],
-  search: string,
+  parts: TreeFrameParts,
 ): string[] {
-  const prompt = ui.fg('fg2')('Type to search:');
-  return [
-    '',
-    renderTreeRule(ui, width),
-    truncateToWidth(`   ${ui.style({ fg: 'fg0', bold: true })(TITLE)}`, width),
-    ...helpLines(ui, help, width),
-    truncateToWidth(
-      `  ${prompt}${search === '' ? '' : ` ${ui.fg('accent')(search)}`}`,
-      width,
-    ),
-    renderTreeRule(ui, width),
-  ];
+  const inner = frameInnerWidth(width);
+  const about = [
+    FILTER_NAME[state.filter],
+    state.labelTimes ? 'label times' : '',
+    parts.labelling ? 'label this entry' : '',
+  ]
+    .filter((text) => text !== '')
+    .map((text) => ` · ${text}`)
+    .join('');
+  const count = state.rows.length;
+  const position = `${count === 0 ? 0 : state.selectedIndex + 1} of ${count}`;
+  const field = leftRight(
+    `${ui.style({ fg: 'accent', bold: true })(TREE_FIELD_MARK)}${parts.field}`,
+    ui.fg('fg2')(parts.hint),
+    inner,
+  );
+  const keys = keyLines(ui, parts.keys, inner);
+  const foot = keys.length === 0 ? [] : ['', ...keys];
+  return frameLines(
+    ui,
+    [field, '', ...renderTreeRows(ui, state, inner), ...foot],
+    width,
+    {
+      title: `${ui.style({ fg: 'accent', bold: true })(TITLE)}${ui.fg('fg2')(about)}`,
+      rightLabel: ui.fg('fg2')(position),
+    },
+  );
 }

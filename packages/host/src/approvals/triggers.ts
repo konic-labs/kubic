@@ -1,10 +1,14 @@
 import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 import {
+  blankEscapes,
+  blankText,
+  carriedText,
   confinePath,
   defaultIsDestructive,
   isInsideRoot,
   isNetworkCommand,
+  withKnownPaths,
 } from '@kubic/agent/lane/interceptors';
 import type {
   CredentialLevel,
@@ -25,18 +29,21 @@ import {
 import { isGitDirTarget } from './git-dir-target.js';
 import type { Capability } from './policy.js';
 import { KUBIC_STATE_WRITE } from './policy.js';
-import { cdEvents, cwdAt } from './shell/cd.js';
+import { cdEvents, cwdAt, settledCd } from './shell/cd.js';
 import { gitConfigMutation, gitPushOrRemoteMutation } from './shell/git.js';
+import { expandBraces } from './shell/glob.js';
 import {
   COPY_TARGET,
   FD_DUPLICATION,
   indirectCues,
+  nestedCommands,
   REDIRECT,
   substitutionSpans,
   TEE_TARGET,
   targetToken,
   unwrapIndirection,
 } from './shell/lexer.js';
+import { onOneLine } from './shell/one-line.js';
 import { shellWrites } from './shell/write-commands.js';
 
 // Trigger detection. Predicates are injected so this module stays
@@ -53,7 +60,8 @@ import { shellWrites } from './shell/write-commands.js';
 // a fixpoint, so `eval $(rm -rf /)` and `echo $(echo $(rm -rf /))` raise
 // too, not only the single-level `$(rm -rf /)`. What still bypasses them —
 // stated, not silent: interpreter-based verbs handed over as data
-// (`bash -c`, `python3 -c`, `node -e`), substitutions nested past
+// (`python3 -c`, `node -e`; the text after `bash -c` is judged as a command
+// of its own), substitutions nested past
 // ~2x MAX_UNWRAP_DEPTH, network use through an interpreter or an unlisted
 // tool under network:none, quoted or backslash-obfuscated verbs the literal
 // patterns cannot see (the rm command word excepted: it is read as the shell
@@ -93,7 +101,11 @@ export interface TriggerContext {
   // the safe default, so a hand-built context still challenges credential
   // paths instead of silently allowing them.
   credentials?: CredentialLevel;
-  isDestructive: (command: string, workspace: string) => boolean;
+  isDestructive: (
+    command: string,
+    workspace: string,
+    scratch?: string,
+  ) => boolean;
   isNetworkCommand: (command: string) => boolean;
   isOutsideWorkspace: (path: string) => boolean;
   // The user's home directory: any write target under `<home>/.kubic`
@@ -103,6 +115,8 @@ export interface TriggerContext {
   requires?: string[];
   /** Kubic state roots beyond the workspace; see ControlPlaneRoots. */
   controlPlane?: ControlPlaneRoots;
+  /** The session's folder for temporary files, `$TMPDIR` of its commands. */
+  scratch?: string;
 }
 
 // Package installs and fetch-and-run launchers: every one can
@@ -137,6 +151,16 @@ function underKubicHome(path: string, home: string | undefined): boolean {
 }
 
 function shellTargetOutside(
+  target: string,
+  cwd: string | null,
+  ctx: TriggerContext,
+): boolean {
+  // `{a,/etc/x}` is two paths, and too many to list are not known.
+  const paths = expandBraces(target);
+  return paths?.some((path) => pathOutside(path, cwd, ctx)) ?? true;
+}
+
+function pathOutside(
   target: string,
   cwd: string | null,
   ctx: TriggerContext,
@@ -180,20 +204,43 @@ export function detectTriggers(
   args: Record<string, unknown>,
   ctx: TriggerContext,
 ): Capability[] {
+  const found = triggersIn(toolName, args, ctx);
+  if (toolName !== 'bash' || typeof args.command !== 'string') return found;
+  // Either text can hide what the other shows, so both are judged.
+  const command = onOneLine(args.command);
+  if (command === args.command) return found;
+  return [
+    ...new Set([...found, ...triggersIn(toolName, { ...args, command }, ctx)]),
+  ];
+}
+
+function triggersIn(
+  toolName: string,
+  args: Record<string, unknown>,
+  ctx: TriggerContext,
+): Capability[] {
   const found: Capability[] = [];
   if (ctx.requires?.includes(toolName) === true) {
     found.push(`requires:${toolName}`);
   }
   if (toolName === 'bash' && typeof args.command === 'string') {
-    const command = args.command;
+    // A commit message is not a command, whatever it names, and a program's
+    // `x => /a/` is not a redirection.
+    const typed = withKnownPaths(args.command, ctx.scratch);
+    const text = carriedText(typed);
+    const command = blankText(typed, text.git);
+    const shell = blankText(command, text.code);
     // One span scan per command: the target detectors trim a lifted token's
     // substitution closer by span-closer index, and the indirection cues
     // below reuse the same spans.
     const spans = substitutionSpans(command);
     const spanClosers = new Set(spans.map((span) => span.closer));
-    if (ctx.isDestructive(command, ctx.workspace))
+    if (ctx.isDestructive(command, ctx.workspace, ctx.scratch))
       found.push('destructive-shell');
-    if (networkGated(ctx.network) && ctx.isNetworkCommand(command))
+    if (
+      networkGated(ctx.network) &&
+      ctx.isNetworkCommand(blankEscapes(command, text.code))
+    )
       found.push('network');
     if (gitPushOrRemoteMutation(command)) found.push('git-push');
     // `git config` sets rewrite `.git/config` with no
@@ -204,12 +251,20 @@ export function detectTriggers(
     // Every write target (redirect, tee, cp/mv/install, the writer table)
     // goes through one check: resolved against the cwd a preceding
     // `cd`/`pushd` left behind, failing closed on shell-expanded prefixes.
-    const cdTrail = cdEvents(command, ctx.workspace);
+    const cdTrail = cdEvents(shell, ctx.workspace);
     const typedCwd = resolve(ctx.workspace);
+    const settled = settledCd(shell);
     // Outside if EITHER the path as typed OR its cd-tracked resolution is
     // (see the cd notes above).
     const outsidePath = (target: string, start: number): boolean => {
       if (target === '') return false;
+      if (
+        settled !== undefined &&
+        start < settled.until &&
+        isOwnFolder(ctx.workspace, settled.dir)
+      ) {
+        return shellTargetOutside(target, resolve(typedCwd, settled.dir), ctx);
+      }
       if (shellTargetOutside(target, typedCwd, ctx)) return true;
       const tracked = cwdAt(cdTrail, start, ctx.workspace);
       return tracked !== typedCwd && shellTargetOutside(target, tracked, ctx);
@@ -221,7 +276,7 @@ export function detectTriggers(
     const outside = (raw: string, end: number, start: number): boolean =>
       outsidePath(targetToken(raw, end, spanClosers), start);
     const targets: Array<[string, number, number]> = [];
-    for (const redirect of command.matchAll(REDIRECT)) {
+    for (const redirect of shell.matchAll(REDIRECT)) {
       const raw = redirect[2] ?? '';
       if (redirect[1]?.endsWith('&') === true && FD_DUPLICATION.test(raw)) {
         continue;
@@ -231,17 +286,17 @@ export function detectTriggers(
     // Shell-side writes by another name: a tee or cp/mv/install word anywhere
     // has its last argument checked (see TEE_TARGET), with the closer trim
     // scoped to lifted tokens.
-    for (const tee of command.matchAll(TEE_TARGET)) {
+    for (const tee of shell.matchAll(TEE_TARGET)) {
       targets.push([tee[1] ?? '', tee.index + tee[0].length, tee.index]);
     }
-    for (const copy of command.matchAll(COPY_TARGET)) {
+    for (const copy of shell.matchAll(COPY_TARGET)) {
       targets.push([copy[2] ?? '', copy.index + copy[0].length, copy.index]);
     }
     // Every other writer, by the command table (a delete is destructive-shell's
     // to raise, not outside-write's).
     if (
       targets.some(([raw, end, start]) => outside(raw, end, start)) ||
-      shellWrites(command).some(
+      shellWrites(shell).some(
         (write) => !write.removal && outsidePath(write.path, write.at),
       )
     ) {
@@ -258,7 +313,7 @@ export function detectTriggers(
     for (const nested of indirectCues(command, spans)) {
       const payload = unwrapIndirection(nested);
       if (payload === '') continue;
-      if (ctx.isDestructive(payload, ctx.workspace)) {
+      if (ctx.isDestructive(payload, ctx.workspace, ctx.scratch)) {
         found.push('destructive-shell');
       }
       if (networkGated(ctx.network) && ctx.isNetworkCommand(payload)) {
@@ -270,6 +325,13 @@ export function detectTriggers(
       credentialAccessInCommand(command) !== undefined
     ) {
       found.push('credentials');
+    }
+    // A nested shell runs its text as a command of its own. Each level is
+    // shorter than the one around it, so this ends.
+    // Its `$TMPDIR` may be another one, so it is not taken for the session's.
+    const { scratch: _own, ...elsewhere } = ctx;
+    for (const inner of nestedCommands(command)) {
+      found.push(...detectTriggers('bash', { command: inner }, elsewhere));
     }
   }
   // In-workspace credential files: confinement already keeps
@@ -348,6 +410,22 @@ function physicalWorkspace(workspace: string): string | undefined {
   return physicalWorkspaces.get(workspace);
 }
 
+// Whether `dir` is a folder of the workspace that no link leads to, so that
+// `..` in it is the folder above it, for the shell and for the kernel.
+function isOwnFolder(workspace: string, dir: string): boolean {
+  const path = resolve(workspace, dir);
+  const bridge = createNodeFileBridge('/');
+  try {
+    return (
+      isInsideRoot(resolve(workspace), path) &&
+      bridge.realPath?.(path) === path &&
+      bridge.fileInfo(path).isDirectory
+    );
+  } catch {
+    return false;
+  }
+}
+
 // Where a read-family path leads through its links, as a workspace-relative
 // path, when a link takes it somewhere else inside the workspace: a
 // credential file reached through an innocently named link asks like the
@@ -406,6 +484,7 @@ export function triggerContextFor(
   // that always challenge under the resolved role. Optional, so the
   // existing call shapes (and their tests) are untouched.
   requires?: string[],
+  scratch?: string,
 ): TriggerContext {
   // HEAD passes the control plane as the third argument; the
   // branch passes the user's home string there (tests rely on both shapes),
@@ -426,7 +505,11 @@ export function triggerContextFor(
     credentials: classes.credentials,
     isDestructive: defaultIsDestructive,
     isNetworkCommand,
+    ...(scratch === undefined ? {} : { scratch }),
     isOutsideWorkspace: (path: string) =>
-      confinePath(workspace, path).rewritten,
+      confinePath(workspace, path).rewritten &&
+      (scratch === undefined ||
+        !isAbsolute(path) ||
+        !isInsideRoot(scratch, resolve(path))),
   };
 }

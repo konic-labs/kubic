@@ -1,5 +1,7 @@
 // `kubic run`: argument parsing, the result envelope and exit-code mapping,
 // run and turn spans, the run trajectory, and the `[verify]` gate runner.
+
+export { type FailedGate, repairPrompt } from './repair-prompt.js';
 export type { RunCommandOptions, RunProgressSink } from './run-cli.js';
 export {
   checkPromptValue,
@@ -32,6 +34,7 @@ export {
   serializeSpanArtifact,
   TurnSpans,
 } from './run-spans.js';
+export type { RunStreamEvent } from './run-stream.js';
 export type { RunOutcome } from './run-trajectory.js';
 export {
   assembleRunTrajectory,
@@ -41,5 +44,5 @@ export {
 } from './run-trajectory.js';
 export type { DebugSink } from './spans.js';
 export { hookErrorLine, modelLine } from './spans.js';
-export type { GateObserver } from './verifier.js';
+export type { GateObserver, VerifyResults } from './verifier.js';
 export { hasVerifyCommands, runVerifier, verifierLabels } from './verifier.js';

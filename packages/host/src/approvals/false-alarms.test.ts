@@ -176,6 +176,16 @@ describe('a write into the folder for temporary files', () => {
     'T=$(mktemp -d); cd "$T"; echo x > a.json',
     't="$(mktemp -d)" && cp a.json "$t/a.json" && node b.js "$t"',
     'f=$(mktemp); node a.js > "$f"; cat "$f"',
+    'T=$(mktemp -d "$TMPDIR/notes.XXXXXX") && cd "$T" && echo x > a',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: it is shell text
+    'cd repo && d=$(mktemp -d "${TMPDIR:-/tmp}/eval.XXXXXX"); for c in a b; do echo $c > "$d/$c"; done',
+    'T=$(mktemp -d)\nset -e\nfor f in "$T"/*; do cp "$f" "$T/b"; done\ncd /\nrm -rf "$T"',
+    'rm -rf "$TMPDIR/a" $TMPDIR/b',
+    'd=$(mktemp -d); echo x > "$d/a.json"; rm "$d/a.json"; rmdir "$d"',
+    'T=.check\nmkdir "$T"\ncp a.mjs "$T/"\ncd "$T"\necho x > b',
+    'F=.check.json; echo {} > "$F"; rm "$F"',
+    'npm test && T=$(mktemp -d) && node a.js 2>&1 | tee "$T/out"',
+    `D=${root}/repo/src; echo x > "$D/../a.txt"`,
   ])('does not ask: %s', (command) => {
     expect(inScratch(command)).toEqual([]);
   });
@@ -187,11 +197,40 @@ describe('a write into the folder for temporary files', () => {
     'cd $TMPDIR && echo x > ../a.txt',
     'TMPDIR=/etc; echo x > $TMPDIR/a.txt',
     'T=$(mktemp -d); T=/etc; echo x > $T/a.txt',
+    'false && T=$(mktemp -d); echo x > $T/a.txt',
+    'if false; then\nT=$(mktemp -d)\nfi\necho x > $T/a.txt',
+    '(T=$(mktemp -d)); echo x > $T/a.txt',
+    'echo x > $T/a.txt; T=a',
+    'T=a echo x > $T/a.txt',
+    'npm test && T=$(mktemp -d) && node a.js; echo x > "$T/out"',
+    'npm test && T=$(mktemp -d) & echo x > "$T/out"',
+    `D=${root}/repo/src; echo x > '$D/../../a.txt'`,
+    'T=a; for T in /etc; do echo x > $T/a.txt; done',
+    'T=a; eval "$MORE"; echo x > $T/a.txt',
+    'T=a; . ./more.sh; echo x > $T/a.txt',
+    'T=..; echo x > $T/a.txt',
+    'T=/etc; echo x > $T/a.txt',
     'T=$(mktemp -d); read T < f; echo x > $T/a.txt',
     'T=$(mktemp -d /etc/x.XXX); echo x > $T/a.txt',
     'T=$(mktemp -d); echo x > $U/a.txt',
     'echo x > $T/a.txt',
   ])('asks: %s', (command) => {
     expect(inScratch(command)).toEqual(['outside-write']);
+  });
+
+  it.each([
+    'rm -rf "$TMPDIR/a" b',
+    'rm -rf $TMPDIR/../a',
+    'rm -rf "$T"',
+    'T=.check; rm -rf "$T"',
+    'T=..; rm "$T/a"',
+    'find $TMPDIR -delete',
+    // An empty variable would make these a delete from the root.
+    'T=$(mktemp -d); rm -rf "$T"/*',
+    'T=$(mktemp -d); rm -rf "$T/home"',
+    'D=/etc; rm "$D/a"',
+    'D=~/a; rm "$D/b"',
+  ])('asks about the delete: %s', (command) => {
+    expect(inScratch(command)).toEqual(['destructive-shell']);
   });
 });

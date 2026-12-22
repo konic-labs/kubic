@@ -8,6 +8,7 @@ import {
   defaultIsDestructive,
   isInsideRoot,
   isNetworkCommand,
+  withKnownPaths,
 } from '@kubic/agent/lane/interceptors';
 import type {
   CredentialLevel,
@@ -40,7 +41,6 @@ import {
   targetToken,
   unwrapIndirection,
 } from './shell/lexer.js';
-import { withScratchPaths } from './shell/scratch.js';
 import { shellWrites } from './shell/write-commands.js';
 
 // Trigger detection. Predicates are injected so this module stays
@@ -193,10 +193,7 @@ export function detectTriggers(
   if (toolName === 'bash' && typeof args.command === 'string') {
     // A commit message is not a command, whatever it names, and a program's
     // `x => /a/` is not a redirection.
-    const typed =
-      ctx.scratch === undefined
-        ? args.command
-        : withScratchPaths(args.command, ctx.scratch);
+    const typed = withKnownPaths(args.command, ctx.scratch);
     const text = carriedText(typed);
     const command = blankText(typed, text.git);
     const shell = blankText(command, text.code);
@@ -466,7 +463,8 @@ export function triggerContextFor(
     ...(requires === undefined ? {} : { requires: [...requires] }),
     network: classes.network,
     credentials: classes.credentials,
-    isDestructive: defaultIsDestructive,
+    isDestructive: (command, root) =>
+      defaultIsDestructive(command, root, scratch),
     isNetworkCommand,
     ...(scratch === undefined ? {} : { scratch }),
     isOutsideWorkspace: (path: string) =>

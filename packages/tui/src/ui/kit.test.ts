@@ -94,6 +94,18 @@ describe('frames', () => {
     expect(lines[2]).toBe('└─ keys ─── 1–4 of 9 ──┘');
   });
 
+  it('never draws wider than asked, even without room for its edges', () => {
+    for (const sides of ['both', 'left', 'none'] as const) {
+      for (const width of [0, 1, 2, 3, 4]) {
+        for (const line of frameLines(plain, ['body'], width, { sides })) {
+          expect(visibleWidth(line), `${sides} ${width}`).toBeLessThanOrEqual(
+            width,
+          );
+        }
+      }
+    }
+  });
+
   it('drops labels that do not fit and keeps the corners', () => {
     const lines = frameLines(plain, [], 8, { title: 'a very long title' });
     expect(lines[0]).toBe('┌──────┐');

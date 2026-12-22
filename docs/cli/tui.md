@@ -526,11 +526,12 @@ editor to edit and send; `Enter` on any other entry continues from there. The
 session moves to that point **in place**: the branch it leaves stays in the
 session, and `/tree` goes back to it at any time. Typing searches the rows
 (every word must appear), and filters show the default rows, hide tool results,
-show prompts only, labelled entries only, or everything. `L` labels the
-selected entry (an empty label removes it), `T` shows when labels were set, and
-`Ctrl+X` copies the entry's text; labels are kept with the session. The list
-takes half the terminal, and a deep row pans the tree sideways so its text
-stays in view. The tree's keys are on [TUI keys](tui-keys.md#session-tree).
+show prompts only, labelled entries only, or everything; the frame's title
+names the filter in force, with the selection's position on its right. `L`
+turns the search field into a label field for the selected entry (an empty
+label removes it), `T` shows when labels were set, and `Ctrl+X` copies the
+entry's text; labels are kept with the session. The list takes half the
+terminal, and a deep row pans the tree sideways so its text stays in view. The tree's keys are on [TUI keys](tui-keys.md#session-tree).
 
 `/fork <entry>` copies this session up to and including `<entry>` into a new
 session and switches to it, leaving the editor as it was (`kubic sessions

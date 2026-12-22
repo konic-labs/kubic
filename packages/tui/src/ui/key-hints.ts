@@ -9,9 +9,11 @@ import { fitLine } from './line.js';
 
 export type KeyHint = readonly [key: string, label: string];
 
-const GAP = '   ';
+/** The cells between two hints. */
+export const KEY_HINT_GAP = '   ';
 
-function hintText(ui: UiTheme, [key, label]: KeyHint): string {
+/** One hint: the key, then what it does. */
+export function keyHintText(ui: UiTheme, [key, label]: KeyHint): string {
   return label === ''
     ? ui.fg('fg1')(key)
     : `${ui.fg('fg1')(key)} ${ui.fg('fg2')(label)}`;
@@ -24,19 +26,20 @@ export function renderKeyHintRow(
   right?: KeyHint,
 ): string {
   if (width <= 0) return '';
-  const rightText = right === undefined ? '' : hintText(ui, right);
+  const rightText = right === undefined ? '' : keyHintText(ui, right);
   const rightWidth = visibleWidth(rightText);
   const room = rightText === '' ? width - 1 : width - 1 - rightWidth - 2;
   const parts: string[] = [];
   let used = 0;
   for (const hint of hints) {
-    const text = hintText(ui, hint);
-    const cost = (parts.length === 0 ? 0 : GAP.length) + visibleWidth(text);
+    const text = keyHintText(ui, hint);
+    const cost =
+      (parts.length === 0 ? 0 : KEY_HINT_GAP.length) + visibleWidth(text);
     if (used + cost > room) break;
     parts.push(text);
     used += cost;
   }
-  const left = ` ${parts.join(GAP)}`;
+  const left = ` ${parts.join(KEY_HINT_GAP)}`;
   if (rightText === '' || room < 0) return fitLine(left, width);
   const spaces = width - visibleWidth(left) - rightWidth - 1;
   return `${left}${' '.repeat(Math.max(1, spaces))}${rightText} `;

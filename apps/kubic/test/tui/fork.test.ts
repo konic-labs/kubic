@@ -175,10 +175,10 @@ describe('/fork and /tree in the TUI', () => {
     tui.type('/tree');
     // The tree opens on the current entry, the reply `two`; Up reaches the
     // prompt before it.
-    await waitFor(() => plain(tui.fake.frame).includes('(4/4)'));
+    await waitFor(() => plain(tui.fake.frame).includes('4 of 4'));
     expect(plain(tui.fake.frame)).toContain('Session tree');
     tui.fake.feed('\x1b[A');
-    await waitFor(() => plain(tui.fake.frame).includes('(3/4)'));
+    await waitFor(() => plain(tui.fake.frame).includes('3 of 4'));
     tui.fake.feed('\r');
     await waitFor(() =>
       plain(tui.fake.frame).includes('edit the prompt and press enter'),

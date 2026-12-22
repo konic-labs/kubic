@@ -2,7 +2,7 @@
 // owns the keys while it is open. The registry's tree actions move, page,
 // fold, filter, label and copy; any other key edits the search, which narrows
 // the rows as it is typed. Enter goes to the selected entry, Esc clears the
-// search and then closes. A label is edited in place, under the header.
+// search and then closes. A label is typed in the search's place.
 import type { UiTheme } from '@kubic/core/ui/style';
 import type { KeyAction, KeyRegistry } from './keybindings.js';
 import {
@@ -10,13 +10,10 @@ import {
   type TreeEntryLike,
   type TreeFilter,
 } from './session-tree.js';
-import {
-  renderTreeHeader,
-  renderTreeRows,
-  renderTreeRule,
-  type TreeHelpItem,
-} from './session-tree-render.js';
-import { Input, truncateToWidth } from './tui-boundary.js';
+import { renderTreeFrame, TREE_FIELD_MARK } from './session-tree-render.js';
+import { Input, visibleWidth } from './tui-boundary.js';
+import { frameInnerWidth } from './ui/frame.js';
+import type { KeyHint } from './ui/key-hints.js';
 
 export interface SessionTreeViewOptions {
   readonly entries: readonly TreeEntryLike[];
@@ -54,7 +51,7 @@ const KEY_GLYPHS: Readonly<Record<string, string>> = {
   esc: 'esc',
 };
 
-// A key as the header shows it: `^X`, `^⇧O`, `alt+←`, and a shifted letter
+// A key as the tree shows it: `^X`, `^⇧O`, `alt+←`, and a shifted letter
 // as the capital it types (`L`).
 function treeCap(label: string): string {
   if (label === '') return '';
@@ -85,11 +82,12 @@ export class SessionTreeView {
   readonly state: SessionTreeState;
   private readonly options: SessionTreeViewOptions;
   // The search field: typing (any key the tree does not claim) edits it.
-  private readonly search = new Input();
+  private readonly search = new Input({ prompt: '' });
   private label: { readonly id: string; readonly input: Input } | undefined;
 
   constructor(options: SessionTreeViewOptions) {
     this.options = options;
+    this.search.focused = true;
     this.state = new SessionTreeState(options.entries, options.currentId, {
       maxVisible: options.maxVisible,
       ...(options.filter === undefined ? {} : { filter: options.filter }),
@@ -157,7 +155,7 @@ export class SessionTreeView {
       case 'tree.label': {
         const entry = state.selected();
         if (entry === undefined) return true;
-        const input = new Input();
+        const input = new Input({ prompt: '' });
         if (entry.label !== undefined) input.setValue(entry.label);
         input.focused = true;
         this.label = { id: entry.id, input };
@@ -197,50 +195,43 @@ export class SessionTreeView {
     }
   }
 
-  // The header's key hints, from the registry, so a rebound key shows.
-  private help(): TreeHelpItem[] {
+  // The key hints at the foot, from the registry, so a rebound key shows.
+  private help(): KeyHint[] {
     const keys = this.options.keys;
-    const caps = (...actions: KeyAction[]): string =>
+    const hint = (label: string, ...actions: KeyAction[]): KeyHint => [
       joinKeys(
         actions.map((action) => treeCap(keys.label(action))).filter(Boolean),
-      );
+      ),
+      label,
+    ];
     return [
-      { keys: caps('tree.up', 'tree.down'), label: 'move' },
-      { keys: caps('tree.pageUp', 'tree.pageDown'), label: 'page' },
-      { keys: caps('tree.foldOrUp', 'tree.unfoldOrDown'), label: 'branch' },
-      { keys: caps('tree.copy'), label: 'copy' },
-      { keys: caps('tree.label'), label: 'label' },
-      { keys: caps('tree.labelTime'), label: 'label time' },
-      {
-        keys: caps(...FILTER_KEYS.map(([action]) => action)),
-        label: 'filters',
-        labelFirst: true,
-      },
-      {
-        keys: caps('tree.filter.next', 'tree.filter.previous'),
-        label: 'cycle',
-        labelFirst: true,
-      },
-    ].filter((item) => item.keys !== '');
+      hint('move', 'tree.up', 'tree.down'),
+      hint('page', 'tree.pageUp', 'tree.pageDown'),
+      hint('branch', 'tree.foldOrUp', 'tree.unfoldOrDown'),
+      hint('copy', 'tree.copy'),
+      hint('label', 'tree.label'),
+      hint('label time', 'tree.labelTime'),
+      hint('filters', ...FILTER_KEYS.map(([action]) => action)),
+      hint('cycle', 'tree.filter.next', 'tree.filter.previous'),
+    ].filter(([caps]) => caps !== '');
   }
 
   render(ui: UiTheme, width: number): string[] {
-    const lines = renderTreeHeader(ui, width, this.help(), this.state.search);
-    lines.push('');
-    if (this.label === undefined) {
-      lines.push(...renderTreeRows(ui, this.state, width));
-    } else {
-      const field = this.label.input.render(Math.max(1, width - 2))[0] ?? '';
-      lines.push(
-        truncateToWidth(`  ${ui.fg('fg2')('Label (empty to remove):')}`, width),
-        truncateToWidth(`  ${field}`, width),
-        truncateToWidth(
-          `  ${ui.fg('fg0')('⏎')} ${ui.fg('fg2')('save')}  ${ui.fg('fg0')('esc')} ${ui.fg('fg2')('back to the tree')}`,
-          width,
-        ),
-      );
-    }
-    lines.push('', renderTreeRule(ui, width));
-    return lines;
+    const inner = frameInnerWidth(width);
+    const label = this.label?.input;
+    const hint =
+      label !== undefined
+        ? 'empty removes it'
+        : this.state.search === ''
+          ? 'type to search'
+          : '';
+    const room = inner - visibleWidth(TREE_FIELD_MARK) - visibleWidth(hint) - 1;
+    return renderTreeFrame(ui, this.state, width, {
+      field: (label ?? this.search).render(Math.max(1, room))[0] ?? '',
+      hint,
+      labelling: label !== undefined,
+      // The hint row under the status line names the label field's keys.
+      keys: label === undefined ? this.help() : [],
+    });
   }
 }

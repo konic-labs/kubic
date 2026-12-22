@@ -172,6 +172,7 @@ means the shipped bindings.
 | `approval.comment` | `c` | approval: deny with a comment for the model |
 | `approval.edit` | `e` | approval: edit the command, then allow it |
 | `approval.allowEdits` | `shift+a` | approval: allow all edits this turn |
+| `approval.useScratch` | `t` | approval: run it with its files in the session's temporary folder |
 | `approval.explain` | `?` | approval: show why the model asked (the card's explanation row) |
 | `approval.page` | `v` | approval: next page of a long command |
 | `tree.up` | `up` | session tree: previous entry (wraps) |

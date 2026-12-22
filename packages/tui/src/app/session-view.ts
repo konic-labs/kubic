@@ -66,6 +66,10 @@ export class SessionView {
     this.core.requestRender();
   }
 
+  get onFirstScreen(): boolean {
+    return this.welcomeVisible;
+  }
+
   hideWelcome(): void {
     if (!this.welcomeVisible) return;
     this.welcomeVisible = false;

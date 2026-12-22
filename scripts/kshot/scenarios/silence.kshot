@@ -1,0 +1,12 @@
+# A provider that stops in the middle of an answer: after 20 seconds the
+# working line names it and says what happens next.
+size 110 24
+model silence.json
+sh git init -q -b main . && printf 'one\n' > notes.txt && git add . && git -c user.email=kshot@example.com -c user.name=kshot commit -qm init
+start node $REPO/bin/kubic.js tui
+waitfor demo/scripted
+idle
+type what do the tests cover?
+key Enter
+waitfor asks again at 60s 30000
+snap silent

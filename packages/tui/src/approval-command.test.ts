@@ -12,8 +12,8 @@ import {
   APPROVAL_COMMAND_PAGE_LINES,
   type ApprovalCardOptions,
   renderApprovalCard,
-  wrapByColumns,
 } from './approval-card.js';
+import { wrapByColumns } from './approval-command.js';
 import { createApprovalSurface } from './approval-surface.js';
 import {
   APPROVAL_ARMING_MS,

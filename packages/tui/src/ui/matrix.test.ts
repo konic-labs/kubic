@@ -110,8 +110,12 @@ const CELLS: TranscriptEntry[] = [
       elapsedMs: 63_000,
       tools: 2,
       files: 1,
-      added: 1,
-      removed: 1,
+      changes: [{ path: LONG, added: 1, removed: 1, state: 'new' }],
+      checks: [
+        { command: LONG, result: 'passed', durationMs: 3100 },
+        { command: 'npm test', result: 'unknown', stale: true },
+      ],
+      unrestorable: [LONG],
       costUsd: 0.0312,
       diffKey: '^O',
     },
@@ -200,6 +204,25 @@ const SURFACES: Surface[] = [
           input: 9_200,
           output: 640,
           tools: 3,
+        },
+        width,
+      ),
+    ],
+  },
+  {
+    name: 'working line, silent provider',
+    render: (ui, width) => [
+      renderWorkingLine(
+        ui,
+        {
+          elapsedMs: 75_000,
+          cancelKey: 'esc',
+          response: {
+            provider: LONG,
+            silentMs: 61_000,
+            repeats: 1,
+            endsAtMs: 300_000,
+          },
         },
         width,
       ),

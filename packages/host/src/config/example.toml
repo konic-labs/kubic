@@ -51,6 +51,8 @@ tools = ["read", "write", "edit", "bash"]
 
 [ui]
 theme = "dark"
+foldTurns = true
+rail = true
 statusBar = true
 
 [session]

@@ -1,6 +1,6 @@
-[0m ■ KUBIC │ kshot-work-qkjd9i9g  ⎇ main                                   [1 WAITING] │ approvals on [0m
+[0m ■ KUBIC │ kshot-work-xp0kopnc  ⎇ main                                   [1 WAITING] │ approvals on [0m
 [0m                                                                                                    [0m
-[0m ▌ faux:tool bash {"command":"rm -rf build"}                                         you · 03:18:15 [0m
+[0m ▌ faux:tool bash {"command":"rm -rf build"}                                         you · 16:16:31 [0m
 [0m                                                                                                    [0m
 [0m  ◆ bash  rm -rf build                                                              waiting for you [0m
 [0m                                                                                                    [0m
@@ -15,12 +15,12 @@
 [0m                                                                                                    [0m
 [0m                                                                                                    [0m
 [0m                                                                                                    [0m
-[0m ◆ Waiting for you · 0:01 · ↑ 2.9k ↓ 8 tok · 1 tool                                                 [0m
+[0m ◆ Waiting for you · 0:01 · ↑ 3.0k ↓ 8 tok · 1 tool                                                 [0m
 [0m ┏━ [APPROVAL] ━ bash ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1 of 1 ━━[0m
 [0m ┃   $ rm -rf build                                                                                 [0m
+[0m ┃     └ can delete or overwrite files                                                              [0m
 [0m ┃                                                                                                  [0m
-[0m ┃   ▲ destructive   it can delete or overwrite files                                               [0m
-[0m ┃   ○ cwd           /tmp/kshot-work-qkjd9i9g                                                       [0m
+[0m ┃   ○ cwd           /tmp/kshot-work-xp0kopnc                                                       [0m
 [0m ┃                                                                                                  [0m
 [0m ┃   a  allow once    ^S  allow for session    d  deny    c  deny + comment    e  edit command      [0m
 [0m ┃   ?  explain                                                                                     [0m

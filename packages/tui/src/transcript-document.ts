@@ -3,9 +3,13 @@
 // unchanged, so a steady frame parses nothing.
 
 import type { LaneImagePart } from '@kubic/core/presentation';
-import { FOCUS_EDGE } from '@kubic/core/ui/glyphs';
 import { createAttachmentComponent } from './attachments.js';
-import { compactionRows, thinkingRows, toolCardRows } from './cell-rows.js';
+import {
+  compactionRows,
+  promptRows,
+  thinkingRows,
+  toolCardRows,
+} from './cell-rows.js';
 import { LONE_MARK, proseRows } from './prose-rows.js';
 import type { TuiTheme } from './theme.js';
 import { tuiTheme } from './theme.js';
@@ -18,22 +22,21 @@ import type {
 import {
   cellIdOf,
   fit,
-  formatPromptTime,
   imageCellIdOf,
   markdownThemeFor,
   PROMPT_MARK,
   plainText,
   queuedLine,
-  renderReceipt,
   stripPrefix,
   themeKey,
   withEdge,
 } from './transcript-text.js';
 import type { Component } from './tui-boundary.js';
-import { getCapabilities, Markdown, visibleWidth } from './tui-boundary.js';
+import { getCapabilities, Markdown } from './tui-boundary.js';
+import { foldBlock, type TurnFold, TurnFolds } from './turn-fold.js';
+import { renderReceipt } from './turn-receipt.js';
 import { linkFileReferences } from './ui/file-links.js';
-import { closeOpenStyles, leftRight, wrapStyled } from './ui/line.js';
-import { fillLine } from './ui/surface.js';
+import { closeOpenStyles, wrapStyled } from './ui/line.js';
 
 // The rendered document: welcome block, then one block per cell. Pure over
 // its fields — the active theme is read per render, so a theme set after
@@ -91,6 +94,7 @@ export class TranscriptDocument implements Component {
       readonly rows: readonly string[];
     }
   >();
+  readonly folds = new TurnFolds();
   // Each call's result cell, and the calls in view, for the current cells.
   private outputs = new Map<string, TranscriptEntry>();
   private called = new Set<string>();
@@ -116,6 +120,7 @@ export class TranscriptDocument implements Component {
   // components are keyed by cell too, so they are pruned the same way.
   setCells(cells: TranscriptEntry[]): void {
     this.cells = cells;
+    this.folds.reset();
     this.outputs = new Map();
     this.called = new Set();
     for (const cell of cells) {
@@ -295,7 +300,21 @@ export class TranscriptDocument implements Component {
     };
     // The blocks block mode walks — each cell's rows, as drawn.
     const blocks: TranscriptBlock[] = [];
+    const folds = this.folds.of(this.cells);
+    let foldShown: TurnFold | undefined;
     for (const cell of this.cells) {
+      if (folds.spent.has(cell.id)) continue;
+      const fold = folds.byCell.get(cell.id);
+      if (fold !== undefined) {
+        const open = this.expanded || this.expandedCells.has(fold.id);
+        if (fold !== foldShown) {
+          // Right under its prompt; apart from a text that came first.
+          if (blocks.at(-1)?.kind !== 'prompt') gap();
+          blocks.push(foldBlock(out, theme.ui, fold, open, w, this.keyHint()));
+          foldShown = fold;
+        }
+        if (!open) continue;
+      }
       const before = out.length;
       const info = this.renderCell(cell, out, w, theme, this.called, gap);
       // No style a cell opens (a wrapped code row's colour, say)
@@ -419,12 +438,16 @@ export class TranscriptDocument implements Component {
         if (receipt === undefined) return undefined;
         gap();
         const stamp = this.stampOf(theme, w, false);
-        this.pushDrawn(out, cell, undefined, stamp, () => [
+        const from = out.length;
+        this.pushDrawn(out, cell, undefined, stamp, () =>
           renderReceipt(theme.ui, receipt, w),
-        ]);
+        );
         return {
           kind: 'receipt',
-          copy: plainText(out.at(-1) ?? '').trim(),
+          copy: out
+            .slice(from)
+            .map((row) => plainText(row).trim())
+            .join('\n'),
           closed: true,
         };
       }
@@ -468,27 +491,33 @@ export class TranscriptDocument implements Component {
     }
   }
 
-  // One block alone and whole (expanded), for the block viewer.
+  // One block alone and whole (expanded), for the block viewer: a cell, or
+  // everything a finished turn's line stands for.
   renderCellAlone(id: string, width: number): string[] {
     const w = Math.max(1, Math.floor(width));
-    const cell = this.cells.find((candidate) => candidate.id === id);
-    if (cell === undefined) return [];
     const out: string[] = [];
-    this.renderCell(
-      cell,
-      out,
-      w,
-      tuiTheme(),
-      new Set<string>(),
-      () => {},
-      true,
-    );
+    const cell = this.cells.find((candidate) => candidate.id === id);
+    if (cell !== undefined) {
+      this.renderCell(
+        cell,
+        out,
+        w,
+        tuiTheme(),
+        new Set<string>(),
+        () => {},
+        true,
+      );
+      return out.map(closeOpenStyles);
+    }
+    const gap = (): void => {
+      if (out.length > 0) out.push('');
+    };
+    for (const part of this.folds.byId(this.cells, id)?.cells ?? []) {
+      this.renderCell(part, out, w, tuiTheme(), this.called, gap, true);
+    }
     return out.map(closeOpenStyles);
   }
 
-  // The operator's own turn — a full-width bg2 block
-  // with the accent edge, the text fg0 bold, and `you · HH:MM:SS` on the
-  // right when the entry carries its time.
   // A committed prompt's block is cached like prose — drawn once
   // per text, stamp, width and theme, its rows closed when cached —
   // so a steady frame does not redraw every prompt of a long session. True
@@ -502,7 +531,7 @@ export class TranscriptDocument implements Component {
     const stamp = `${cell.markdown}\u0000${cell.timestamp ?? ''}`;
     let rows = this.cachedLines(cell, width, theme, stamp);
     if (rows === undefined) {
-      rows = this.promptRows(cell.markdown, width, theme, cell.timestamp).map(
+      rows = promptRows(cell.markdown, width, theme, cell.timestamp).map(
         closeOpenStyles,
       );
       this.storeLines(cell, width, theme, rows, stamp);
@@ -521,35 +550,8 @@ export class TranscriptDocument implements Component {
     cellId?: string,
     timestamp?: number,
   ): void {
-    out.push(...this.promptRows(markdown, width, theme, timestamp));
+    out.push(...promptRows(markdown, width, theme, timestamp));
     this.renderImages(out, images, width, theme, cellId ?? '');
-  }
-
-  private promptRows(
-    markdown: string,
-    width: number,
-    theme: TuiTheme,
-    timestamp?: number,
-  ): string[] {
-    const ui = theme.ui;
-    const text = stripPrefix(markdown, `${PROMPT_MARK} `);
-    const stamp =
-      timestamp === undefined ? '' : `you · ${formatPromptTime(timestamp)}`;
-    const edge = ui.fg('accent')(` ${FOCUS_EDGE} `);
-    const body = ui.style({ fg: 'fg0', bold: true });
-    const room = Math.max(
-      1,
-      width - 3 - (stamp === '' ? 1 : visibleWidth(stamp) + 2),
-    );
-    const lines = text === '' ? [''] : wrapStyled(text, room);
-    return lines.map((line, index) => {
-      const left = `${edge}${body(line)}`;
-      const row =
-        index === 0 && stamp !== ''
-          ? leftRight(left, `${ui.fg('fg2')(stamp)} `, width)
-          : left;
-      return fillLine(ui, row, width, 'bg2');
-    });
   }
 
   // One attached image under the prompt text. Protocol lines are

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { redactReason } from '@kubic/agent/lane/interceptors';
 import type { ToolDisplay } from '@kubic/agent/ops/display-diff';
+import type { CommandCause, ScratchVersion } from './cause.js';
 import { approvalCommandText, summarizeCommand } from './display.js';
 import type { Capability } from './policy.js';
 
@@ -26,6 +27,13 @@ export interface ApprovalRequest {
   // obligation raised inside the workspace).
   editable?: boolean;
   batchable?: boolean;
+  // Where in `command` the ask comes from, as offsets into it. Absent when
+  // `command` is not the text as typed (a secret was redacted), or when no part
+  // of it asks by itself.
+  cause?: CommandCause;
+  // The same command with its files in the session's own temporary folder: an
+  // edit that asks nothing more.
+  scratchVersion?: ScratchVersion;
 }
 // The comments and edited commands a seat may send, at most.
 const APPROVAL_NOTE_MAX_CHARS = 500;

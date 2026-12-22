@@ -84,8 +84,9 @@ transcript, panels, approvals), with the key each has now.
 
 ## The screen
 
-Top to bottom: the header, the agent tree (when open), the transcript, the
-notice row, the editor, the status line and the key-hint row.
+Top to bottom: the header, the agent tree (when open), the transcript (with the
+[rail](#the-rail) beside it on a wide terminal), the notice row, the editor, the
+status line and the key-hint row.
 
 ### The header
 
@@ -167,19 +168,90 @@ lines   ^X expand` footer.
   result's details, so the model never pays for it; a session recorded before
   it shows the operation's own count instead (`✓ 2 replacements`).
 
-`Ctrl+X` expands every card and wraps its lines in full. Collapsed, a block
+`Ctrl+X` expands every card, opens every [finished turn](#finished-turns) and
+wraps the lines in full. Collapsed, a block
 shows its first five lines, each cut at the terminal width, with a `… +N lines
 · lines clipped (ctrl+x to expand)` hint whenever anything is hidden. Expanded,
 every line wraps under a hanging indent, and the call's argument summary
 wraps too.
 
+#### Finished turns
+
+A turn that is over folds to one line under its prompt, and its answer stays:
+
+```text
+ ▌ make slugify handle accents, then run the tests
+  ▸ 5 tools: read 2, edit, bash 2 ✕ exit 1   src/slug.js +2      9.1s · $0.012
+```
+
+The line counts the calls by tool, says how each failed one ended, and names
+the changed files with their lines added and removed, as many as fit. It stands
+for the turn's tool cards, its reasoning and what the model said between calls;
+the text after the last call is the answer. A turn without a tool call has
+nothing to fold.
+
+- `Ctrl+X` opens every finished turn (`▾`) with its cards expanded, and folds
+  them again. In [block mode](#block-mode) the line is a block of its own: `x`
+  opens that turn alone, and `Enter` shows it whole in the viewer.
+- The running turn stays open. One that failed or was cancelled stays open
+  until your next prompt.
+- A turn folds only while the view follows the end, so nothing moves under
+  you while you read further up.
+- The turns of a resumed session are folded from the start. Their lines have no
+  time and cost, which the session does not record per turn.
+
+`foldTurns = false` in the `[ui]` section keeps every turn open.
+
 #### Turn receipts
 
-Every settled turn ends with a receipt: `✓ turn 18.4s · 4 tools · 1 file +1
-−1 · $0.031`, with `^O review diff   /undo revert` when it changed files
-(counted from the journal rows the turn recorded), or `✕ turn failed · 2.1s ·
-<reason>`, or `○ turn cancelled · 0.8s`. Receipts are drawn by this TUI
-process only; they are not written to the session.
+Every settled turn ends with a receipt. One line does for a turn that changed
+nothing: `✓ turn 18.4s · 4 tools · $0.031`, `✕ turn failed · 2.1s · <reason>` or
+`○ turn cancelled · 0.8s`. A turn that changed files says which:
+
+```text
+  ✓ 3 files changed  in 41.0s · 9 tools · $0.021     ^O review diff   /undo revert
+  │ src/tags.js        +5 −12   █████████████████
+  │ src/tags.test.js   +8       ████████   new
+  │ old.js             −3       ███   deleted
+  └ ✓ npm test 3.1s     ✕ npm run lint 1.4s     ▲ /undo cannot restore 2 files: dist/
+```
+
+- The files come from the journal, those the tools wrote first, at most six of
+  them. Their lines are counted against what the file held when the turn began,
+  and the bars share one scale.
+- The checks are the tests, linters and builds among the turn's own commands,
+  the last three of them, each with its latest result. `○ npm test ran before
+  the last change` means a file was edited after it. `○ npm test ran, result
+  unknown` means the exit code belongs to something after it, as in `npm test |
+  tail`, and the output held no test totals either.
+- `▲ /undo cannot restore …` names files a command changed that the journal
+  holds no earlier content of.
+
+Once the next prompt is sent, a completed turn's receipt moves into its folded
+line. Receipts are drawn by this TUI process only; they are not written to the
+session.
+
+### The rail
+
+A terminal of at least 150 columns and 24 rows shows a rail to the right of the
+transcript, from the first prompt on:
+
+![A wide terminal while a command runs: the transcript on the left, and the rail on the right with the running command, the queued prompt, one changed file, the context gauge and the cost.](../assets/tui/rail.svg)
+
+- **NOW**: the calls that run, with their time, and the next queued prompt.
+- **FILES**: each file that is not as the session found it, with the lines
+  added and removed since then. When they do not all fit, the latest ones show.
+  An open diff or journal panel names the files itself, so the section goes.
+- **CONTEXT**: the status line's gauge, with `compacts next` once the next turn
+  will compact.
+- **SPEND**: the session's cost, and what was spent against each
+  [spend cap](enterprise.md#spend-caps) the policy sets.
+
+The status line leaves out what the rail says: the context, the cost and the
+journal count. Below 150 columns there is no rail, and nothing else differs.
+Selecting text in the transcript never takes in the rail, and the transcript
+printed when you quit has the whole width. `rail = false` in the `[ui]` section
+turns it off.
 
 ### The notice row
 
@@ -188,8 +260,23 @@ carries a command's reply, a refusal, a turn's outcome (`cancelled`, `error:
 …`), retry and compaction activity, and while a turn runs the working line:
 `⠹ Working · 0:12 · ↑ 9.2k ↓ 640 tok · 3 tools` (tokens once a usage row has
 reported them). While an approval holds the turn it reads `◆ Waiting for you ·
-0:12 …`. It names no key: the key-hint row, or the approval card, does. It
-takes no row when it has nothing to say, and wraps to at most two rows.
+0:12 …`. Neither names a key: the key-hint row, or the approval card, does. The
+row takes no space when it has nothing to say, and wraps to at most two rows.
+
+When the provider has sent nothing for 20 seconds, the line says who is silent
+and what happens next:
+
+- `◆ Nothing from demo for 24s · 0:45 · asks again at 60s · esc stops`: the
+  answer stopped in the middle, and after a minute the same request goes out
+  once more beside it.
+- `… asked a second time, the first answer wins · esc stops`: it did. Four
+  repeats at most, a minute apart.
+- `… gives up at 300s · esc stops`: nothing but thoughts has come yet. A model
+  may think for minutes, so the request is not repeated; after this long it
+  ends as a timeout, which is retried like any lost connection.
+
+A turn that a repeat saved says so until the next request: `· the repeated
+request answered`.
 
 While the model provider retries a transient error the line reads `⟳ retrying
 · attempt <n> — <error>`, and while the context compacts, `⟳ compacting
@@ -237,7 +324,8 @@ on larger ones), so the warning means the next turn will compact.
 The journal count is the session journal's changes, hidden at zero. As the
 terminal narrows, the window size drops first, then the journal count, the
 gauge cells, the thinking level and the context segment; the model name is
-cut last, and the cost and the state never drop.
+cut last, and the cost and the state never drop. Beside the [rail](#the-rail) the
+line keeps only the model, the thinking level and the state.
 
 A resumed session starts from what it has already spent: the status line is
 seeded from the session's `pi.usage` ledger before the first frame, so `$0.00`
@@ -279,9 +367,9 @@ hidden. Sized to its content, at most six rows:
 ### Block mode
 
 `Esc` on an idle, empty editor walks the transcript by blocks: each prompt,
-answer, thinking, tool card and turn receipt. The last block is selected
-first, with an accent `▌` edge on every row, and the transcript scrolls to
-keep it in view.
+answer, thinking, tool card, finished turn and turn receipt. The last block is
+selected first, with an accent `▌` edge on every row, and the transcript
+scrolls to keep it in view.
 
 - `↑`/`↓` or `k`/`j` move a block, and `g`/`G` jump to the first and last.
 - `y` copies the block (a tool card's full output, an answer's markdown, a

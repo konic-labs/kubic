@@ -23,14 +23,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createNodeFileBridge } from '@kubic/exec/file-bridge';
 import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
-import {
-  bootLane,
-  type Lane,
-  type LaneBootOptions,
-  PROMPT_SECTION,
-} from '../lane/boot.js';
+import { bootLane, type Lane, type LaneBootOptions } from '../lane/boot.js';
 import type { LaneEventSink } from '../lane/events.js';
 import { subscribeLaneEvents } from '../lane/events.js';
+import { PROMPT_SECTION } from '../lane/prompt-sections.js';
 import {
   createSession,
   openSessionStore,

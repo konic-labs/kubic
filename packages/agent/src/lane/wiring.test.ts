@@ -16,7 +16,8 @@ import {
   ToolTask,
 } from '../pi-boundary.js';
 import type { TestSession } from '../test-support/session-handle.js';
-import { assemblePrompt, bootLane, type Lane, PROMPT_SECTION } from './boot.js';
+import { bootLane, type Lane } from './boot.js';
+import { assemblePrompt, PROMPT_SECTION } from './prompt-sections.js';
 
 const captured = vi.hoisted(() => ({
   interceptorCalls: 0,
@@ -197,11 +198,13 @@ describe('lane boot installs the extension stack in hook order', () => {
       '/skills-b',
       expect.stringMatching(/spill$/u),
     ]);
-    // The Kubic extension carries tools and the prompt section.
+    // The Kubic extension carries tools, the prompt section and the line that
+    // names the model.
     const kubic = lane.registry.snapshot().extension('kubic');
     expect(kubic?.tools).toHaveLength(18);
     expect(kubic?.sections?.map((section) => section.key)).toEqual([
       PROMPT_SECTION,
+      'model',
     ]);
     // The handlers are built per boot from the current options, never
     // captured once at module load: two boots, two fresh registrations.
@@ -232,7 +235,7 @@ describe('lane boot prompt sections', () => {
         role: 'ROLE TEXT',
         cwd: '/fake',
         toolNames: Object.keys((await import('../ops/registry.js')).OPERATIONS),
-        metadata: { agent: 'root', lane: 'main', model: 'faux/big' },
+        metadata: { agent: 'root', lane: 'main' },
       }),
     );
     expect(prompt.startsWith('ROLE TEXT\ncwd: /fake\n')).toBe(true);
@@ -250,13 +253,13 @@ describe('lane boot prompt sections', () => {
         ].join('\n'),
         cwd: '/fake',
         toolNames: Object.keys((await import('../ops/registry.js')).OPERATIONS),
-        metadata: { agent: 'root', lane: 'main', model: 'faux/big' },
+        metadata: { agent: 'root', lane: 'main' },
         extraSections: ['## Skills', 'skill-a'],
       }),
     );
     // The rule: everything the no-sections boot sends is a prefix of it.
     const prefix = prompt.slice(0, prompt.indexOf('\n## Skills'));
-    expect(prefix).toContain('meta: agent=root,lane=main,model=faux/big');
+    expect(prefix).toContain('meta: agent=root,lane=main');
   });
 });
 

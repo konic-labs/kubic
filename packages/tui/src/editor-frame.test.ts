@@ -178,6 +178,52 @@ describe('working line (mid-turn frame)', () => {
     expect(line).toMatch(/^ ◆ Waiting for you · 0:12 · 1 tool *$/);
   });
 
+  it('names a provider that has sent nothing for a while', () => {
+    const line = (response: object, over = {}): string =>
+      renderWorkingLine(
+        plain,
+        {
+          elapsedMs: 45_000,
+          tools: 2,
+          cancelKey: 'esc',
+          response: {
+            provider: 'demo',
+            silentMs: 24_300,
+            repeats: 0,
+            endsAtMs: 300_000,
+            ...response,
+          },
+          ...over,
+        },
+        120,
+      ).trimEnd();
+    expect(line({ repeatsAtMs: 60_000 })).toBe(
+      ' ◆ Nothing from demo for 24s · 0:45 · asks again at 60s · esc stops',
+    );
+    expect(line({ silentMs: 61_000, repeats: 1 })).toBe(
+      ' ◆ Nothing from demo for 61s · 0:45 · asked a second time, the first answer wins · esc stops',
+    );
+    expect(line({ repeats: 3 })).toContain('· asked a fourth time, ');
+    // Only thoughts so far: it is not asked again.
+    expect(line({})).toBe(
+      ' ◆ Nothing from demo for 24s · 0:45 · gives up at 300s · esc stops',
+    );
+    // A short pause is ordinary, and an approval is yours to answer.
+    expect(line({ silentMs: 19_000 })).toContain('Working · 0:45 · 2 tools');
+    expect(line({}, { waiting: true })).toContain('Waiting for you');
+  });
+
+  it('says when a repeated request answered', () => {
+    const line = renderWorkingLine(
+      plain,
+      { elapsedMs: 80_000, tools: 1, repeatAnswered: true },
+      120,
+    );
+    expect(line.trimEnd()).toMatch(
+      /Working · 1:20 · 1 tool · the repeated request answered$/,
+    );
+  });
+
   it('keeps the clock when narrow', () => {
     const info = { elapsedMs: 72_000, tools: 1 } as const;
     const narrow = renderWorkingLine(plain, info, 20);

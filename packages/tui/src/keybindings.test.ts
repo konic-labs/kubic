@@ -36,6 +36,7 @@ describe('keybinding registry defaults', () => {
       comment: ['c'],
       edit: ['e'],
       'allow-edits': ['shift+a'],
+      'use-scratch': ['t'],
     });
   });
 

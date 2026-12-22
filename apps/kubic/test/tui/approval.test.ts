@@ -193,7 +193,7 @@ describe('approval card on the kubic tui path', () => {
     fake.feed('\r');
     // The card is up: it names the capability and the command.
     await waitFor(() => fake.frame.includes('APPROVAL'));
-    expect(fake.frame).toContain('▲ destructive');
+    expect(fake.frame).toContain('└ can delete or overwrite files');
     expect(fake.frame).toContain('rm -rf /tmp/x');
     expect(fake.frame).toContain('allow once');
     // 'a' is the shipped allow-once binding: the call runs, the turn settles.
@@ -353,7 +353,7 @@ describe('approval card on the kubic tui path', () => {
     await waitFor(() => fake.frame.includes('APPROVAL'));
     // The card lives in the editor's slot, so a narrow terminal shows
     // it too (no overlay width gate), and the request is answerable.
-    expect(fake.frame).toContain('▲ destructive');
+    expect(fake.frame).toContain('└ can delete or overwrite files');
     fake.feed('a');
     await waitFor(() => fake.frame.includes('narrow done'));
     fake.feed('\x03');

@@ -8,6 +8,7 @@ import type {
 } from '@kubic/agent/lane/interceptors';
 import { redactSecretShapes } from '@kubic/core/secret-shapes';
 import { createNodeFileBridge } from '@kubic/exec/file-bridge';
+import { commandCause, scratchVersion } from './cause.js';
 import type { ControlPlaneRoots } from './control-plane.js';
 import { controlPlaneRefusal } from './control-plane.js';
 import type {
@@ -19,6 +20,7 @@ import type { Capability } from './policy.js';
 import { ALLOW_TURN_EDITS, ALWAYS_ASK, KUBIC_STATE_WRITE } from './policy.js';
 import { preApprovalFor } from './pre-approvals.js';
 import { approvalPreview } from './preview.js';
+import type { ApprovalRequest } from './request.js';
 import {
   approvalKey,
   approvalRequestDisplay,
@@ -27,6 +29,7 @@ import {
   summarizeRequest,
 } from './request.js';
 import type { ApprovalService } from './service.js';
+import type { TriggerContext } from './triggers.js';
 import {
   detectTriggers,
   outsideFileWriteRefusal,
@@ -110,20 +113,7 @@ export async function judge(
   if (outside !== undefined) {
     return d.recorder.deny('outside-write', call.toolName, outside);
   }
-  const detected = detectTriggers(
-    call.toolName,
-    call.args,
-    // The role's approval obligations challenge
-    // here, alongside the class-derived triggers.
-    triggerContextFor(
-      d.posture.classes,
-      d.input.workspace,
-      d.controlPlane,
-      undefined,
-      d.input.requires,
-      d.input.scratch,
-    ),
-  );
+  const detected = detectTriggers(call.toolName, call.args, triggersOf(d));
   let capabilities = detected;
   if (d.posture.fullAccess && d.posture.route === 'ask-user') {
     capabilities = waiveForFullAccess(d, call, detected);
@@ -141,6 +131,19 @@ export async function judge(
   }
   d.grant?.(call.toolCallId, capabilities);
   return { approved: true, challenged: true };
+}
+
+// The role's approval obligations challenge here, alongside the class-derived
+// triggers.
+function triggersOf(d: Decider): TriggerContext {
+  return triggerContextFor(
+    d.posture.classes,
+    d.input.workspace,
+    d.controlPlane,
+    undefined,
+    d.input.requires,
+    d.input.scratch,
+  );
 }
 
 // Full access never answers an always-ask capability:
@@ -304,12 +307,16 @@ async function askSeat(
   const editable =
     call.toolName === 'bash' && typeof call.args.command === 'string';
   const batchable = turnEditable(call.toolName, capability);
+  const display = approvalRequestDisplay(call.toolName, capability, call.args);
   const verdict = await d.service.request({
     key,
     capability,
     toolName: call.toolName,
     toolCallId: call.toolCallId,
-    ...approvalRequestDisplay(call.toolName, capability, call.args),
+    ...display,
+    ...(display.command === undefined || display.command !== call.args.command
+      ? {}
+      : pointers(d, display.command, capability)),
     ...(preview === undefined ? {} : { preview }),
     ...(editable ? { editable: true } : {}),
     ...(batchable ? { batchable: true } : {}),
@@ -334,6 +341,32 @@ async function askSeat(
     false,
   );
   return undefined;
+}
+
+// What the card says about a command beyond its text: the part that asks, and
+// the version that would not have to.
+function pointers(
+  d: Decider,
+  command: string,
+  capability: Capability,
+): Pick<ApprovalRequest, 'cause' | 'scratchVersion'> {
+  const context = triggersOf(d);
+  const found = (text: string): Capability[] =>
+    detectTriggers('bash', { command: text }, context);
+  const cause = commandCause(command, (text) =>
+    found(text).includes(capability),
+  );
+  const bridge = createNodeFileBridge('/');
+  // An unquoted `$TMPDIR` in the command would fall apart at a space.
+  const plain = /^[\w./@%+-]+$/u.test(d.input.scratch ?? '');
+  const version =
+    capability === 'outside-write' && plain
+      ? scratchVersion(command, found, (path) => bridge.exists(path))
+      : undefined;
+  return {
+    ...(cause === undefined ? {} : { cause }),
+    ...(version === undefined ? {} : { scratchVersion: version }),
+  };
 }
 
 async function judgeEdited(

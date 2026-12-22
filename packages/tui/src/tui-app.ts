@@ -39,6 +39,7 @@ import { OverlayController } from './app/overlays.js';
 import { PaletteController } from './app/palette-controller.js';
 import { PanelController } from './app/panel.js';
 import { QuitArming } from './app/quit.js';
+import { RailController } from './app/rail.js';
 import { SessionTreeController } from './app/session-tree.js';
 import { SessionView } from './app/session-view.js';
 import { TurnView } from './app/turn-view.js';
@@ -61,6 +62,7 @@ export function createTuiApp(seed: TuiAppSeed): TuiApp {
   core.session = new SessionView(core);
   core.turn = new TurnView(core);
   core.panel = new PanelController(() => core.overlayHost?.terminal?.rows);
+  core.rail = new RailController(core);
   core.quit = new QuitArming(core);
   core.overlays = new OverlayController(core);
   core.palette = new PaletteController(core);

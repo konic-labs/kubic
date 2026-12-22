@@ -10,6 +10,7 @@
 // the next queued ask, and the keys that answer it. Pure over a UiTheme.
 
 import type { UiTheme } from '@kubic/core/ui/style';
+import { commandRows } from './approval-command.js';
 import type { ApprovalAction, ApprovalViewRequest } from './approval-view.js';
 import { keyCap } from './chrome.js';
 import type { CellDisplay } from './transcript-entry.js';
@@ -45,25 +46,18 @@ const REASONS: Readonly<Record<string, readonly [string, string]>> = {
   ],
 };
 
+// The same under the words that ask.
+function causeReason(capability: string, cwd: string | undefined): string {
+  if (capability === 'outside-write' && cwd !== undefined && cwd !== '') {
+    return `writes outside ${cwd}`;
+  }
+  const [label, sentence] = approvalReason(capability);
+  return sentence === '' ? label : sentence.replace(/^it /u, '');
+}
+
 /** @internal */
 export function approvalReason(capability: string): readonly [string, string] {
   return REASONS[capability] ?? [capability, ''];
-}
-
-// Words that make a shell command destructive, shown bold in the card.
-const DESTRUCTIVE =
-  /(\brm\b(?:\s+-[A-Za-z]+)*|\bsudo\b|\bdd\b|\bmkfs\S*|\bchmod\s+-R\b|\bchown\s+-R\b|--force\b|\s-f\b|\bgit\s+push\b|\bgit\s+reset\s+--hard\b|\bdrop\b|\btruncate\b|>\s*\/dev\/\S+)/giu;
-
-function emphasize(ui: UiTheme, text: string): string {
-  let out = '';
-  let last = 0;
-  for (const hit of text.matchAll(DESTRUCTIVE)) {
-    const at = hit.index ?? 0;
-    out += ui.fg('fg0')(text.slice(last, at));
-    out += ui.style({ fg: 'warn', bold: true })(hit[0]);
-    last = at + hit[0].length;
-  }
-  return out + ui.fg('fg0')(text.slice(last));
 }
 
 export interface ApprovalCardOptions {
@@ -95,41 +89,6 @@ export interface ApprovalCardOptions {
 // silent cut.
 /** @internal */
 export const APPROVAL_COMMAND_PAGE_LINES = 8;
-
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-
-// One command line as rows of at most `room` terminal COLUMNS,
-// cut exactly where the room ends — never at a space, so a row break never
-// hides one (`rm -rf /` + `tmp` reads the same as `rm -rf /tmp` under word
-// wrap). The unit is the grapheme cluster (a combining or emoji ZWJ sequence
-// is one unit) measured with pi-tui's own width; a unit wider than the room
-// still gets a row of its own — nothing is skipped.
-/** @internal */
-export function wrapByColumns(line: string, room: number): string[] {
-  const rows: string[] = [];
-  let row = '';
-  let used = 0;
-  for (const { segment } of graphemes.segment(line)) {
-    const cells = visibleWidth(segment);
-    if (used > 0 && used + cells > room) {
-      rows.push(row);
-      row = '';
-      used = 0;
-    }
-    row += segment;
-    used += cells;
-  }
-  rows.push(row);
-  return rows;
-}
-
-function commandRows(command: string, room: number): string[] {
-  const rows: string[] = [];
-  for (const line of command.split('\n')) {
-    rows.push(...(line === '' ? [''] : wrapByColumns(line, Math.max(1, room))));
-  }
-  return rows;
-}
 
 function previewRows(preview: CellDisplay): DiffRow[] {
   if (preview.kind === 'diff') return parseDisplayDiff(preview.text);
@@ -165,13 +124,14 @@ const KEY_GAP = '    ';
 
 // What will run: the edit/write diff preview, else the command (paged by
 // lines), else the paths or the summary. `paged` says whether the page key
-// shows more.
+// shows more, `explained` whether the reason is in these rows already.
 function whatRows(
   ui: UiTheme,
   request: ApprovalViewRequest,
   room: number,
   commandPage: number,
-): { rows: string[]; paged: boolean } {
+  cwd: string | undefined,
+): { rows: string[]; paged: boolean; explained?: boolean } {
   const preview = request.preview;
   const rows: string[] = [];
   if (preview !== undefined) {
@@ -191,7 +151,14 @@ function whatRows(
     return { rows, paged: true };
   }
   if (request.command !== undefined && request.command !== '') {
-    const all = commandRows(request.command, room - 2);
+    const { cause } = request;
+    const all = commandRows(
+      ui,
+      request.command,
+      cause,
+      cause === undefined ? '' : causeReason(request.capability, cwd),
+      room,
+    );
     const pages = Math.max(
       1,
       Math.ceil(all.length / APPROVAL_COMMAND_PAGE_LINES),
@@ -199,16 +166,13 @@ function whatRows(
     const page = ((commandPage % pages) + pages) % pages;
     const from = page * APPROVAL_COMMAND_PAGE_LINES;
     const shown = all.slice(from, from + APPROVAL_COMMAND_PAGE_LINES);
-    shown.forEach((row, index) => {
-      rows.push(
-        `${INDENT}${index === 0 && page === 0 ? ui.fg('fg2')('$ ') : '  '}${emphasize(ui, row)}`,
-      );
-    });
-    if (pages <= 1) return { rows, paged: false };
+    rows.push(...shown.map((row) => `${INDENT}${row.text}`));
+    const explained = shown.some((row) => row.reason);
+    if (pages <= 1) return { rows, paged: false, explained };
     rows.push(
       `${INDENT}${ui.fg('fg2')(`… lines ${from + 1}–${from + shown.length} of ${all.length}`)}`,
     );
-    return { rows, paged: true };
+    return { rows, paged: true, explained };
   }
   const what =
     request.paths !== undefined && request.paths.length > 0
@@ -225,13 +189,18 @@ function whyRows(
   request: ApprovalViewRequest,
   options: ApprovalCardOptions,
   narrow: boolean,
+  explained: boolean,
 ): string[] {
   const rows: string[] = [];
   const [label, sentence] = approvalReason(request.capability);
-  rows.push(
-    `${INDENT}${ui.fg('warn')('▲')} ${ui.fg('fg0')(label.padEnd(LABEL_WIDTH))}${narrow || sentence === '' ? '' : ` ${ui.fg('fg1')(sentence)}`}`,
-  );
-  if (options.cwd !== undefined && options.cwd !== '') {
+  if (!explained) {
+    rows.push(
+      `${INDENT}${ui.fg('warn')('▲')} ${ui.fg('fg0')(label.padEnd(LABEL_WIDTH))}${narrow || sentence === '' ? '' : ` ${ui.fg('fg1')(sentence)}`}`,
+    );
+  }
+  // An outside write's reason names the folder.
+  const named = explained && request.capability === 'outside-write';
+  if (options.cwd !== undefined && options.cwd !== '' && !named) {
     const journaled =
       request.toolName === 'edit' || request.toolName === 'write'
         ? ' · the journal keeps the old file, /undo restores it'
@@ -359,6 +328,32 @@ function keyRows(
   return rows;
 }
 
+// `t  run it with $TMPDIR/report.txt instead`, when the host has such a
+// version. Locked like the other answers, it keeps its row.
+function scratchRows(
+  ui: UiTheme,
+  request: ApprovalViewRequest,
+  options: ApprovalCardOptions,
+  room: number,
+): string[] {
+  const version = request.scratchVersion;
+  const [key] = options.keys['use-scratch'];
+  if (version === undefined || key === undefined || !options.allowable) {
+    return [];
+  }
+  if (options.input !== undefined) return [];
+  const live = options.armed ? 'ok' : 'fg2';
+  const text = `${ui.style({ fg: live, bold: true })(keyCap(key))}  ${ui.fg('fg1')('run it with ')}${ui.fg(live)(version.path)}${ui.fg('fg1')(' instead')}`;
+  const note = ui.fg('fg2')('this session’s own folder, no question asked');
+  const oneRow = `${text}   ${note}`;
+  return visibleWidth(oneRow) <= room
+    ? [`${INDENT}${oneRow}`]
+    : [
+        ...wrapStyled(text, room).map((row) => `${INDENT}${row}`),
+        ...wrapStyled(note, room - 3).map((row) => `${INDENT}   ${row}`),
+      ];
+}
+
 export function renderApprovalCard(
   ui: UiTheme,
   request: ApprovalViewRequest,
@@ -370,7 +365,7 @@ export function renderApprovalCard(
   const inner = Math.max(1, w - 2);
   const room = Math.max(1, inner - 3);
   const narrow = w < 60;
-  const what = whatRows(ui, request, room, options.commandPage);
+  const what = whatRows(ui, request, room, options.commandPage, options.cwd);
   const keys = keyParts(
     ui,
     request,
@@ -388,11 +383,14 @@ export function renderApprovalCard(
     const armedHeight = keyRows(keys.armed, inner, narrow, escDeny).length;
     while (shownRows.length < armedHeight) shownRows.push('');
   }
+  const why = [
+    ...whyRows(ui, request, options, narrow, what.explained === true),
+    ...scratchRows(ui, request, options, room),
+  ];
   const body = [
     ...what.rows,
     '',
-    ...whyRows(ui, request, options, narrow),
-    '',
+    ...(why.length === 0 ? [] : [...why, '']),
     ...shownRows,
   ];
   const preview = request.preview;

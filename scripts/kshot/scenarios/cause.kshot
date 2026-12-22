@@ -1,0 +1,20 @@
+# The approval card of a chained command: the part that writes outside the
+# project is marked, and `t` runs the same thing in the session's own folder.
+size 120 34
+model cause.json
+sh sh $REPO/scripts/kshot/scenarios/acme-web.sh $KHOME/code/acme-web
+start sh -c 'cd $KHOME/code/acme-web && exec node $REPO/bin/kubic.js tui'
+waitfor PREFLIGHT
+idle
+type how long is the slug module?
+key Enter
+waitfor writes outside 15000
+idle 900
+snap card
+key t
+waitfor a handful of lines 15000
+waitfor ✓ turn
+key C-x
+waitfor edited by you
+idle
+snap ran

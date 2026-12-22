@@ -45,6 +45,10 @@
       "source": "./src/lane/policy.ts",
       "default": "./src/lane/policy.ts"
     },
+    "./lane/prompt-sections": {
+      "source": "./src/lane/prompt-sections.ts",
+      "default": "./src/lane/prompt-sections.ts"
+    },
     "./lane/session-fs": {
       "source": "./src/lane/session-fs.ts",
       "default": "./src/lane/session-fs.ts"

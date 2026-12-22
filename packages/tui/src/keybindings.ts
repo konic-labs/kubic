@@ -156,6 +156,12 @@ export const KEY_ACTIONS = {
     keys: APPROVAL_DEFAULT_KEYS['allow-edits'],
     description: 'approval: allow all edits this turn',
   },
+  'approval.useScratch': {
+    scope: 'approval',
+    keys: APPROVAL_DEFAULT_KEYS['use-scratch'],
+    description:
+      "approval: run it with its files in the session's temporary folder",
+  },
   // The card's explanation row (the model's justification).
   'approval.explain': {
     scope: 'approval',
@@ -487,6 +493,7 @@ export function createKeyRegistry(
         comment: bound.get('approval.comment') ?? [],
         edit: bound.get('approval.edit') ?? [],
         'allow-edits': bound.get('approval.allowEdits') ?? [],
+        'use-scratch': bound.get('approval.useScratch') ?? [],
       }) as ApprovalKeyOverrides,
     notices,
   };

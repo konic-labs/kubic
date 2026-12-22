@@ -9,6 +9,7 @@ import type { OperationKillRegistry } from '@kubic/agent/lane/abort';
 import type { LaneTarget, SessionTree } from '@kubic/agent/lane/branches';
 import type { LaneEventSink } from '@kubic/agent/lane/events';
 import type { TurnOutcome } from '@kubic/agent/lane/turn';
+import type { ResponseState } from '@kubic/agent/models-config';
 import type {
   Context,
   EntryRecord,
@@ -372,6 +373,9 @@ export interface TuiLaneBoot {
   // so the status bar's gauge can render from the first committed request.
   // Absent when the catalog does not know the window.
   contextLimits?: ContextLimits;
+  // What the open model response is doing, for the working line: how long the
+  // provider has been silent and what happens next.
+  responseState?: () => ResponseState;
   // Explicit skill invocation — the booted
   // (gated-visible, hidden included, withheld excluded) skill names for
   // `/skill:` completion, with the expander that resolves a name plus the

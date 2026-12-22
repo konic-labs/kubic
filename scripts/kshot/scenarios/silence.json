@@ -1,0 +1,10 @@
+{
+  "provider": "demo",
+  "model": "scripted",
+  "replies": [
+    {
+      "text": "The tests cover both spellings of the title, and the empty one as well.",
+      "hold": 24000
+    }
+  ]
+}

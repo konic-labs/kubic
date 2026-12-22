@@ -53,6 +53,7 @@ export function buildAppLayout(core: AppCore): VStack {
       live: () => ({
         turn: core.turn.turnState(),
         busySince: core.noticeRow.busySince,
+        rail: core.rail.speaks,
         // The policy's own word on a turn's edit batch.
         ...(seed.editsApprovedThisTurn?.() === true ? { turnEdits: true } : {}),
       }),
@@ -65,6 +66,10 @@ export function buildAppLayout(core: AppCore): VStack {
     tree: core.tree,
     treeVisible: () => !core.tree.isCollapsed(),
     transcript: core.transcript.component,
+    rail: {
+      component: core.rail.component,
+      visible: (viewport) => core.rail.visible(viewport),
+    },
     panel: {
       component: core.panel.scroll,
       isOpen: () => core.panel.isOpen(),

@@ -21,6 +21,7 @@ import type { OverlayController } from './overlays.js';
 import type { PaletteController } from './palette-controller.js';
 import type { PanelController } from './panel.js';
 import type { QuitArming } from './quit.js';
+import type { RailController } from './rail.js';
 import type { SessionTreeController } from './session-tree.js';
 import type { SessionView } from './session-view.js';
 import type { TurnView } from './turn-view.js';
@@ -46,6 +47,7 @@ export class AppCore {
   session!: SessionView;
   turn!: TurnView;
   panel!: PanelController;
+  rail!: RailController;
   quit!: QuitArming;
   overlays!: OverlayController;
   palette!: PaletteController;
@@ -70,6 +72,7 @@ export class AppCore {
       // and the expand key's real cap.
       toolState: (toolCallId: string) => this.turn.toolStateOf(toolCallId),
       expandKey: () => keyCap(keys.label('transcript.expand')),
+      foldTurns: seed.foldTurns !== false,
       ...(projectFileUrl === undefined ? {} : { fileUrl: projectFileUrl }),
     });
     this.editor = new PromptEditor();

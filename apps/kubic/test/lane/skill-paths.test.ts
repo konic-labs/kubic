@@ -47,11 +47,10 @@ function fauxModels(texts: string[], captured: string[] = []): MutableModels {
       ).messages;
       const system = messages?.find((message) => message.role === 'system');
       if (typeof system?.content === 'string') captured.push(system.content);
-      for (const section of Object.values(system?.sections ?? {})) {
-        if (typeof section === 'string' && section !== '') {
-          captured.push(section);
-        }
-      }
+      const sections = Object.values(system?.sections ?? {}).filter(
+        (section) => typeof section === 'string' && section !== '',
+      );
+      if (sections.length > 0) captured.push(sections.join('\n\n'));
       return fauxAssistantMessage(text);
     }),
   );

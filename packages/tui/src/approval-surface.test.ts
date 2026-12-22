@@ -145,6 +145,7 @@ describe('approval surface: boot key check', () => {
       comment: ['c'],
       edit: ['e'],
       'allow-edits': ['shift+a'],
+      'use-scratch': ['t'],
     });
   });
 });

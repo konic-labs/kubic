@@ -1,14 +1,10 @@
-// Pieces the transcript's cells are drawn with: the receipt line, prompt
-// stamps, the markdown theme, and rows fitted to the width.
+// Pieces the transcript's cells are drawn with: prompt stamps, the markdown
+// theme, and rows fitted to the width.
 
-import { formatCost } from '@kubic/core/cli/kit';
 import type { TuiTheme } from './theme.js';
-import { formatToolDuration } from './tool-card.js';
-import type { TurnReceipt } from './transcript-entry.js';
 import type { MarkdownTheme } from './tui-boundary.js';
-import { truncateToWidth, visibleWidth } from './tui-boundary.js';
+import { truncateToWidth } from './tui-boundary.js';
 import { highlightCode } from './ui/highlight.js';
-import { leftRight } from './ui/line.js';
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching SGR is the point
 const SGR = /\u001b\[[0-9;]*m/gu;
@@ -29,66 +25,11 @@ export function withEdge(line: string, mark: string): string {
 export const PROMPT_MARK = '›';
 export const THINKING_MARK = '⋯';
 
-/** `4.1s`, `1:05`. */
-export function formatThinkingTime(ms: number): string {
-  const value = Math.max(0, ms);
-  if (value < 60_000) return `${(value / 1000).toFixed(1)}s`;
-  return formatToolDuration(value);
-}
-
 /** The reasoning's first sentence, on one line. */
 export function firstSentence(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   const end = /[.!?](?:\s|$)/u.exec(flat);
   return end === null ? flat : flat.slice(0, end.index + 1);
-}
-
-/**
- * `✓ turn 18.4s · 4 tools · 1 file +1 −1 · $0.031` with
- * `^O review diff   /undo revert` on the right when files changed; the
- * right part drops first on a narrow terminal.
- */
-export function renderReceipt(
-  ui: TuiTheme['ui'],
-  receipt: TurnReceipt,
-  width: number,
-): string {
-  const time = formatThinkingTime(receipt.elapsedMs);
-  if (receipt.outcome !== 'completed') {
-    const failed = receipt.outcome === 'failed';
-    const head = failed
-      ? `${ui.fg('err')('✕')} ${ui.fg('fg1')(`turn failed · ${time}`)}`
-      : `${ui.fg('fg2')('○')} ${ui.fg('fg1')(`turn cancelled · ${time}`)}`;
-    const detail =
-      receipt.detail === undefined || receipt.detail === ''
-        ? ''
-        : ui.fg('fg2')(` · ${receipt.detail}`);
-    return fit(`  ${head}${detail}`, width);
-  }
-  const parts = [`turn ${time}`];
-  if (receipt.tools > 0) {
-    parts.push(`${receipt.tools} tool${receipt.tools === 1 ? '' : 's'}`);
-  }
-  let files = '';
-  if (receipt.files > 0) {
-    files = ` · ${receipt.files} file${receipt.files === 1 ? '' : 's'}`;
-  }
-  const counts =
-    receipt.files > 0 &&
-    receipt.added !== undefined &&
-    receipt.removed !== undefined
-      ? ` ${ui.fg('add')(`+${receipt.added}`)} ${ui.fg('del')(`−${receipt.removed}`)}`
-      : '';
-  const cost = ui.fg('fg1')(` · ${formatCost(receipt.costUsd)}`);
-  const left = `  ${ui.fg('ok')('✓')} ${ui.fg('fg1')(`${parts.join(' · ')}${files}`)}${counts}${cost}`;
-  const diffKey = receipt.diffKey ?? '';
-  const right =
-    receipt.files === 0
-      ? ''
-      : `${diffKey === '' ? '' : `${ui.fg('fg1')(diffKey)}${ui.fg('fg2')(' review diff')}   `}${ui.fg('fg1')('/undo')}${ui.fg('fg2')(' revert')} `;
-  return right !== '' && visibleWidth(left) + 2 + visibleWidth(right) <= width
-    ? leftRight(left, right, width)
-    : fit(left, width);
 }
 
 /** Local `HH:MM:SS` for the prompt block. */

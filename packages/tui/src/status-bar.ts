@@ -118,6 +118,9 @@ export interface StatusBarState {
   readonly journalChanges?: number;
   // An `allow all edits this turn` answer applies right now.
   readonly turnEdits?: boolean;
+  // The rail shows beside the transcript: it says the context, the cost and
+  // the changes, so the line does not.
+  readonly rail?: boolean;
 }
 
 const SEPARATOR = '  │  ';
@@ -214,7 +217,7 @@ function assemble(
     const size = has('ctxWindow') ? segments.ctxWindow : '';
     parts.push(`${ui.fg('fg2')('ctx ')}${bar}${segments.ctxPercent}${size}`);
   }
-  parts.push(segments.cost);
+  if (segments.cost !== '') parts.push(segments.cost);
   if (has('journal')) parts.push(segments.journal);
   return parts.join(sep);
 }
@@ -248,12 +251,15 @@ export function renderStatusLine(
       ? `${ui.fg('warn')('edits auto-approved this turn')}${ui.fg('fg3')(SEPARATOR)}`
       : ''
   }${ui.fg(role)(TURN_WORD[turn])} `;
-  const changes = state.journalChanges ?? 0;
+  const rail = state.rail === true;
+  const changes = rail ? 0 : (state.journalChanges ?? 0);
   const segments: StatusSegments = {
     model: ui.fg('fg1')(state.model),
     thinking: state.thinking === '' ? '' : ui.fg('fg2')(` · ${state.thinking}`),
-    ...contextParts(ui, state),
-    cost: ui.fg('fg1')(formatCost(summary.costTotal)),
+    ...(rail
+      ? { ctxGauge: '', ctxPercent: '', ctxWindow: '' }
+      : contextParts(ui, state)),
+    cost: rail ? '' : ui.fg('fg1')(formatCost(summary.costTotal)),
     journal:
       changes > 0
         ? `${ui.fg('fg2')('journal ')}${ui.fg('fg1')(`${changes} change${changes === 1 ? '' : 's'}`)}`
@@ -283,7 +289,7 @@ export interface StatusBarOptions {
   // approval and cancel state), so the state word never lags a frame.
   readonly live?: () => Pick<
     StatusBarState,
-    'turn' | 'busySince' | 'turnEdits'
+    'turn' | 'busySince' | 'turnEdits' | 'rail'
   >;
 }
 

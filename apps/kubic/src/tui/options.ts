@@ -92,6 +92,10 @@ export interface TuiRunDeps {
   // (`default`, `dark`, `light`, `terminal`) or a path to a JSON theme file, resolved
   // and validated before the alt-screen opens.
   theme?: string;
+  // The config `[ui] foldTurns`: false keeps finished turns open.
+  foldTurns?: boolean;
+  // The config `[ui] rail`: false hides the column a wide terminal gets.
+  rail?: boolean;
   // The keybindings file; default
   // `~/.kubic/keybindings.json`. Absent means the shipped bindings.
   keybindingsFile?: string;
@@ -283,6 +287,9 @@ export interface TuiRunOptions {
   // `tuiBootOptions` builds, and `runTuiCommand` reads it from the deps
   // before the alt-screen opens.
   theme?: string;
+  // `[ui] foldTurns` and `rail`, on the same way as the theme.
+  foldTurns?: boolean;
+  rail?: boolean;
 }
 
 // The parsed `kubic tui` invocation (commander owns the argv:

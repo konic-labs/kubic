@@ -16,6 +16,7 @@ function setup(clipboard?: (text: string) => boolean) {
     model: 'faux/m',
     approvalsSkipped: false,
     approvalSurface: createApprovalSurface({ armingMs: 0 }),
+    foldTurns: false,
     ...(clipboard === undefined ? {} : { clipboard }),
   });
   const shown: Array<{ component: Component; hidden: boolean }> = [];

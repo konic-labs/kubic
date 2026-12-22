@@ -52,11 +52,12 @@ journal, and the isolation you have. There is none: Kubic acts with your
 authority, which is why it asks before risky actions and journals every change.
 Describe a task in the editor and press `Enter`.
 
-![A finished turn: the agent read src/slug.js, edited it and ran the test; the summary line shows the time, three tools, one file changed and the cost.](assets/tui/session.svg)
+![A finished turn: its three tool calls folded to one line, the answer, and a receipt with the time, the cost, the changed file and the test that ran.](assets/tui/session.svg)
 
-Each tool call shows as a card: the file read, the diff of each edit, the
-command run and its exit status. The line under the turn sums it up: time,
-tools, files changed and cost.
+While the agent works, each tool call shows as a card: the file read, the diff
+of each edit, the command run and its exit status. Once the turn is over they
+fold to one line, and `Ctrl+X` opens them again. The receipt under the answer
+sums the turn up: time, tools, cost, each changed file and the tests that ran.
 
 ## Review and undo
 
@@ -84,8 +85,9 @@ outside the workspace or touches credentials, Kubic stops and asks:
 
 ![The approval card for rm -rf dist: marked destructive, with the keys to allow once, allow for the session, deny, deny with a comment, edit the command or ask for an explanation.](assets/tui/approval-card.svg)
 
-`a` allows it once, `Ctrl+S` allows it for the session, and `d` or `Esc`
-denies it. `?` asks the model to explain the call. See
+The card marks the words of the command that made it ask. `a` allows it once,
+`Ctrl+S` allows it for the session, and `d` or `Esc` denies it. `?` asks the
+model to explain the call. See
 [approvals](cli/approvals.md) for what asks and why.
 
 ## Come back later

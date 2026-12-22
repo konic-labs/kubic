@@ -4,36 +4,35 @@
 // the journal walk cannot drift into two different notions of "ignored": a
 // path that is out of scope for `kubic diff`/`undo` must not be searched
 // repo-wide either. The subset is deliberately small and documented in
-// docs/packages/exec.md: `*`, `?`, `**` (a leading `**/` matches zero or more
-// directories), `dir/` prefixes, `!` negation, last match wins. Exotic forms
-// (character classes beyond `?`, rooted mid-pattern `**`) are not covered —
-// anything missed only widens the set of walked paths, never narrows it.
+// docs/packages/exec.md: `*`, `?`, `**` (a `**/` that starts a path segment
+// matches zero or more directories), `dir/` prefixes, `!` negation, last match
+// wins. Exotic forms (character classes beyond `?`) are not covered — anything
+// missed only widens the set of walked paths, never narrows it.
 //
-// Matching is a linear DP over compiled tokens, never a backtracking regex: a
-// hostile `*a*a*a*a*a*` line in a `.gitignore` must cost O(pattern x path) per
-// entry, not exponential time on every walked path.
+// Every rule meets every walked path, so the common patterns are decided by
+// comparing their literal ends (`node_modules`, `*.log`, `**/dist`). Any other
+// is a linear DP over compiled tokens, never a backtracking regex: a hostile
+// `*a*a*a*a*a*` line in a `.gitignore` must cost O(pattern x path) per entry,
+// not exponential time on every walked path.
 
 type GlobToken =
   | { kind: 'char'; value: string } // a literal character
   | { kind: 'any' } // ? — exactly one char, never '/'
   | { kind: 'star' } // * — zero+ chars, never '/'
   | { kind: 'globstar' } // ** — zero+ chars, '/' included
-  | { kind: 'leading-globstar' }; // **/ — '' or any run ending in '/'
+  | { kind: 'directories' }; // **/ — '' or any run ending in '/'
 
-// Compile one glob to its tokens. `**/` at the START additionally matches
-// zero leading directories: git matches `**/foo` at the root, which a plain
-// `.*\/` cannot (it demands a slash). Mid-pattern `**` stays the documented
-// globstar (the subset does not model the rooted `a/**/b` form).
-function compileGlob(glob: string): (text: string) => boolean {
+// Compile one glob to its matcher. A `**/` that starts a segment also matches
+// zero directories, as git reads it: `**/foo` matches `foo`, and `a/**/b`
+// matches `a/b`.
+export function compileGlob(glob: string): (text: string) => boolean {
   const tokens: GlobToken[] = [];
-  let i = 0;
-  if (glob.startsWith('**/')) {
-    tokens.push({ kind: 'leading-globstar' });
-    i = 3;
-  }
-  for (; i < glob.length; i += 1) {
+  for (let i = 0; i < glob.length; i += 1) {
     const c = glob[i] ?? '';
-    if (c === '*') {
+    if (glob.startsWith('**/', i) && (i === 0 || glob[i - 1] === '/')) {
+      tokens.push({ kind: 'directories' });
+      i += 2;
+    } else if (c === '*') {
       if (glob[i + 1] === '*') {
         tokens.push({ kind: 'globstar' });
         i += 1;
@@ -46,7 +45,44 @@ function compileGlob(glob: string): (text: string) => boolean {
       tokens.push({ kind: 'char', value: c });
     }
   }
-  return (text: string) => globMatches(tokens, text);
+  const first = tokens.findIndex((token) => token.kind !== 'char');
+  if (first === -1) return (text) => text === glob;
+  let last = tokens.length - 1;
+  while (tokens[last]?.kind === 'char') last -= 1;
+  // The literal text before the first wildcard and after the last one.
+  const head = literal(tokens.slice(0, first));
+  const tail = literal(tokens.slice(last + 1));
+  const middle = tokens.slice(first, last + 1);
+  const matchesMiddle = wildcardMatcher(middle);
+  return (text) =>
+    text.length >= head.length + tail.length &&
+    text.endsWith(tail) &&
+    text.startsWith(head) &&
+    matchesMiddle(text, head.length, text.length - tail.length);
+}
+
+function literal(tokens: readonly GlobToken[]): string {
+  return tokens
+    .map((token) => (token.kind === 'char' ? token.value : ''))
+    .join('');
+}
+
+// Whether the tokens match text[from..to). One wildcard needs no table.
+function wildcardMatcher(
+  tokens: GlobToken[],
+): (text: string, from: number, to: number) => boolean {
+  const only = tokens.length === 1 ? tokens[0]?.kind : undefined;
+  if (only === 'globstar') return () => true;
+  if (only === 'star') {
+    return (text, from, to) => {
+      const slash = text.indexOf('/', from);
+      return slash === -1 || slash >= to;
+    };
+  }
+  if (only === 'directories') {
+    return (text, from, to) => from === to || text[to - 1] === '/';
+  }
+  return (text, from, to) => globMatches(tokens, text.slice(from, to));
 }
 
 // Iterative row DP, O(tokens x text), no backtracking: row[i] means the
@@ -67,7 +103,7 @@ function globMatches(tokens: GlobToken[], text: string): boolean {
         // slashless star from there on.
         if (slashless && i < n && text[i] === '/') reachable = false;
       }
-    } else if (token.kind === 'leading-globstar') {
+    } else if (token.kind === 'directories') {
       let seen = false;
       for (let i = 0; i <= n; i += 1) {
         if (row[i] === 1) seen = true;
@@ -120,9 +156,9 @@ export function parseIgnoreFile(content: string): IgnoreRule[] {
 }
 
 // Common-subset .gitignore matcher: *, ?, **, dir/ prefixes, ! negation
-// (last match wins). Exotic forms (character classes beyond ?, rooted
-// mid-pattern **) are not covered — documented, and anything missed only
-// widens the walked set, never narrows it.
+// (last match wins). Exotic forms (character classes beyond ?) are not
+// covered — documented, and anything missed only widens the walked set,
+// never narrows it.
 //
 // Nested files are appended to the parent's rules verbatim and
 // matched against the walk-root-relative path, exactly as root rules are —
@@ -140,29 +176,28 @@ export function isIgnored(
   relPath: string,
   isDir: boolean,
 ): boolean {
-  const name = relPath.split('/').pop() ?? relPath;
-  let ignored = false;
-  for (const rule of rules) {
-    let hit = false;
-    if (rule.dirOnly) {
-      // git's trailing slash matches DIRECTORIES only: a file named like the
-      // directory stays in scope, while anything under an ignored directory
-      // is ignored by that ancestor — which is a directory by construction.
-      // Test every directory prefix of relPath (the path itself when it is a
-      // directory, its ancestors otherwise).
-      const parts = relPath.split('/');
-      const dirCount = isDir ? parts.length : parts.length - 1;
-      for (let end = 1; end <= dirCount && !hit; end += 1) {
-        hit = rule.anchored
-          ? rule.match(parts.slice(0, end).join('/'))
-          : rule.match(parts[end - 1] ?? '');
-      }
+  const names = relPath.split('/');
+  const name = names.at(-1) ?? relPath;
+  // git's trailing slash matches DIRECTORIES only: a file named like the
+  // directory stays in scope, while anything under an ignored directory is
+  // ignored by that ancestor — which is a directory by construction. So a
+  // `dir/` rule meets every directory of relPath: the path itself when it is
+  // one, its ancestors otherwise.
+  const dirNames = isDir ? names : names.slice(0, -1);
+  let dirPaths: string[] | undefined;
+  // The last rule that matches decides, so look from the end.
+  for (let i = rules.length - 1; i >= 0; i -= 1) {
+    const rule = rules[i] as IgnoreRule;
+    let hit: boolean;
+    if (!rule.dirOnly) {
+      hit = rule.match(rule.anchored ? relPath : name);
     } else if (rule.anchored) {
-      hit = rule.match(relPath);
+      dirPaths ??= dirNames.map((_, at) => names.slice(0, at + 1).join('/'));
+      hit = dirPaths.some(rule.match);
     } else {
-      hit = rule.match(name);
+      hit = dirNames.some(rule.match);
     }
-    if (hit) ignored = !rule.negate;
+    if (hit) return !rule.negate;
   }
-  return ignored;
+  return false;
 }

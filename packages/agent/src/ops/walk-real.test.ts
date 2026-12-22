@@ -38,27 +38,28 @@ function ctx(root: string): OpContext {
 }
 
 describe('walk ignore rules on the node seam', () => {
-  it('skips node_modules so a repo-root grep does not spend the cap there', {
-    timeout: 30_000,
-  }, async () => {
+  it('skips node_modules so a repo-root grep does not spend the cap there', async () => {
     const root = tmp('walk-nm-');
     mkdirSync(join(root, 'src'));
     mkdirSync(join(root, 'node_modules'));
     writeFileSync(join(root, 'src', 'a.ts'), 'const needle = 1;\n');
-    for (let i = 0; i <= WALK_MAX_ENTRIES; i += 1) {
-      writeFileSync(
-        join(root, 'node_modules', `dep-${i}.js`),
-        'module.exports = 1;\n',
-      );
-    }
+    writeFileSync(join(root, 'node_modules', 'dep.js'), 'needle\n');
+    const context = ctx(root);
+    const listed: string[] = [];
+    const list = context.env.fs.listDir.bind(context.env.fs);
+    context.env.fs.listDir = (path: string) => {
+      listed.push(path);
+      return list(path);
+    };
     const out = await callOperation(
       'grep',
       { pattern: 'needle', root: '.' },
       inv(),
-      ctx(root),
+      context,
     );
     expect(out.ok).toBe(true);
     if (!out.ok) return;
+    expect(listed).toEqual(['.', 'src']);
     expect(out.result.matches.map((m) => m.path)).toEqual(['src/a.ts']);
     expect(out.result.truncated).toBe(false);
   });
@@ -257,15 +258,20 @@ describe('walk ignore rules on the node seam', () => {
     expect(found.result.paths).toEqual(['real.txt']);
   });
 
-  it('names the entry cap in a notice instead of truncating silently', {
-    timeout: 30_000,
-  }, async () => {
+  it('names the entry cap in a notice instead of truncating silently', async () => {
     const root = tmp('walk-cap-');
     mkdirSync(join(root, 'deps'));
-    for (let i = 0; i <= WALK_MAX_ENTRIES; i += 1) {
-      writeFileSync(join(root, 'deps', `f-${i}.txt`), 'x\n');
-    }
-    const out = await callOperation('find', { root: 'deps' }, inv(), ctx(root));
+    writeFileSync(join(root, 'deps', 'f.txt'), 'x\n');
+    // One real file listed often enough to pass the cap.
+    const context = ctx(root);
+    context.env.fs.listDir = () =>
+      Array.from({ length: WALK_MAX_ENTRIES + 1 }, () => 'f.txt');
+    const out = await callOperation(
+      'find',
+      { root: 'deps', nameContains: 'absent' },
+      inv(),
+      context,
+    );
     expect(out.ok).toBe(true);
     if (!out.ok) return;
     expect(out.result.truncated).toBe(true);

@@ -27,12 +27,12 @@ const EXPECTED: Record<string, { description: string; replay: string }> = {
   },
   find: {
     description:
-      'Find files and directories recursively under root (default "."), filtered by nameContains (substring) and type ("file" or "dir"). Returns at most maxResults entries (default 100) and says when the list was cut. The walk skips .git, node_modules and paths a .gitignore excludes, and never follows or lists symlinks; it visits at most 10000 entries and 100 directory levels, and the result\'s notice names the cap that stopped it.',
+      'Find files and directories recursively under root (default "."), filtered by nameContains (a substring such as "config", or a glob such as "*.test.ts" or "src/**/*.ts") and type ("file" or "dir"). root may also name one file. Returns at most maxResults entries (default 100) and says when the list was cut. The walk skips .git, node_modules and paths a .gitignore excludes, and never follows or lists symlinks; it visits at most 100000 entries and 100 directory levels, and the result\'s notice names the cap that stopped it.',
     replay: 'safe',
   },
   grep: {
     description:
-      'Search file contents line by line with a JavaScript regex. Returns "path:line: text" lines under a header, at most maxMatches (default 100); matching lines are clipped at 500 characters (the header says so when they are). include keeps only files whose path contains that substring (not a glob). Binary files (a NUL byte) are skipped and counted; files over 8388608 bytes are skipped and counted, and the result is then truncated. The search skips .git, node_modules and paths a .gitignore excludes, and never follows symlinks; it walks at most 10000 entries and 100 directory levels, and when a cap stops it the header names which one.',
+      'Search file contents line by line with a JavaScript regex. Returns "path:line: text" lines under a header, at most maxMatches (default 100); matching lines are clipped at 500 characters (the header says so when they are). include keeps only the files whose path matches: a glob ("*.ts", "src/**/*.{ts,tsx}") or, with no glob character, a substring ("src/ui"). root may also name one file. Binary files (a NUL byte) are skipped and counted; files over 8388608 bytes are skipped and counted, and the result is then truncated. The search skips .git, node_modules and paths a .gitignore excludes, and never follows symlinks; it walks at most 100000 entries and 100 directory levels, and when a cap stops it the header names which one.',
     replay: 'safe',
   },
   write: {

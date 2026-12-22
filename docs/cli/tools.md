@@ -34,8 +34,8 @@ isolation: these tools act on the real workspace.
 | --- | --- | --- |
 | `read` | `path`, `offset?` (≥ 1, default 1), `limit?` (≥ 1, default and cap 2000) | At most 8 MiB scanned; at most 51200 bytes returned. A path a link leads outside the workspace is refused (see [Symlinks](#symlinks)). |
 | `ls` | `path?` (default `.`) | One directory, not recursive. Entries sorted by name, at most 500 (`truncated` + a `notice` naming the total when the cap stopped the listing). |
-| `find` | `root?`, `nameContains?`, `type?` (`"file"` \| `"dir"`), `maxResults?` (default 100) | Recursive; see [Search walk](#search-walk-find-and-grep). |
-| `grep` | `pattern` (JavaScript regex), `root?`, `include?`, `maxMatches?` (default 100) | `include` is a path **substring**, not a glob; same [walk](#search-walk-find-and-grep) as `find`; matching lines are clipped at 500 chars and files that are binary or over 8 MiB are skipped and counted (see [Grep bounds](#grep-bounds)). |
+| `find` | `root?`, `nameContains?`, `type?` (`"file"` \| `"dir"`), `maxResults?` (default 100) | Recursive; `nameContains` is a [substring or a glob](#path-filters); see [Search walk](#search-walk-find-and-grep). |
+| `grep` | `pattern` (JavaScript regex), `root?`, `include?`, `maxMatches?` (default 100) | `include` is a [glob or a substring](#path-filters) of the path; same [walk](#search-walk-find-and-grep) as `find`; matching lines are clipped at 500 chars and files that are binary or over 8 MiB are skipped and counted (see [Grep bounds](#grep-bounds)). |
 | `write` | `path`, `content` | Whole-file, atomic (tmp + rename); a symlinked `path` is written through to its target, so the link survives (see [Symlinked writes](#symlinked-writes)); an existing file above 8 MiB is journaled hash-only, so `undo` reports that step non-reversible. |
 | `edit` | `path`, `oldText`, `newText`, `expectCount?` (default 1) | Replaces `oldText` exactly; see [`edit`](#edit-matching). |
 | `bash` | `command`, `timeout?` (seconds, > 0) | A POSIX bash on every platform; see [`bash`](#bash-shells-and-output). |
@@ -113,13 +113,16 @@ src/b.ts:3: // TODO remove
   empty content.
 - `grep` adds `, truncated (narrow pattern, root or include)` when a cap
   stopped it, followed by `: <notice>` naming the cap — for example
-  `walk entry cap 10000 reached while listing src/gen; results may be
+  `walk entry cap 100000 reached while listing src/gen; results may be
   incomplete`, `walk depth cap 100 reached at <dir>; results may be
   incomplete`, `result cap 100 reached (maxMatches); results may be
   incomplete`, or `output cap 51200B reached; results may be incomplete`.
   `find` returns its structured result as JSON with the same
   `truncated` and `notice` fields. `bash` adds `, timed out`, `, aborted` or
   `, output truncated`, and `(no output)` when both streams are empty.
+- An empty `grep` says what it covers: `0 matches in 214 files`, and `no file
+  matches include "*.py"` when the filter left nothing to search. `find` does
+  the same with `nothing under src matches nameContains "*.py"`.
 - `grep`'s header also names the two things a model must not misread: the
   `lines clipped at 500 chars` flag when match text was cut, and
   `N binary file(s) skipped` / `N oversized file(s) skipped` when files were
@@ -175,18 +178,40 @@ link itself.
 ## Search walk (`find` and `grep`)
 
 `find` and `grep` share one recursive walk, started at `root`
-(default `.`):
+(default `.`). A `root` that is a file is searched on its own, and one that does
+not exist is refused (`error not_found: grep: no such file or directory:
+sorc`), so an empty result always means nothing matched. Results come in path
+order, each directory before the ones below it.
 
 - **Skipped:** `.git` (always, whatever a `.gitignore` says), `node_modules`,
   and every path a `.gitignore` on the way down excludes (each file's rules
   scope to its own subtree; a nested `!` can re-include a broader ignore). A
-  `.gitignore` in a directory *above* the walk root is not read.
+  `root` below the workspace keeps the rules of the directories above it, up to
+  the workspace; a `root` those rules ignore is searched all the same, because
+  the call named it.
 - **Symlinks are never followed** and never listed — file or directory,
   dangling or not — so a link loop cannot return the same file under many
   paths. The `root` you name is read as given, even if it is itself a link.
-- **Caps:** at most **10,000** entries and **100** directory levels, plus the
+- **Caps:** at most **100,000** entries and **100** directory levels, plus the
   op's own `maxResults` / `maxMatches` (default 100). A result a cap cut is
   marked `truncated` and names the cap and where it hit, as shown above.
+- **Responsive:** the walk hands the thread back every 8 ms, so the terminal
+  keeps drawing during a large search, and an aborted turn stops it there.
+
+### Path filters
+
+`grep`'s `include` and `find`'s `nameContains` read the same two forms:
+
+- **A glob**, when the text holds `*`, `?` or `{a,b}`: `*` and `?` stop at a
+  `/`, `**/` stands for any number of directories, none included. Without a
+  slash it is held against the file name (`*.test.ts`); with one, against the
+  end of the path at any depth (`src/**/*.{ts,tsx}`), so it means the same from
+  every `root`.
+- **A substring** otherwise: `include` looks for it in the path (`src/ui`),
+  `nameContains` in the name, or in the path when it holds a slash.
+
+Brackets are literal, not a character class, so `app/[id]/page.tsx` finds the
+route file of that name.
 
 ## Line endings and BOM
 
@@ -239,9 +264,8 @@ restores the CRLF/BOM file exactly as it was.
 - **The whole result stays within 51200 bytes** (`GREP_RESULT_MAX_BYTES`,
   read's output cap): matches are added while they fit, the search stops at
   the last whole line, and the header names `output cap 51200B reached`.
-- `include` remains a **path substring**, not a glob — stated in the tool
-  schema (`OPERATION_PARAMETERS.grep.include`) and in the tool description,
-  and pinned by `ops/grep.test.ts`.
+- **A line ends before its line break**, CRLF included, so `foo$` matches in a
+  Windows file.
 
 ## Bash limits
 

@@ -286,7 +286,7 @@ describe('kubicToolsToPiTools', () => {
       );
       expect(description).toContain(symlinks);
       expect(description).toContain(
-        'at most 10000 entries and 100 directory levels',
+        `at most ${WALK_MAX_ENTRIES} entries and ${WALK_MAX_DEPTH} directory levels`,
       );
       expect(description).toContain(cap);
     },
@@ -386,7 +386,7 @@ describe('kubicToolsToPiTools', () => {
     const env = new FakeExecutionEnv({});
     env.fs.writeFile('a.txt', 'nothing\n');
     expect(await text('grep', { pattern: 'zzz' }, toolContext({ env }))).toBe(
-      '[grep /zzz/: 0 matches]\n',
+      '[grep /zzz/: 0 matches in 1 file]\n',
     );
   });
 
@@ -398,7 +398,7 @@ describe('kubicToolsToPiTools', () => {
     expect(
       await text('grep', { pattern: 'needle' }, toolContext({ env })),
     ).toBe(
-      `[grep /needle/: 0 matches, truncated (narrow pattern, root or include): walk entry cap ${WALK_MAX_ENTRIES} reached while listing zzz; results may be incomplete]\n`,
+      `[grep /needle/: 0 matches in ${WALK_MAX_ENTRIES - 1} files, truncated (narrow pattern, root or include): walk entry cap ${WALK_MAX_ENTRIES} reached while listing zzz; results may be incomplete]\n`,
     );
   });
 
@@ -410,7 +410,7 @@ describe('kubicToolsToPiTools', () => {
     env.fs.writeFile(`${deep}/x.txt`, 'needle\n');
     const out = await text('grep', { pattern: 'needle' }, toolContext({ env }));
     expect(out).toBe(
-      `[grep /needle/: 0 matches, truncated (narrow pattern, root or include): walk depth cap ${WALK_MAX_DEPTH} reached at ${Array.from({ length: WALK_MAX_DEPTH + 1 }, () => 'd').join('/')}; results may be incomplete]\n`,
+      `[grep /needle/: 0 matches in 0 files, truncated (narrow pattern, root or include): walk depth cap ${WALK_MAX_DEPTH} reached at ${Array.from({ length: WALK_MAX_DEPTH + 1 }, () => 'd').join('/')}; results may be incomplete]\n`,
     );
   });
 

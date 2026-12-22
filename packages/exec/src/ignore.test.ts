@@ -3,7 +3,7 @@
 // they share, plus the adversarial-pattern bound (a wildcard-heavy
 // .gitignore must not cost exponential time).
 import { describe, expect, it } from 'vitest';
-import { isIgnored, parseIgnoreFile } from './ignore.js';
+import { compileGlob, isIgnored, parseIgnoreFile } from './ignore.js';
 
 function ignored(pattern: string, path: string, isDir = false): boolean {
   return isIgnored(parseIgnoreFile(pattern), path, isDir);
@@ -25,6 +25,13 @@ describe('gitignore-subset matcher', () => {
     expect(ignored('**/foo.txt\n', 'a/foo.txt')).toBe(true);
     expect(ignored('**/foo.txt\n', 'a/b/foo.txt')).toBe(true);
     expect(ignored('**/foo.txt\n', 'a/foo.txt.bak')).toBe(false);
+  });
+
+  it('treats a mid-pattern /**/ as zero or more directories', () => {
+    expect(ignored('a/**/b.txt\n', 'a/b.txt')).toBe(true);
+    expect(ignored('a/**/b.txt\n', 'a/x/y/b.txt')).toBe(true);
+    expect(ignored('a/**/b.txt\n', 'a/xb.txt')).toBe(false);
+    expect(ignored('a/**/b.txt\n', 'c/a/b.txt')).toBe(false);
   });
 
   it('applies a dirOnly rule to directories, never to a file of the same name', () => {
@@ -57,6 +64,54 @@ describe('gitignore-subset matcher', () => {
       false,
     );
     expect(ignored('only-root.txt\n', 'sub/only-root.txt')).toBe(true);
+  });
+
+  it('agrees with the plain definition of the subset on any pattern', () => {
+    // The definition, by recursion: slow, and short enough to read.
+    const matches = (glob: string, text: string, i = 0, j = 0): boolean => {
+      if (i === glob.length) return j === text.length;
+      const rest = (from: number, at: number) => matches(glob, text, from, at);
+      const later = Array.from(
+        { length: text.length - j + 1 },
+        (_, k) => j + k,
+      );
+      if (glob.startsWith('**/', i) && (i === 0 || glob[i - 1] === '/')) {
+        return later.some(
+          (at) => (at === j || text[at - 1] === '/') && rest(i + 3, at),
+        );
+      }
+      if (glob.startsWith('**', i)) return later.some((at) => rest(i + 2, at));
+      if (glob[i] === '*') {
+        return later.some(
+          (at) => !text.slice(j, at).includes('/') && rest(i + 1, at),
+        );
+      }
+      if (j === text.length) return false;
+      const hit = glob[i] === '?' ? text[j] !== '/' : glob[i] === text[j];
+      return hit && rest(i + 1, j + 1);
+    };
+    // A fixed sequence, so a failure repeats.
+    let seed = 7;
+    const pick = (from: readonly string[], most: number): string => {
+      let out = '';
+      seed = (seed * 48271) % 2147483647;
+      for (let left = seed % (most + 1); left > 0; left -= 1) {
+        seed = (seed * 48271) % 2147483647;
+        out += from[seed % from.length];
+      }
+      return out;
+    };
+    let hits = 0;
+    for (let round = 0; round < 30_000; round += 1) {
+      const glob = pick(['a', 'b', '/', '*', '**', '**/', '?', '.'], 6);
+      const text = pick(['a', 'b', '/', '.', 'ab', 'a/'], 6);
+      const expected = matches(glob, text);
+      if (expected) hits += 1;
+      if (compileGlob(glob)(text) !== expected) {
+        expect.fail(`${glob} on ${text}: expected ${expected}`);
+      }
+    }
+    expect(hits).toBeGreaterThan(1000);
   });
 
   it('matches a wildcard-heavy pattern without regex backtracking', () => {

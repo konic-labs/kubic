@@ -5,11 +5,12 @@
 //
 // The limit is long on purpose. Providers pause for minutes and then go on:
 // while the model thinks, while they hold back the arguments of a tool call,
-// and even after a complete one, where pauses of three minutes were measured
-// in answers that then ended normally. Cut short, such an answer is lost, and
-// the retry often pauses again. Every event the provider sends counts as a
-// sign of life, its pings included. A request's own `timeoutMs` replaces the
-// limit.
+// and even after a complete one. The longest pause measured in an answer that
+// then ended normally was 240 s; the requests that never came back stayed
+// silent for 600 s, until the provider closed them. Cut short, a good answer
+// is lost, and the retry often pauses again. Every event the provider sends
+// counts as a sign of life, its pings included. A request's own `timeoutMs`
+// replaces the limit.
 
 import {
   type AssistantMessage,
@@ -17,7 +18,7 @@ import {
   type MutableModels,
 } from '../pi-boundary.js';
 
-const SILENCE_MS = 600_000;
+const SILENCE_MS = 300_000;
 
 type StreamSimple = MutableModels['streamSimple'];
 type Model = Parameters<StreamSimple>[0];

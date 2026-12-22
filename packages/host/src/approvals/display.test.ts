@@ -4,6 +4,7 @@
 // secrets redacted) and the summary never truncates silently. Hermetic:
 // temp dirs only, cleaned in afterEach.
 import { describe, expect, it } from 'vitest';
+import { expectLinear } from '../../../../test/linear-time.js';
 import { tempDir } from '../../../../test/temp-dir.js';
 import {
   approvalCommandText,
@@ -265,27 +266,28 @@ describe('the displayed command never hides a non-secret word', () => {
   });
 
   it('redaction stays linear on adversarially long input', () => {
-    const budget = 1000;
-    const inputs = [
-      `${'a-'.repeat(50_000)} --token abc`,
-      `--${'a'.repeat(100_000)} x`,
-      `${'sk-'.repeat(60_000)}`,
-      `${'ghp_'.repeat(50_000)}`,
-      `${'token='.repeat(30_000)}`,
-      `${'"'.repeat(100_000)}`,
-      `token=${'a'.repeat(200_000)}`,
-      `token="${'a'.repeat(200_000)}`,
-      `${'bearer '.repeat(30_000)}`,
+    const inputs: readonly (readonly [(count: number) => string, number])[] = [
+      [(count) => `${'a-'.repeat(count)} --token abc`, 50_000],
+      [(count) => `--${'a'.repeat(count)} x`, 100_000],
+      [(count) => 'sk-'.repeat(count), 60_000],
+      [(count) => 'ghp_'.repeat(count), 50_000],
+      [(count) => 'token='.repeat(count), 30_000],
+      [(count) => '"'.repeat(count), 100_000],
+      [(count) => `token=${'a'.repeat(count)}`, 200_000],
+      [(count) => `token="${'a'.repeat(count)}`, 200_000],
+      [(count) => 'bearer '.repeat(count), 30_000],
       // 16k distinct key-shaped hits: the shape pass must not be O(hits × length).
-      Array.from(
-        { length: 16_000 },
-        (_, i) => `sk-${String(i).padStart(24, '0')}`,
-      ).join(' '),
+      [
+        (count) =>
+          Array.from(
+            { length: count },
+            (_, i) => `sk-${String(i).padStart(24, '0')}`,
+          ).join(' '),
+        16_000,
+      ],
     ];
-    for (const input of inputs) {
-      const start = performance.now();
-      approvalCommandText(input);
-      expect(performance.now() - start).toBeLessThan(budget);
+    for (const [input, size] of inputs) {
+      expectLinear((count) => approvalCommandText(input(count)), size);
     }
   });
 

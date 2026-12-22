@@ -108,8 +108,10 @@ export class TuiContext {
   // The theme `/theme` keeps for this session (`default` is the dark brand
   // palette's other name).
   activeTheme: string;
-  // Set by `/theme`: the terminal's answer about its background is ignored.
-  themePicked = false;
+  // The theme is `auto`: the terminal's answer about its background decides.
+  followsTerminal: boolean;
+  // What the terminal answered, once it has.
+  terminalTheme: 'dark' | 'light' | undefined;
   // The `[policy]` spend caps over this process's turns, and the stop a cap
   // called for: once set, no prompt is sent again.
   spend: SpendWatch | undefined;
@@ -132,6 +134,7 @@ export class TuiContext {
     this.surface = init.surface;
     this.boot = init.boot;
     const configured = init.deps.theme;
+    this.followsTerminal = isAutoTheme(configured);
     this.activeTheme =
       isAutoTheme(configured) || configured === 'default' ? 'dark' : configured;
   }

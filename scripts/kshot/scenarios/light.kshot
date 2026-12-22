@@ -49,3 +49,10 @@ key Enter
 waitfor Session tree
 idle
 snap tree
+key Escape
+idle
+type /theme
+key Enter
+waitfor follows the terminal
+idle
+snap theme-picker

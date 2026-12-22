@@ -1,20 +1,19 @@
-// `[ui] theme` unset or `auto`: the palette that suits the background of the
-// terminal. The first frame never waits for the answer: it is drawn dark, and
-// drawn again when the terminal reports a light background, however late. A
-// theme picked in the meantime stays.
-import { setTuiTheme } from '@kubic/tui/theme';
-import { isAutoTheme, resolveTuiTheme } from './commands/appearance.js';
+// The palette that suits the background of the terminal. Nothing waits for the
+// answer: the caller draws first, and draws again when it comes, however late.
 import type { TuiContext } from './context.js';
 
 // How long Pi waits before it calls the query answered with what it has; a
 // later reply still arrives through `onLateReply`.
 const REPLY_MS = 1_000;
 
-export function matchTerminalBackground(ctx: TuiContext): void {
+/** Asks the terminal, once. A terminal that does not say never calls back. */
+export function askTerminalBackground(
+  ctx: TuiContext,
+  onAnswer: (theme: 'dark' | 'light') => void,
+): void {
   const screen = ctx.screen;
   if (
     screen === undefined ||
-    !isAutoTheme(ctx.deps.theme) ||
     ctx.theme.level === 'none' ||
     // The Linux console prints a colour query as text.
     process.env.TERM === 'linux'
@@ -22,11 +21,8 @@ export function matchTerminalBackground(ctx: TuiContext): void {
     return;
   }
   const settle = (colors: { background?: Rgb }): void => {
-    if (ctx.stopped || ctx.themePicked) return;
-    if (colors.background === undefined || !isLight(colors.background)) return;
-    ctx.activeTheme = 'light';
-    setTuiTheme(resolveTuiTheme('light', ctx.theme.level, ctx.files));
-    ctx.render();
+    if (colors.background === undefined) return;
+    onAnswer(isLight(colors.background) ? 'light' : 'dark');
   };
   void screen.tui
     .queryTerminalColors({ timeoutMs: REPLY_MS, onLateReply: settle })

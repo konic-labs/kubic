@@ -713,8 +713,9 @@ is one `error: theme '<ref>': …` line on stderr and exit 2. A custom theme's
 truecolor values are reduced to the terminal's colour level like the built-in
 palette's; see `[ui] theme` under [configuration](configuration.md#uitheme).
 
-`/theme` opens the theme picker: the built-ins `dark`, `light` and `terminal`,
-and the configured `[ui] theme` file if there is one. Moving the selection
+`/theme` opens the theme picker: `auto`, which follows the background of the
+terminal, the built-ins `dark`, `light` and `terminal`, and the configured
+`[ui] theme` file if there is one. Moving the selection
 previews each theme; `Enter` keeps it for this session and prints `to keep
 it: [ui] theme = "<name>" in ~/.kubic/config.toml` (the config is never
 written), and `Esc` restores the theme you had. `/theme <name>` switches

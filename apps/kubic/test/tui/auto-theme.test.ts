@@ -90,6 +90,10 @@ const hasDark = (output: string): boolean =>
   darkOnly.some((ink) => output.includes(`8;2;${ink}m`));
 const accent = () => tuiTheme().accent('x');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+const type = (fake: ReturnType<typeof terminalRig>, text: string): void => {
+  for (const key of text) fake.feed(key);
+  fake.feed('\r');
+};
 const asked = (fake: ReturnType<typeof terminalRig>) =>
   fake.writes.join('').includes(ASKS);
 
@@ -163,6 +167,63 @@ describe('the theme follows the background of the terminal', () => {
       fake.feed(END);
       await settle();
       expect(accent()).toBe(accentOf('terminal'));
+    });
+  });
+
+  it('goes back to the terminal with /theme auto', async () => {
+    await tui({}, async (fake) => {
+      await waitFor(() => asked(fake));
+      fake.feed(LIGHT);
+      fake.feed(END);
+      await waitFor(() => accent() === accentOf('light'));
+      type(fake, '/theme terminal');
+      await waitFor(() => accent() === accentOf('terminal'));
+      type(fake, '/theme auto');
+      await waitFor(() => accent() === accentOf('light'));
+    });
+  });
+
+  it('asks at /theme auto when a theme is configured', async () => {
+    await tui({ theme: 'dark' }, async (fake) => {
+      await settle();
+      expect(asked(fake)).toBe(false);
+      type(fake, '/theme auto');
+      await waitFor(() => asked(fake));
+      fake.feed(LIGHT);
+      fake.feed(END);
+      await waitFor(() => accent() === accentOf('light'));
+    });
+  });
+
+  it('leaves a light theme at /theme auto in a dark terminal', async () => {
+    await tui({ theme: 'light' }, async (fake) => {
+      await settle();
+      expect(accent()).toBe(accentOf('light'));
+      type(fake, '/theme auto');
+      await waitFor(() => asked(fake));
+      fake.feed(DARK);
+      fake.feed(END);
+      await waitFor(() => accent() === accentOf('dark'));
+    });
+  });
+
+  it('keeps following when the picker is left with esc', async () => {
+    await tui({}, async (fake) => {
+      await waitFor(() => asked(fake));
+      type(fake, '/theme');
+      await waitFor(() => fake.writes.join('').includes('terminal'));
+      // `auto`, `dark`, `light`, `terminal`.
+      fake.feed('\x1b[B');
+      fake.feed('\x1b[B');
+      fake.feed('\x1b[B');
+      await waitFor(() => accent() === accentOf('terminal'));
+      fake.feed(LIGHT);
+      fake.feed(END);
+      await settle();
+      // The answer does not repaint a preview.
+      expect(accent()).toBe(accentOf('terminal'));
+      fake.feed('\x1b');
+      await waitFor(() => accent() === accentOf('light'));
     });
   });
 

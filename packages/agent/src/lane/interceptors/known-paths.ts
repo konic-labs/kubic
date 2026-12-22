@@ -77,32 +77,39 @@ export function withKnownPaths(command: string, folder?: string): string {
 const FILE_WORD = String.raw`(?:\./)?[\w@%+*?{][\w@%+*?{},-]*(?:[./](?![./])[\w@%+*?{},-]*)*`;
 const FILE_WORDS = String.raw`${FILE_WORD}(?:[ \t]+${FILE_WORD})*[ \t]*`;
 const LOOP = new RegExp(
-  String.raw`(?:^|[;&|\n({]|\b(?:do|then|else)\s)[ \t]*for[ \t]+(\w+)[ \t]+in[ \t]+(${FILE_WORDS})[;\n]\s*do\b`,
+  String.raw`(?<=(?:^|[;&|\n({]|\b(?:do|then|else)\s)[ \t]*)for[ \t]+(\w+)[ \t]+in[ \t]+(${FILE_WORDS})[;\n]\s*do\b`,
   'g',
 );
 const LOOP_EDGE = /(?<![\w./-])(do|done)(?![\w./-])/g;
 
+// More loops than anybody writes: the command is left as it is.
+const MAX_LOOPS = 50;
+
 // Each file of such a loop is as safe to write as the others, so the first
 // one stands for all, and only inside the loop: around it the variable may be
-// empty.
+// empty. Several loops may share a name when all of them are such loops.
 function withLoopFiles(command: string): string {
+  const loops = [...command.matchAll(LOOP)];
+  if (loops.length > MAX_LOOPS) return command;
+  const names = new Set(
+    loops
+      .map((loop) => loop[1] ?? '')
+      .filter(
+        (name) =>
+          loops.filter((loop) => loop[1] === name).length ===
+            loopsOver(command, name) &&
+          !changesName(command, name) &&
+          !isQuoted(command, name),
+      ),
+  );
   let out = command;
-  const seen = new Set<string>();
-  for (const loop of command.matchAll(LOOP)) {
+  // From the last loop to the first, so what is written out moves no loop that
+  // is still to come.
+  for (const loop of loops.reverse()) {
     const name = loop[1] ?? '';
+    if (!names.has(name)) continue;
     const file = (loop[2] ?? '').trim().split(/\s+/)[0] ?? '';
-    // Two loops over one name: neither is followed, and the second is not
-    // looked at again.
-    if (seen.has(name)) continue;
-    seen.add(name);
-    if (
-      loopsOver(command, name) !== 1 ||
-      changesName(command, name) ||
-      isQuoted(command, name)
-    ) {
-      continue;
-    }
-    const start = out.indexOf(loop[0]) + loop[0].length;
+    const start = loop.index + loop[0].length;
     const end = loopEnd(out, start);
     if (end === undefined) continue;
     const body = out

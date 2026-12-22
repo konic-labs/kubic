@@ -288,6 +288,10 @@ describe('a loop over files of the workspace', () => {
     // biome-ignore lint/suspicious/noTemplateCurlyInString: it is shell text
     'cd repo && for f in f0{1,2}.js; do sed -i s/a/b/ "${f}"; done',
     `for f in a b; do for g in c d; do cat "$g" >> "$f"; done; done`,
+    `for f in a b; do for g in c d; do cat "$f" >> "$g"; done; done`,
+    `for f in a.js b.js; do sed -i s/a/b/ "$f"; done\nfor f in c.js; do sed -i s/c/d/ "$f"; done\nnpm test`,
+    `for f in a.js; do echo 1 >> "$f"; done; for f in a.js; do echo 2 >> "$f"; done`,
+    `for f in a b; do for f in c; do echo x >> "$f"; done; echo x >> "$f"; done`,
   ])('raises nothing: %s', (command) => {
     expect(raisedIn(command)).toEqual([]);
   });
@@ -306,19 +310,27 @@ describe('a loop over files of the workspace', () => {
     `for f in a.js; do :; done; echo x >> "$f/a"`,
     `echo x >> "$f/a"; for f in a.js; do :; done`,
     `for f in a.js; do :; done; for f in /etc/a; do echo x >> "$f"; done`,
+    `for f in /etc/a; do :; done; for f in a.js; do :; done; echo x >> "$f"`,
+    `for f in a.js; do for f in /etc/a; do :; done; echo x >> "$f"; done`,
+    `for f in a.js; do :; done; echo x >> "$f/a"; for f in b.js; do :; done`,
     `for f in a.js; do sh -c 'echo x > "$f/a"'; done`,
   ])('still asks: %s', (command) => {
     expect(raisedIn(command)).toEqual(['outside-write']);
   });
 
-  it.each(['a', 'a ', 'a.', '{a,', 'for f in a; do ', 'for f in a a a '])(
-    'stays fast on a long run of %s',
-    (unit) => {
-      const started = performance.now();
-      raisedIn(`for f in ${unit.repeat(12_000)} $f`);
-      expect(performance.now() - started).toBeLessThan(2_000);
-    },
-  );
+  it.each([
+    'a',
+    'a ',
+    'a.',
+    '{a,',
+    'for f in a; do ',
+    'for f in a; do echo $f; done;',
+    'for f in a a a ',
+  ])('stays fast on a long run of %s', (unit) => {
+    const started = performance.now();
+    raisedIn(`for f in ${unit.repeat(12_000)} $f`);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
 
   it.each([
     `for f in .kubic/*; do echo x >> "$f"; done`,

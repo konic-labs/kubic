@@ -12,7 +12,11 @@ import {
 } from '@kubic/agent/pi-boundary';
 import { fauxToolUse } from '@kubic/agent/test-support/lane-harness';
 import { runCompareCommand } from '@kubic/eval/compare';
-import { loadRuntimeConfig, NO_PROJECT_TRUST } from '@kubic/host/config';
+import {
+  loadRuntimeConfig,
+  NO_PROJECT_TRUST,
+  parseTomlDocument,
+} from '@kubic/host/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../test/temp-dir.js';
 import type { CliConfigResult } from './config/load.js';
@@ -226,5 +230,79 @@ describe('kubic benchmark --suite-file', () => {
     expect(() =>
       loadSuiteFiles([join(project, '.kubic', 'evals')], cliConfig(home)),
     ).toThrow(/belongs to the untrusted project .*kubic trust/);
+  });
+});
+
+describe('the text of a suite file', () => {
+  const load = (text: string) => {
+    const dir = suiteDir();
+    writeFileSync(join(dir, 'one.toml'), text);
+    const [suite] = loadSuiteFiles(['one.toml'], cliConfig(dir), dir);
+    return suite;
+  };
+  const GATE = '[gates]\ntests = "true"\n';
+
+  it('takes the example in the docs as it is printed', () => {
+    const docs = readFileSync(
+      new URL('../../../docs/cli/analysis.md', import.meta.url),
+      'utf8',
+    );
+    const [, example = ''] =
+      /```toml\n(# \.kubic\/evals\/[\s\S]*?)```/.exec(docs) ?? [];
+    expect(load(example.replace('fixtures/server', 'fixtures/app'))).toEqual(
+      expect.objectContaining({
+        task: 'Add a GET /health route to src/server.ts that answers {"ok": true}, with a test.\n',
+        files: {
+          'README.md': '# app\n',
+          'notes.md': 'the service listens on PORT',
+        },
+        gates: { tests: 'npm test', typecheck: 'npx tsc --noEmit' },
+      }),
+    );
+  });
+
+  it.each([
+    [
+      '"""a\\tb\n\n# not a comment\n  c = 1\n"""',
+      'a\tb\n\n# not a comment\n  c = 1\n',
+    ],
+    ["'''\nC:\\new \"x\"\n'''", 'C:\\new "x"\n'],
+    ['"""\none \\\n    two \\\\\nthree""" # why', 'one two \\\nthree'],
+    ['"""say "hi""""', 'say "hi"'],
+    ['"""a \\""" b"""', 'a """ b'],
+    ['"""\r\none\r\ntwo\r\n"""', 'one\ntwo\n'],
+  ])('reads the text %j', (typed, text) => {
+    expect(load(`task = ${typed}\n${GATE}`)?.task).toBe(text);
+  });
+
+  it('keeps a # and spaces on the first line of a long text', () => {
+    const typed = 'task = """a "b # c  \nd"""\n';
+    expect(load(typed + GATE)?.task).toBe('a "b # c  \nd');
+  });
+
+  it('names the line of what it cannot read', () => {
+    const refusal = (text: string) => () => load(text);
+    expect(refusal(`task = """\nnever closed\n${GATE}`)).toThrow(
+      'line 1: the text never ends',
+    );
+    expect(refusal(`task = """\na\n""" b\n${GATE}`)).toThrow(
+      'line 3: expected nothing after the text',
+    );
+    expect(refusal(`task = """\na\n"""\nb\n${GATE}`)).toThrow(
+      'line 4: expected key = value',
+    );
+    expect(refusal(`task = "a"\n${GATE}[files]\n"" = "x"\n`)).toThrow(
+      'line 5: bad key',
+    );
+    expect(refusal(`task = "a"\n${GATE}[files]\n"__proto__" = "x"\n`)).toThrow(
+      "forbidden key '__proto__'",
+    );
+  });
+
+  it('keeps both out of the config, whose checks read dotted names', () => {
+    expect(() => parseTomlDocument('"model.thinking" = "high"')).toThrow(
+      'line 1: bad key',
+    );
+    expect(() => parseTomlDocument('a = """\nb\n"""')).toThrow('line 2');
   });
 });

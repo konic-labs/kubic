@@ -193,12 +193,16 @@ function toInvocation(api: ToolExecutionApi, context: Context): ToolInvocation {
   };
 }
 
-/** The appended part of a cumulative snapshot, or all of a trimmed stream. */
-function appended(previous: string, next: string): string {
-  // env.ts keeps the tail once its 10 MiB per-stream cap trims the head, so
-  // the retained text stops being an extension of the previous snapshot and
-  // the live view restarts from what the seam still holds.
-  return next.startsWith(previous) ? next.slice(previous.length) : next;
+/**
+ * The part of a stream's retained text past `seen`, the position (in
+ * characters from the stream's start) already sent. `dropped` is how far the
+ * capped seam has moved the retained text's head, so past the cap only the new
+ * output is sent, never the whole retained window per chunk. A stream that
+ * ends before `seen` restarted: all of it is new.
+ */
+function unseen(text: string, dropped: number, seen: number): string {
+  const from = seen - dropped;
+  return from <= 0 || from > text.length ? text : text.slice(from);
 }
 
 // Running output for the live view: pi-durable exposes one
@@ -208,23 +212,22 @@ function appended(previous: string, next: string): string {
 function createOutputStreamer(
   api: ToolExecutionApi,
 ): (snapshot: ProcessSnapshot) => void {
-  let stdout = '';
-  let stderr = '';
-  let stdoutOpen = false;
-  let stderrOpen = false;
+  const seen = { stdout: 0, stderr: 0 };
+  const open = { stdout: false, stderr: false };
+  const push = (stream: 'stdout' | 'stderr', snapshot: ProcessSnapshot) => {
+    const text = snapshot[stream];
+    const dropped = snapshot.dropped?.[stream] ?? 0;
+    const end = dropped + text.length;
+    if (end === seen[stream]) return;
+    const next = unseen(text, dropped, seen[stream]);
+    seen[stream] = end;
+    if (next === '') return;
+    api.output(`${open[stream] ? '' : `--- ${stream} ---\n`}${next}`);
+    open[stream] = true;
+  };
   return (snapshot) => {
-    const nextOut = appended(stdout, snapshot.stdout);
-    const nextErr = appended(stderr, snapshot.stderr);
-    stdout = snapshot.stdout;
-    stderr = snapshot.stderr;
-    if (nextOut !== '') {
-      api.output(`${stdoutOpen ? '' : '--- stdout ---\n'}${nextOut}`);
-      stdoutOpen = true;
-    }
-    if (nextErr !== '') {
-      api.output(`${stderrOpen ? '' : '--- stderr ---\n'}${nextErr}`);
-      stderrOpen = true;
-    }
+    push('stdout', snapshot);
+    push('stderr', snapshot);
   };
 }
 

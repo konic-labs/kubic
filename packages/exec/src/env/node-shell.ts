@@ -36,6 +36,11 @@ const OUTPUT_DRAIN_MS = 150;
 
 const GROUP_POLL_MS = 10;
 
+// Live updates share this interval (about 30 a second): a command that prints
+// in thousands of small writes must not cost its reader a snapshot per write.
+// The first update is immediate, and the settled one always carries the end.
+const UPDATE_INTERVAL_MS = 33;
+
 // 128+signal, the shell convention (`kill -9 $$` → 137), instead of a
 // flattening `code ?? 1` that makes a signal exit look like a plain error.
 function exitCodeFor(
@@ -123,9 +128,16 @@ function utf8Length(codePoint: number): number {
 // pair — a lone low surrogate reaches the model, the trajectory and the
 // session store as U+FFFD. Bytes are the bound; code points are the trim
 // boundary.
+//
+// Chunks are kept as they arrive and cut to the cap when the text is read, so
+// a stream past the cap costs one copy per read, not one per chunk. Whole
+// chunks the cap has passed are let go as they are pushed: between reads the
+// retained chunks stay below twice the cap plus one chunk.
 class OutputAccumulator {
   private readonly cap: number;
-  private text = '';
+  private chunks: Array<{ readonly text: string; readonly bytes: number }> = [];
+  // The first chunk still held; the ones before it are released.
+  private head = 0;
   private bytes = 0;
   private dropped = 0;
   private droppedCharCount = 0;
@@ -134,40 +146,64 @@ class OutputAccumulator {
     this.cap = cap;
   }
 
-  push(chunk: string): void {
-    const chunkBytes = Buffer.byteLength(chunk, 'utf8');
-    if (this.bytes + chunkBytes <= this.cap) {
-      this.text += chunk;
-      this.bytes += chunkBytes;
-      return;
+  push(text: string): void {
+    if (text === '') return;
+    const bytes = Buffer.byteLength(text, 'utf8');
+    this.chunks.push({ text, bytes });
+    this.bytes += bytes;
+    for (;;) {
+      const first = this.chunks[this.head];
+      if (first === undefined || this.bytes - first.bytes < this.cap) break;
+      this.head += 1;
+      this.bytes -= first.bytes;
+      this.dropped += first.bytes;
+      this.droppedCharCount += first.text.length;
     }
-    const combined = this.text + chunk;
-    const total = this.bytes + chunkBytes;
-    const excess = total - this.cap;
+    // Released chunks leave the array in bulk, never one shift at a time.
+    if (this.head > 1024 && this.head * 2 > this.chunks.length) {
+      this.chunks = this.chunks.slice(this.head);
+      this.head = 0;
+    }
+  }
+
+  // The retained text, cut to the cap on a code-point boundary.
+  peek(): string {
+    if (this.chunks.length - this.head > 1 || this.head > 0) {
+      const text = this.chunks
+        .slice(this.head)
+        .map((chunk) => chunk.text)
+        .join('');
+      this.chunks = [{ text, bytes: this.bytes }];
+      this.head = 0;
+    }
+    const text = this.chunks[0]?.text ?? '';
+    const excess = this.bytes - this.cap;
+    if (excess <= 0) return text;
     let at = 0;
     let drop = 0;
-    while (drop < excess && at < combined.length) {
-      const codePoint = combined.codePointAt(at) ?? 0;
+    while (drop < excess && at < text.length) {
+      const codePoint = text.codePointAt(at) ?? 0;
       drop += utf8Length(codePoint);
       at += codePoint > 0xffff ? 2 : 1;
     }
+    const kept = text.slice(at);
     this.dropped += drop;
     this.droppedCharCount += at;
-    this.text = combined.slice(at);
-    this.bytes = total - drop;
+    this.bytes -= drop;
+    this.chunks = [{ text: kept, bytes: this.bytes }];
+    return kept;
   }
 
-  peek(): string {
-    return this.text;
-  }
-
+  // Characters cut from the head so far; exact once `peek` has cut to the cap.
   droppedChars(): number {
+    this.peek();
     return this.droppedCharCount;
   }
 
   final(): string {
-    if (this.dropped === 0) return this.text;
-    return `[kubic: output truncated — dropped ${this.dropped} leading bytes, kept the last ${this.bytes}]\n${this.text}`;
+    const text = this.peek();
+    if (this.dropped === 0) return text;
+    return `[kubic: output truncated — dropped ${this.dropped} leading bytes, kept the last ${this.bytes}]\n${text}`;
   }
 }
 
@@ -269,6 +305,8 @@ class ShellRun {
   private streamsClosed = false;
   private finishing = false;
   private drainTimer: ReturnType<typeof setTimeout> | undefined;
+  private updateTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastUpdateAt = Number.NEGATIVE_INFINITY;
   private resolveDone: (result: ShellResult) => void = () => undefined;
 
   constructor(child: ChildProcess, options: SpawnOptions, groups: boolean) {
@@ -286,11 +324,11 @@ class ShellRun {
       options.checkpointStore !== undefined;
     child.stdout?.on('data', (d: Buffer) => {
       this.stdoutAcc.push(this.outDec.write(d));
-      this.emit(wantCheckpoint);
+      this.scheduleUpdate(wantCheckpoint);
     });
     child.stderr?.on('data', (d: Buffer) => {
       this.stderrAcc.push(this.errDec.write(d));
-      this.emit(wantCheckpoint);
+      this.scheduleUpdate(wantCheckpoint);
     });
     this.done = new Promise<ShellResult>((resolveDone) => {
       this.resolveDone = resolveDone;
@@ -320,8 +358,24 @@ class ShellRun {
     };
   }
 
+  private scheduleUpdate(checkpoint: boolean): void {
+    const { options } = this;
+    if (this.settled || this.updateTimer !== undefined) return;
+    if (options.onUpdate === undefined && !checkpoint) return;
+    const wait = this.lastUpdateAt + UPDATE_INTERVAL_MS - performance.now();
+    if (wait <= 0) {
+      this.emit(checkpoint);
+      return;
+    }
+    this.updateTimer = setTimeout(() => {
+      this.updateTimer = undefined;
+      if (!this.settled) this.emit(checkpoint);
+    }, wait);
+  }
+
   private emit(checkpoint: boolean): void {
     const { options } = this;
+    this.lastUpdateAt = performance.now();
     options.onUpdate?.(
       this.snapshot(),
       checkpoint ? { checkpoint: true } : undefined,
@@ -433,12 +487,18 @@ class ShellRun {
   // event loop open.
   private settle(result: ShellResult, ran: boolean): void {
     const { options } = this;
+    if (this.updateTimer !== undefined) clearTimeout(this.updateTimer);
     if (options.checkpointKey && options.checkpointStore) {
       options.checkpointStore.recordFinal(options.checkpointKey, {
         ...result,
       });
     }
-    options.onUpdate?.({ ...result }, undefined);
+    // The live streams, not the result's: its truncation header would shift
+    // the positions a reader follows the output by.
+    options.onUpdate?.(
+      { ...result, ...this.snapshot(), exitCode: result.exitCode },
+      undefined,
+    );
     if (ran) this.child.unref();
     this.resolveDone(result);
   }

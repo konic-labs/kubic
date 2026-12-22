@@ -692,6 +692,38 @@ describe('kubicToolsToPiTools on the pi-durable surface', () => {
     expect(api.output).toEqual(['--- stdout ---\nhead-tail', 'tail']);
   });
 
+  it('streams only the new output once the seam trims the head', async () => {
+    // Past the per-stream cap a snapshot keeps its length while its head
+    // moves; `dropped` says how far. Re-sending the retained text per chunk
+    // would cost the whole cap each time.
+    const shell = shellEnv({
+      updates: [
+        { stdout: 'abcdef', stderr: '', exitCode: null },
+        {
+          stdout: 'defghi',
+          stderr: '',
+          exitCode: null,
+          dropped: { stdout: 3, stderr: 0 },
+        },
+        {
+          stdout: 'ghijkl',
+          stderr: '',
+          exitCode: 0,
+          dropped: { stdout: 6, stderr: 0 },
+        },
+      ],
+      result: {
+        exitCode: 0,
+        stdout: 'ghijkl',
+        stderr: '',
+        provenance: new FakeExecutionEnv({}).provenance,
+      },
+    });
+    const api = drive();
+    await run('bash', { command: 'x' }, toolContext({ env: shell.env }), api);
+    expect(api.output).toEqual(['--- stdout ---\nabcdef', 'ghi', 'jkl']);
+  });
+
   it('does not copy a never-replay result into a memo on the lane', async () => {
     const shell = shellEnv({
       result: {

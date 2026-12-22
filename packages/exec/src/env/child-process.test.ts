@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ExecutionEnv, Provenance } from './contracts.js';
+import type { ExecutionEnv, ProcessSnapshot, Provenance } from './contracts.js';
 import { NodeExecutionEnv } from './node-env.js';
 import { MAX_CHILD_OUTPUT_BYTES } from './node-shell.js';
 import { toolSpawnEnv } from './tool-env.js';
@@ -205,6 +205,50 @@ describe('child output caps', () => {
       expect(written.slice(at.dropped, at.end)).toBe(at.text);
       if (i > 0) expect(at.end).toBeGreaterThan(positions[i - 1]?.end ?? 0);
     }
+  });
+
+  // The settled update continues the live stream: a header in it would shift
+  // every position, and a reader would take the kept tail for new output.
+  it('reports the settled update at the same stream position', async () => {
+    const { env } = makeNodeEnv();
+    const updates: ProcessSnapshot[] = [];
+    const handle = env.shell.spawn(
+      process.execPath,
+      ['-e', `process.stdout.write('x'.repeat(900) + 'TAIL')`],
+      {
+        provenance: PROV,
+        maxOutputBytes: 300,
+        onUpdate: (snapshot) => updates.push(snapshot),
+      },
+    );
+    const result = await handle.wait();
+    const settled = updates.at(-1);
+    expect(settled?.exitCode).toBe(0);
+    expect(settled?.dropped).toEqual({ stdout: 604, stderr: 0 });
+    expect(settled?.stdout).toBe(`${'x'.repeat(296)}TAIL`);
+    // The result itself still names the cut.
+    expect(result.stdout).toMatch(/^\[kubic: output truncated/);
+  });
+
+  // A command that prints in many small writes must not cost its reader one
+  // update per write: the first is immediate, the rest share an interval, and
+  // the settled update always carries the end.
+  it('coalesces live updates and loses none of the output', async () => {
+    const { env } = makeNodeEnv();
+    const updates: ProcessSnapshot[] = [];
+    const handle = env.shell.spawn(
+      process.execPath,
+      [
+        '-e',
+        `let i = 0; const t = setInterval(() => { process.stdout.write('line ' + i + '\\n'); if (++i === 150) clearInterval(t); }, 1);`,
+      ],
+      { provenance: PROV, onUpdate: (snapshot) => updates.push(snapshot) },
+    );
+    const result = await handle.wait();
+    expect(updates.length).toBeGreaterThan(1);
+    expect(updates.length).toBeLessThan(75);
+    expect(updates.at(-1)?.stdout).toBe(result.stdout);
+    expect(result.stdout.trimEnd().split('\n')).toHaveLength(150);
   });
 
   it('leaves under-cap output byte-identical with no header', async () => {

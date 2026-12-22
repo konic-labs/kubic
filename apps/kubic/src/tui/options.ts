@@ -44,7 +44,7 @@ export interface TuiRunDeps {
   // are one object created by runTuiCommand: a boot that closed over the deps
   // would never see it, which is exactly the bug the end-to-end test caught
   // (the overlay never appeared, the call was refused with
-  // NO_ANSWER_SURFACE_REASON). The prod boot forwards it to installPolicy;
+  // `noAnswerReason`). The prod boot forwards it to installPolicy;
   // a boot may ignore it (the viewer shell does).
   bootLane: (
     sessionId?: string,

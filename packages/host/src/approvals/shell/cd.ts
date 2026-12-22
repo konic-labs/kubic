@@ -25,6 +25,11 @@ import {
 // never hide a write (the tracked cwd alone let `(cd sub); echo x > ../y`
 // through).
 //
+// One shape is certain, and there the tracked cwd alone decides (settledCd): the
+// command begins with `cd <folder>`, the folder is there, and nothing after it
+// can move the shell again. `cd repo && … > ../answer.txt` is then a write in
+// the workspace.
+//
 // A `cd` is only a cd at a COMMAND START: after `^`, `;`, `&`, `|`, a newline or
 // `(`, then any run of the reserved words that run the next command in the
 // current shell — `if`/`elif`/`then`/`do`/`else`/`while`/`until`, `{`, `!` — and
@@ -39,6 +44,31 @@ const CD_COMMAND =
 
 // `end` is where the cd command's own text stops: a redirect inside it
 // (`cd .. > config.toml`) is applied BEFORE the cd runs.
+const LEADING_CD =
+  /^\s*cd[ \t]+((?:\.\/)?[\w@+][\w.@+-]*(?:\/[\w@+][\w.@+-]*)*\/?)[ \t]*(?:&&|;(?!;)|\n)/;
+// What may move the shell, or run what follows in one that did not move: a
+// word that changes the folder or runs text as commands, and a lone `&`.
+const MAY_MOVE =
+  /(?<![\w./-])(?:cd|pushd|popd|eval|source|\.)(?![\w./-])|(?<![&<>])&(?![&>])/;
+
+/**
+ * The folder a command that begins with `cd <folder>` works in, and how far
+ * into the command that is certain.
+ */
+export function settledCd(
+  command: string,
+): { readonly dir: string; readonly until: number } | undefined {
+  const lead = LEADING_CD.exec(command);
+  // CDPATH can lead a plain `cd <folder>` somewhere else.
+  if (lead === null || process.env.CDPATH) return undefined;
+  const from = lead[0].length;
+  const move = MAY_MOVE.exec(command.slice(from));
+  return {
+    dir: lead[1] ?? '',
+    until: move === null ? command.length : from + move.index,
+  };
+}
+
 interface CdEvent {
   index: number;
   end: number;

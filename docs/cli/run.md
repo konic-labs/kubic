@@ -314,7 +314,12 @@ no TTY to ask on and no approval card (the card is the TUI's): unless an
 `[approvals] broker` answers it or a `--pre-approvals` file grants it (see
 [Headless approvals](enterprise.md#headless-approvals)), a
 challenged call is **refused rather than executed**, and the run ends `approval_denied`
-(exit 4) with the refusal named on the `error:` line. Both labels map to
+(exit 4) with the refusal named on the `error:` line. The system
+prompt of such a run tells the model beforehand which kinds of command are
+refused, less what `autoApprove` and the permission classes allow, and the
+refusal of a call names the rule and what works in its place: files in the
+workspace, temporary ones in
+[`$TMPDIR`](tools.md#temporary-files), plain `rm` for a file of its own. Both labels map to
 exit 4 — the `status` string is the honest half: `approval_denied` for a
 recorded refusal (no installed approval surface, a policy route, a
 decider's no), `approval_timed_out` for a denial whose recorded reason

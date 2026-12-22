@@ -5,7 +5,7 @@ export { redactSecrets };
 
 // Reasons persist into the trajectory, so commands and raw errors are
 // truncated and secret-shaped values redacted before they become blocks.
-export function redactReason(value: string): string {
-  const short = value.length > 200 ? `${value.slice(0, 200)}…` : value;
+export function redactReason(value: string, limit = 200): string {
+  const short = value.length > limit ? `${value.slice(0, limit)}…` : value;
   return redactSecrets(short);
 }

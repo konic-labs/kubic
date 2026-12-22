@@ -1,8 +1,10 @@
 // Literal-pattern detector for destructive shell commands.
 import { isAbsolute, resolve } from 'node:path';
+import { blankText, carriedText } from './carried-text.js';
 import { commandLead, commandWord, MAX_LEAD_WORDS } from './command-words.js';
 import { isInsideRoot } from './confine.js';
 import { infraDestructive } from './infra.js';
+import { belowMade, withKnownPaths } from './known-paths.js';
 
 const SENSITIVE_PATH = /(\.ssh\/|\.gnupg?\/|\/etc\/|passwd$|\.key$|\.pem$)/i;
 
@@ -51,25 +53,66 @@ function executed(
   };
 }
 
+// A word of a command, its quoted runs included; a quote that nothing closes
+// is an ordinary character.
+const SHELL_WORD =
+  /(?:[^\s"'\\]|\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|["'\\])+/g;
+const REDIRECTION = /(?:(?<!\d)\d+|&)?(?:>>?\|?|<)\s*[^\s<>]+/g;
+// `-r`, `-f` in any cluster, and every abbreviation GNU rm takes for
+// `--recursive`, `--force` and `--no-preserve-root`.
+const RM_FORCED = /^-(?:[a-z]*[rf]|-(?:r|f|no-p))/i;
+const HOME_PATH = /^(?:~[\w.-]*|\$HOME|\$\{HOME[^}]*\})(?:\/|$)/;
+
+// `{-rf,a}`, `-{r,f}` and `$'\x2drf'`: the shell makes the option.
+function hidesOption(word: string): boolean {
+  const brace = word.indexOf('{');
+  return (
+    (brace >= 0 &&
+      (/[{,]-/.test(word.slice(brace)) ||
+        /^-[^=]*$/.test(word.slice(0, brace)))) ||
+    /\$'[^']*\\/.test(word)
+  );
+}
+
 // A recursive or forced rm, or one with a target outside the workspace or
-// on a sensitive path. Every target token is inspected — checking only the
+// on a sensitive path; in the session's folder for temporary files a delete
+// is no loss, whatever its options. Every target token is inspected — checking only the
 // first lets `rm notes.txt /etc/passwd` through.
-function rmArgumentsBlocked(args: string, workspace: string): boolean {
-  if (/-[a-zA-Z]*[rf]/i.test(args)) return true;
-  const tokens = args
-    .replace(/-[a-zA-Z]+\s*/g, ' ')
-    .replace(/--\S+\s*/g, ' ')
-    .split(/\s+/)
-    .filter((token) => token !== '');
+function rmArgumentsBlocked(
+  args: string,
+  workspace: string,
+  scratch: string | undefined,
+): boolean {
   const root = resolve(workspace);
-  for (const target of tokens) {
-    const resolved = isAbsolute(target)
+  let options = true;
+  let forced = false;
+  let elsewhere = false;
+  for (const [word] of args.replace(REDIRECTION, ' ').matchAll(SHELL_WORD)) {
+    if (hidesOption(word)) return true;
+    const target = word
+      .replace(/\$(?=['"])/g, '')
+      .replace(/\\([\s\S])|["']/g, '$1');
+    if (options && target.startsWith('-') && target !== '-') {
+      if (target === '--') options = false;
+      else if (RM_FORCED.test(target)) forced = true;
+      continue;
+    }
+    const path = isAbsolute(target)
       ? resolve(target)
       : resolve(workspace, target);
-    if (!isInsideRoot(root, resolved)) return true;
+    if (
+      scratch !== undefined &&
+      isAbsolute(target) &&
+      isInsideRoot(scratch, path)
+    ) {
+      elsewhere ||= belowMade(scratch, path);
+      continue;
+    }
+    elsewhere = true;
+    if (HOME_PATH.test(target) || !isInsideRoot(root, path)) return true;
     if (SENSITIVE_PATH.test(target)) return true;
   }
-  return false;
+  return forced && elsewhere;
 }
 
 // find's -exec family runs a command once per match: an rm there deletes
@@ -87,13 +130,18 @@ function findExecRemoves(args: string): boolean {
 // `rm`/`rmdir` wherever it is the command that runs. Run by xargs or by
 // find's -exec family it is a bulk delete whatever its flags; run directly
 // (behind any wrapper) its flags and targets decide.
-function rmBlocked(command: string, workspace: string): boolean {
+function rmBlocked(
+  command: string,
+  workspace: string,
+  scratch: string | undefined,
+): boolean {
   for (const segment of command.split(COMMAND_BREAK)) {
     const run = executed(segment, 0, false);
     if (run === 'unknown') return true;
     if (run === undefined) continue;
     if (RM_VERBS.has(run.word)) {
-      if (run.bulk || rmArgumentsBlocked(run.rest, workspace)) return true;
+      if (run.bulk || rmArgumentsBlocked(run.rest, workspace, scratch))
+        return true;
     } else if (run.word === 'find' && findExecRemoves(run.rest)) {
       return true;
     }
@@ -242,10 +290,13 @@ function anySegmentDestructive(command: string): boolean {
 }
 
 export function defaultIsDestructive(
-  command: string,
+  typed: string,
   workspace = '/work',
+  scratch?: string,
 ): boolean {
-  if (rmBlocked(command, workspace)) return true;
+  const known = withKnownPaths(typed, scratch);
+  const command = blankText(known, carriedText(known).git);
+  if (rmBlocked(command, workspace, scratch)) return true;
   return (
     WHOLE_COMMAND_PATTERNS.some((pattern) => pattern.test(command)) ||
     anySegmentDestructive(command) ||

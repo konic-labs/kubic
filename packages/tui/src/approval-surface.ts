@@ -2,7 +2,7 @@
 //
 // The host installs the approval ask on the run path
 // (packages/host/src/approvals/install.ts). The headless runner has no TTY, so
-// there it refuses every challenged call with NO_ANSWER_SURFACE_REASON; the TUI
+// there it refuses every challenged call with the reason of `noAnswerReason`; the TUI
 // is the only command with a user attached, so it is the one that collects the
 // verdict. The surface owns:
 //

@@ -48,6 +48,7 @@ import type {
   JournalRetention,
   RunReconciliation,
 } from '@kubic/exec/journal';
+import type { ScratchDir } from '@kubic/exec/scratch';
 import type {
   ApprovalBrokerTarget,
   ApprovalConfig,
@@ -85,6 +86,7 @@ import { bootSessionLane } from './lane.js';
 import { connectBootMcp } from './mcp.js';
 import { resolveBootRole } from './role.js';
 import { bootSandbox } from './sandbox.js';
+import { bootScratch } from './scratch.js';
 
 // Why a boot stopped before the lane ran. Each front end maps these to its
 // own output: an exit code and stderr for `kubic run`, an error the TUI
@@ -301,6 +303,8 @@ export class SessionBoot {
   // The egress proxy the bash tool's network goes through, when the policy
   // mandates one.
   egressProxy: EgressProxy | undefined;
+  // The folder for this session's temporary files, deleted with the boot.
+  scratch: ScratchDir | undefined;
   lane: Lane | undefined;
   // The model the booted lane runs.
   liveModel: { provider: string; id: string } | undefined;
@@ -412,7 +416,10 @@ export class SessionBoot {
     this.role = role;
     const catalog = await assembleBootCatalog(this);
     if (catalog !== undefined) return catalog;
-    const unsandboxed = this.config.env ?? new NodeExecutionEnv(process.cwd());
+    const unsandboxed = bootScratch(
+      this,
+      this.config.env ?? new NodeExecutionEnv(process.cwd()),
+    );
     this.env = unsandboxed;
     await installBootPolicy(this, unsandboxed);
     const proxied = await bootEgressProxy(this, unsandboxed);
@@ -535,6 +542,7 @@ export class SessionBoot {
     }
     for (const connection of this.mcp) connection.close();
     await this.egressProxy?.close().catch(() => undefined);
+    this.scratch?.remove();
     // The harness owns the storage it adopted; closing it first means the
     // handle's release only gives the lock back.
     try {

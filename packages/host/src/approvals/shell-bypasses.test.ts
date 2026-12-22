@@ -452,10 +452,6 @@ describe('the remaining bypasses of the approval surface', () => {
   // reads the command text and cannot follow these.
   it.each([
     [
-      'bash -c hands the cd over as data',
-      "bash -c 'cd .kubic && echo x > config.toml'",
-    ],
-    [
       'a time prefix is not a command start',
       'time cd .kubic && echo x > config.toml',
     ],

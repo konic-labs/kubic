@@ -161,6 +161,19 @@ export function indirectCues(
   ];
 }
 
+// A command handed to another shell: `bash -c '…'`, `sh -lc "…"`, options
+// before the `-c` included.
+const NESTED_SHELL =
+  /(?<![\w.-])(?:ba|da|z|k|a)?sh(?:\s+--?(?!\w*c\s)[\w-]+(?:\s+pipefail)?)*\s+-\w*c\s+(?:'([^']*)'|"((?:[^"\\]|\\[\s\S])*)")/g;
+
+/** The text of every command given to a nested shell, its quotes taken off. */
+export function nestedCommands(command: string): string[] {
+  return [...command.matchAll(NESTED_SHELL)].map(
+    ([, single, double]) =>
+      single ?? (double ?? '').replace(/\\(["\\$`])/g, '$1'),
+  );
+}
+
 // The classifiers anchor on command text (`rm` at a command start), so
 // every wrapper must come off before they see the payload: `$(rm -rf /)`
 // and backtick-wrapped `rm -rf /` classify as `rm -rf /`, and

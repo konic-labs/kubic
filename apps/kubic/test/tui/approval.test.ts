@@ -211,7 +211,7 @@ describe('approval card on the kubic tui path', () => {
     expect(fake.frame).toContain('?1049l');
     // The refusal reason never appeared: the call was really approved, and
     // the tree shows the bash call succeeded.
-    expect(fake.frame).not.toContain('no approval surface is installed');
+    expect(fake.frame).not.toContain('nobody can give one in this run');
     expect(lines.join('\n')).toMatch(/✓ bash rm -rf \/tmp\/x \d+ms/);
   });
 

@@ -18,10 +18,12 @@ import { resolveRoleThinking } from '../config/model-selection.js';
 import { toolHooksFor } from './admin-hooks.js';
 import type { BootRefusal, SessionBoot } from './bootstrap.js';
 import { mcpExternalTools } from './mcp.js';
+import { SCRATCH_SECTION } from './scratch.js';
 
-// The lane's appended prompt sections: the `[agent] systemPromptFile` text
-// first (the user's own instructions), the project's AGENTS.md files second,
-// the skills block last (discovered context). Undefined when none is set, so
+// The lane's appended prompt sections: what holds for this session (its folder
+// for temporary files) first, then the `[agent] systemPromptFile` text (the
+// user's own instructions), the project's AGENTS.md files, and the skills
+// block last (discovered context). Undefined when none is set, so
 // the lane assembles its prompt unchanged — the cache-stable prefix is never
 // rewritten by an empty composition.
 /** @internal */
@@ -29,8 +31,10 @@ export function composePromptSections(
   systemPromptSection: string | undefined,
   instructionsBlock: string | undefined,
   skillsBlock: string | undefined,
+  session: readonly string[] = [],
 ): string[] | undefined {
   const sections = [
+    ...session,
     ...(systemPromptSection === undefined ? [] : [systemPromptSection]),
     ...(instructionsBlock === undefined ? [] : [instructionsBlock]),
     ...(skillsBlock === undefined ? [] : [skillsBlock]),
@@ -128,6 +132,10 @@ export async function bootSessionLane(
     config.systemPromptSection,
     boot.instructions?.block,
     skills?.block,
+    [
+      ...(boot.scratch === undefined ? [] : [SCRATCH_SECTION]),
+      ...(installed.unattended === undefined ? [] : [installed.unattended]),
+    ],
   );
   const contributions = [...installed.contributions];
   const toolHooks = toolHooksFor(config.hooks, {

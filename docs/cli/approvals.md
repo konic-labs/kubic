@@ -176,7 +176,7 @@ An access to a listed credential location, under the effective `credentials` cla
 
 ### `destructive-shell`
 
-The destructive matcher (`rm -rf`, `mkfs`, `dd of=/dev/…`, `shred`, `git clean -f`, `chmod/chown -R`, force pushes — `git push --force`/`-f`/`--force-with-lease`/`--force-if-includes`/`+refspec` — `find … -delete`, `git reset --hard`, an amended commit — `git commit --amend`, and the `git_commit` tool with `amend` — `git checkout -- <path>`/`.`/`-f`, and `git restore` of the working tree; a staged-only `git restore --staged` is not destructive, and a merge — `git merge` or the `git_merge` tool — is a workspace write the journal records). History and refs the journal never sees, because its sweep skips `.git/`: a forced branch delete or move (`git branch -D`, `--delete --force`, `-f`), a dropped or cleared stash, `git reflog expire`/`delete`, `git gc --prune`, `git prune`, `git update-ref -d`, `git tag -d`, `git filter-branch`/`filter-repo`, a rebase (not `--abort`, `--continue`, `--skip` or `--quit`), a reset to another commit (`--soft`, `--mixed`, `--keep`, `--merge`, `HEAD~n`, a commit id), `git checkout -B`, `git switch -C`/`--discard-changes`/`-f` and `git worktree remove`. Teardown the journal cannot restore: `terraform`/`tofu destroy` (and `apply -destroy`, `state rm`, `workspace delete`), `pulumi destroy`, `helm uninstall`, `aws … delete-*`/`terminate-*`/`s3 rm`/`s3 rb`, `gsutil rm`/`rb`, `gcloud … delete`, `az … delete`, `gh … delete`, a container prune or `volume rm`, `npm unpublish`, `dropdb`, `crontab -r`, and SQL that drops, truncates or deletes data (`DROP TABLE`, `TRUNCATE`, `DELETE FROM`, `FLUSHALL`, …) in a command that runs a database client, here-documents included. The quiet forms stay quiet: `git branch -d`, `git stash list`/`pop`, bare `git reset`, `git reset -- <path>`, `git rebase --abort`. including a destructive verb unwrapped through `$(…)` (nested substitutions included), backticks, or after `eval`. `rm`/`rmdir` counts wherever it is the command that runs: at a command start or after `then`, `do`, `else`, `{`, `!` or a subshell `(`; behind `sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `time`, `nohup`, `command`, `builtin`, `exec`, `stdbuf` or a `NAME=value` assignment; spelled `\rm`, `'rm'` or `/bin/rm`. It raises when it is recursive or forced, or names a target outside the workspace or on a sensitive path; run by `xargs` or by `find -exec`/`-execdir`/`-ok`/`-okdir` it is a bulk delete and raises whatever its flags. Stated misses: a delete inside a string another interpreter runs (`bash -c 'rm …'`, `python3 -c`, `node -e`).
+The destructive matcher (`rm -rf`, `mkfs`, `dd of=/dev/…`, `shred`, `git clean -f`, `chmod/chown -R`, force pushes — `git push --force`/`-f`/`--force-with-lease`/`--force-if-includes`/`+refspec` — `find … -delete`, `git reset --hard`, an amended commit — `git commit --amend`, and the `git_commit` tool with `amend` — `git checkout -- <path>`/`.`/`-f`, and `git restore` of the working tree; a staged-only `git restore --staged` is not destructive, and a merge — `git merge` or the `git_merge` tool — is a workspace write the journal records). History and refs the journal never sees, because its sweep skips `.git/`: a forced branch delete or move (`git branch -D`, `--delete --force`, `-f`), a dropped or cleared stash, `git reflog expire`/`delete`, `git gc --prune`, `git prune`, `git update-ref -d`, `git tag -d`, `git filter-branch`/`filter-repo`, a rebase (not `--abort`, `--continue`, `--skip` or `--quit`), a reset to another commit (`--soft`, `--mixed`, `--keep`, `--merge`, `HEAD~n`, a commit id), `git checkout -B`, `git switch -C`/`--discard-changes`/`-f` and `git worktree remove`. Teardown the journal cannot restore: `terraform`/`tofu destroy` (and `apply -destroy`, `state rm`, `workspace delete`), `pulumi destroy`, `helm uninstall`, `aws … delete-*`/`terminate-*`/`s3 rm`/`s3 rb`, `gsutil rm`/`rb`, `gcloud … delete`, `az … delete`, `gh … delete`, a container prune or `volume rm`, `npm unpublish`, `dropdb`, `crontab -r`, and SQL that drops, truncates or deletes data (`DROP TABLE`, `TRUNCATE`, `DELETE FROM`, `FLUSHALL`, …) in a command that runs a database client, here-documents included. The quiet forms stay quiet: `git branch -d`, `git stash list`/`pop`, bare `git reset`, `git reset -- <path>`, `git rebase --abort`. including a destructive verb unwrapped through `$(…)` (nested substitutions included), backticks, or after `eval`. `rm`/`rmdir` counts wherever it is the command that runs: at a command start or after `then`, `do`, `else`, `{`, `!` or a subshell `(`; behind `sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `time`, `nohup`, `command`, `builtin`, `exec`, `stdbuf` or a `NAME=value` assignment; spelled `\rm`, `'rm'` or `/bin/rm`. It raises when it is recursive or forced, or names a target outside the workspace, in the home directory (`~/…`, `$HOME/…`) or on a sensitive path; the words are read as the shell reads them, so `"/usr/local/x"` is outside and `my-file.txt` has no options; run by `xargs` or by `find -exec`/`-execdir`/`-ok`/`-okdir` it is a bulk delete and raises whatever its flags. Stated misses: a delete inside a string another interpreter runs (`bash -c 'rm …'`, `python3 -c`, `node -e`).
 
 ### `install`
 
@@ -188,7 +188,7 @@ Changes to running infrastructure: `kubectl apply/create/delete/rollout/patch/re
 
 ### `outside-write`
 
-A write outside the workspace in bash: any redirect target (`>`, `>>`, `2>`, `&>`, `&>>`, `>|`, `>& file` — every one in the command, not only the first), and the paths the shell writers name (listed below, under the heuristics). A delete outside the workspace (`rm`, `rmdir`, `find -delete`) raises `destructive-shell` instead. The `write` and `edit` tools never write outside the workspace: such a path is refused by name before any ask — with approvals off and `autoApprove` too — so no card offers an allow the call could not honour, and a change outside the workspace goes through bash. A `write`/`edit` path under `~/.kubic` still raises `outside-write` when the workspace is the home directory.
+A write outside the workspace in bash: any redirect target (`>`, `>>`, `2>`, `&>`, `&>>`, `>|`, `>& file` — every one in the command, not only the first), and the paths the shell writers name (listed below, under the heuristics). A delete outside the workspace (`rm`, `rmdir`, `find -delete`) raises `destructive-shell` instead. The session's folder for temporary files does not raise: `$TMPDIR/…`, and what `t=$(mktemp)` or `t=$(mktemp -d)` made (see [temporary files](tools.md#temporary-files)); a delete there does not raise `destructive-shell` either, except a recursive one below a `mktemp` variable, which would start at the root if `mktemp` had failed. A path in `/tmp` itself does raise. The `write` and `edit` tools never write outside the workspace: such a path is refused by name before any ask — with approvals off and `autoApprove` too — so no card offers an allow the call could not honour, and a change outside the workspace goes through bash. A `write`/`edit` path under `~/.kubic` still raises `outside-write` when the workspace is the home directory.
 
 ### `privilege-escalation`
 
@@ -208,7 +208,9 @@ documented heuristics:
   (a CRLF line ending included), so each line of a multi-line script is its
   own command: `echo hi` with `rm -rf /` on the next line raises
   destructive-shell, and `cp a /etc/b` with `echo done` on the next line
-  raises outside-write.
+  raises outside-write. A line that ends in a backslash goes on with the
+  next one, and `2>&1` ends nothing: the command is judged as typed and once
+  more with both taken out, and what either shows is asked about.
 - **Shell writers** — what these commands write is read from their
   arguments, for the command a segment runs: past reserved words,
   `NAME=value` assignments and the wrappers listed under `destructive-shell`
@@ -244,8 +246,7 @@ documented heuristics:
   `/work)` and still raises outside-write. The outside check itself stays
   path-boundary aware (`/work-evil` is not `/work`). Stated misses: paths
   that come from input (`xargs`, a file list, a variable), a writer run by an
-  interpreter (`bash -c 'touch …'`, `python3 -c`), and a write through a
-  symlink.
+  interpreter (`python3 -c`, `node -e`), and a write through a symlink.
 - **Every redirect** — each redirect operator in the command is checked,
   within one segment and across `;`, `&&`, `||`, `|` and newlines, so
   `echo a > notes.txt && echo b > /etc/cron.d/x` raises outside-write.
@@ -275,16 +276,42 @@ documented heuristics:
   target is outside if it is outside as TYPED (against the workspace) or as
   resolved against the tracked directory. A subshell `(cd /etc); echo x > y`, a
   conditional `false && cd sub; echo x > ../y` or a `cd` quoted into an
-  argument therefore over-trigger — they can never hide a write (a real `cd
-  sub && echo x > ../y` over-triggers too). A redirect on the `cd` itself
+  argument therefore over-trigger — they can never hide a write. A redirect on
+  the `cd` itself
   applies before it runs. A tracked directory longer than 1 KiB is treated as
-  unknown. A
-  `$VAR` in the middle of a target (`out/$f.log`) is not expanded and is
+  unknown. A variable the command sets once, before its first use and in a
+  step nothing skips, to one plain path (`t=.check; cp a "$t/a"`) or to one
+  right below `$TMPDIR` is read as that path. Text in quotes, a comment or a
+  here-document that looks like such a step sets nothing. A brace list is read
+  as each path it stands for (`touch {a,/etc/x}` raises, `mkdir src/{a,b}`
+  does not). The variable of a loop over plain names or globs below the
+  current folder (`for f in src/*.js; do sed -i … "$f"; done`) is read as one of
+  them, inside the loop. The files a plain listing finds below such folders
+  (`sed -i … $(grep -rl old src)`, also with `find`, `rg -l` and
+  `git ls-files`) count as those folders, unless the command also deletes or
+  moves something. A `$VAR` in the middle of a target (`out/$f.log`) is not expanded and is
   checked as written. Any target under `~/.kubic` (session state,
   `posture.json`, `approvals.json`) — including a `write`/`edit` path —
   raises outside-write even when the workspace is the home directory.
   Tool paths are not shell-expanded: the `write` tool takes `~/.bashrc`
   literally, as a workspace file.
+  One shape is certain, and there only the place the write lands counts: the
+  command begins with `cd <folder>`, the folder is in the workspace with no
+  link on the way, and nothing before the write can move the shell again.
+  `cd repo && node a.js > ../out.txt` raises nothing.
+- **Text that no shell reads.** The message of `git commit`, `tag`, `merge`,
+  `stash` and `notes` (`-m`, or `-F -` with a here-document), what `git log`,
+  `show`, `shortlog` and `rev-list` search for (`--grep`, `-S`, `-G`) are left
+  out before any detector looks: `git commit -m "fix: restore the total"`
+  raises nothing. Program text is left out of the write checks: what follows
+  `node -e`, `python3 -c` or `perl -e`, and the here-document of an
+  interpreter, `cat` or `tee`, so `x => /a/` names no file. Text that runs
+  shell commands (`os.system`, `subprocess`, `child_process`, backticks in
+  Perl and Ruby) or that is a shell script (a `.sh` file, a `sh` first line, a
+  file the command makes executable) is judged as written. The words follow
+  the shell's quoting; a command with quoting the scan does not model, a
+  substitution in the text, or a way to hand it to a shell (`| sh`, `eval`,
+  `<(…)`) is judged as written.
 - **Control-plane targets** (`kubic-state-write`) — the same
   target scan feeds the control-plane guard, with these additions. Every
   target is classified TWICE and either candidate being control-plane counts:
@@ -301,16 +328,19 @@ documented heuristics:
   workspace's own, fail-closed. Inner quotes and backslash escapes are removed
   before matching (`".kubic"/roles/r.md`, `.k"ub"ic/…`, `\.kubic/…`), and `$HOME`,
   `${HOME}` and `${HOME:-…}` expand like `~` (`$HOMEDIR` and `~user` do not).
+  The quoted arguments of `grep`, `egrep`, `fgrep` and `rg` are text to look for
+  (`grep '=> .*' a.js`), not targets, unless the command holds something that
+  could run them (a nested shell, `eval`, a substitution, a function, an alias).
   Operands of `rm` and `mv` count as writes: `rm .kubic/journal/index.jsonl`
   is refused outright, `rm .kubic/roles/r.md` asks. A glob or brace list that
   COULD expand into `.kubic/journal`, `audit`, `sessions`, `config.toml` or
   `roles` — or into the state directory itself — is refused, not just asked
   (`rm .kubic/journa?/*`, `rm -rf .kubic/*`, `rm .kub*`, `rm .kubic/{journal,x}/y`);
   it is deliberately conservative (a leading `*` may match a dotfile, and a
-  brace list past 32 expansions that names `.kubic` is refused). Still
-  misses, by design: a path built from a variable set elsewhere (`D=.kubic; echo
-  x > $D/roles/r.md`), a script file, an interpreter (`bash -c 'cd
-  .kubic && …'`), `time cd`, `eval cd`, a subshell `cd` that undoes an earlier
+  brace list past 32 expansions that names `.kubic` is refused). A variable the
+  command sets to a plain path is followed (`D=.kubic; echo x > $D/roles/r.md`
+  asks). Still misses, by design: a variable set elsewhere, a script file, an interpreter (`python3 -c`, `node -e`),
+  `time cd`, `eval cd`, a subshell `cd` that undoes an earlier
   one (`cd .kubic; (cd ..); echo x > config.toml`), a symlink, and a `cd` chain
   that started from an unknown place before reaching `.kubic` (`cd $X && cd
   .kubic && echo x > config.toml`).
@@ -367,9 +397,9 @@ documented heuristics:
 ### What it does not catch
 
 These are documented gaps, not silently handled:
-interpreter-based verbs (`bash -c "rm -rf …"`, `python3 -c`, `node -e` —
-the command is data to the literal patterns; a `git push` inside `bash -c '…'`
-is the one exception, caught because a quote is a boundary for the `git` word), network use through
+interpreter-based verbs (`python3 -c`, `node -e`: the program is data to the
+literal patterns; a command quoted after `bash -c`, `sh -lc` and the like is
+judged like one typed directly), network use through
 an interpreter (`python -c`, `node -e`), a script or a tool the `network` row
 does not list, substitution nesting past ~2× the depth cap,
 quoted or backslash-obfuscated verbs the literal patterns cannot see,

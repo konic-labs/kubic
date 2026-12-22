@@ -3,6 +3,8 @@ import type { NetworkLevel, ShellLevel } from '../../permissions.js';
 
 export interface PolicyInterceptorOptions {
   workspace: string;
+  // The session's folder for temporary files: a delete in it is no loss.
+  scratch?: string;
   shell?: ShellLevel;
   network?: NetworkLevel;
   // Read-only confinement exception: the directories (or files) named to the

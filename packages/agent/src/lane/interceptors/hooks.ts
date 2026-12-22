@@ -21,9 +21,13 @@ import type { PolicyInterceptorOptions, ToolHookCalls } from './types.js';
 
 // A pi-durable block verdict: the harness turns the string into the error
 // result the model sees (`Tool call blocked: …`).
-function block(reason: string): { block: string } {
-  return { block: redactReason(reason) };
+function block(reason: string, limit?: number): { block: string } {
+  return { block: redactReason(reason, limit) };
 }
+
+// A verdict's reason is written for the model to read: the user's comment, or
+// the way to go on. The approval layer bounds a comment below this.
+const VERDICT_MAX_CHARS = 1000;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -271,7 +275,7 @@ function approvalHook(
             ? undefined
             : { arguments: verdict.arguments as Record<string, JsonValue> };
         }
-        return block(`not approved: ${verdict.reason}`);
+        return block(`not approved: ${verdict.reason}`, VERDICT_MAX_CHARS);
       }),
     // An edited call's result opens with what actually ran.
     afterTool: (call, result): ToolExecutionResult | undefined => {
@@ -299,7 +303,10 @@ function shellGuardHook(
   options: PolicyInterceptorOptions,
   stands: StandDowns,
 ): HookRegistration {
-  const isDestructive = options.isDestructive ?? defaultIsDestructive;
+  const isDestructive =
+    options.isDestructive ??
+    ((command: string, workspace: string) =>
+      defaultIsDestructive(command, workspace, options.scratch));
   return hook(ToolTask, {
     beforeTool: (call) =>
       failClosed(() => {

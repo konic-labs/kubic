@@ -16,10 +16,7 @@ export {
 } from './full-access.js';
 export { installPolicy } from './install.js';
 export type { ApprovalConfig, InstalledPolicy } from './installed-policy.js';
-export {
-  installedPolicyPosture,
-  /** @internal */ NO_ANSWER_SURFACE_REASON,
-} from './installed-policy.js';
+export { installedPolicyPosture } from './installed-policy.js';
 export type { ApprovalVerdict } from './policy.js';
 export {
   alwaysAskAutoApprove,
@@ -45,3 +42,4 @@ export {
   /** @internal */ detectTriggers,
   /** @internal */ triggerContextFor,
 } from './triggers.js';
+export { /** @internal */ noAnswerReason } from './unattended.js';

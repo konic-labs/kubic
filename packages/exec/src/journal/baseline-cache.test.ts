@@ -17,9 +17,9 @@ function countingBridge(): { bridge: FileBridge; reads: string[] } {
   const reads: string[] = [];
   const bridge: FileBridge = {
     ...base,
-    readTextFile: (path) => {
+    readBinaryFile: (path) => {
       reads.push(path);
-      return base.readTextFile(path);
+      return base.readBinaryFile(path);
     },
     readFileRange: (path, start, end) => {
       reads.push(path);

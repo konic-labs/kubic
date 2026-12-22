@@ -181,6 +181,9 @@ export function tuiBootOptions(
       ? {}
       : { toolSelection: flags.tools }),
     ...(flags?.noTools === true ? { noTools: true } : {}),
+    ...(flags?.onSlowStart === undefined
+      ? {}
+      : { onSlowStart: flags.onSlowStart }),
   };
 }
 

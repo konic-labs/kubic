@@ -220,6 +220,8 @@ export interface SessionBootSinks {
   skillsLog: (line: string) => void;
   // A cut or skipped AGENTS.md.
   instructionsNotice?: (line: string) => void;
+  // The first walk of the workspace takes a while.
+  slowStart?: (line: string) => void;
   // A tool result the data policy redacted before the model read it.
   dlpNotice?: (line: string) => void;
 }

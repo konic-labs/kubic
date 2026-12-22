@@ -190,7 +190,12 @@ async function bootFirstLane(
 ): Promise<{ boot: TuiLaneBoot } | { refused: CommandResult }> {
   const report = deps.err ?? deps.out;
   try {
-    return { boot: await deps.bootLane(sessionId, surface.seat, flags) };
+    return {
+      boot: await deps.bootLane(sessionId, surface.seat, {
+        ...flags,
+        onSlowStart: report,
+      }),
+    };
   } catch (error) {
     // No provider has a key — the first screen's
     // no-key block, printed to the terminal (no alt screen was entered, so

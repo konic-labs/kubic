@@ -18,7 +18,9 @@
 import type { BridgeFileInfo, FileBridge } from '../file-bridge.js';
 import { createNodeFileBridge } from '../file-bridge.js';
 
-const CACHE_VERSION = 1;
+// Raised when the digest of a file changes meaning, so an older cache is not
+// compared with it.
+const CACHE_VERSION = 2;
 
 // Coarse file systems keep 1–2 s timestamps: a file touched this close to
 // the walk that hashed it is racy.

@@ -58,6 +58,11 @@ export interface RunReconciliationOptions {
    * The headless runner routes this to its debug channel.
    */
   onNotice?: (detail: string) => void;
+  /**
+   * Called once when the first walk has taken a second, before it goes on. The
+   * walks of later turns do not call it.
+   */
+  onSlowStart?: () => void;
   /** Clock seam for deterministic entry timestamps. */
   now?: () => number;
   /**
@@ -156,7 +161,14 @@ export function beginReconciliation(
   // state to entries this run appended — a resumed session shares the
   // journal with every earlier run.
   let runStart = journalRunStart(options.store);
-  let baseline = cached(() => captureBaseline(options.root, baselineOptions));
+  let baseline = cached(() =>
+    captureBaseline(options.root, {
+      ...baselineOptions,
+      ...(options.onSlowStart === undefined
+        ? {}
+        : { onSlow: options.onSlowStart }),
+    }),
+  );
   saveBaseline(dir, options.runId, baseline);
   // Index blob OIDs for the files clean at boot — the sweep's
   // pre-images for bash-made changes. Fail-open (null outside git repos),

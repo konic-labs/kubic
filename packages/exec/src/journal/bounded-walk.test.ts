@@ -3,12 +3,11 @@
 // Baseline capture and the end-of-run sweep hash every in-scope regular file.
 // Reading whole files made a 256MB artifact cost a 256MB boot spike, measured
 // (file=256MB → heapDelta=256.1MB). The walk streams in
-// chunks, and the load-bearing property is that the digest is UNCHANGED: the
-// baseline is compared against digests written by older versions, so a changed
-// digest would read as "every file changed" and rewrite journal history.
+// chunks and hashes the bytes: the digest equals the one a tool journals for
+// text it wrote, and two files that differ in any byte have two digests.
 
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -39,11 +38,9 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true });
 });
 
-/** The pre digest: whole-file read, utf8 round-trip, hashed as a string. */
-function legacyHash(bridge: FileBridge, path: string): string {
-  return createHash('sha256')
-    .update(bridge.readTextFile(path), 'utf8')
-    .digest('hex');
+/** The digest of a file read whole. */
+function wholeHash(path: string): string {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
 /** Records the largest single read the walk asks for. */
@@ -64,6 +61,11 @@ function spyReads(): {
       const text = inner.readTextFile(path);
       counted(Buffer.byteLength(text, 'utf8'));
       return text;
+    },
+    readBinaryFile: (path: string): Uint8Array => {
+      const bytes = inner.readBinaryFile(path);
+      counted(bytes.length);
+      return bytes;
     },
     readFileRange: (path: string, start: number, end: number): Uint8Array => {
       const bytes = inner.readFileRange?.(path, start, end);
@@ -97,85 +99,34 @@ describe('bounded baseline hashing', () => {
     expect(spy.maxRead).toBeLessThanOrEqual(HASH_CHUNK_BYTES);
   });
 
-  it('keeps the digest byte-identical for a multi-byte character straddling a chunk boundary', () => {
-    // The 'é' is two bytes and begins exactly at the chunk boundary, so a
-    // naive per-chunk utf8 decode would turn it into a replacement character.
-    const root = tmpFile(
-      'straddle.txt',
-      `${'a'.repeat(HASH_CHUNK_BYTES - 1)}é${'z'.repeat(1024)}`,
-    );
-    const bridge = createNodeFileBridge('/');
-    const baseline = captureBaseline(root, { bridge });
-    expect(baseline['straddle.txt']).toBe(
-      legacyHash(bridge, join(root, 'straddle.txt')),
-    );
-  });
+  it.each([
+    ['a small file', 16],
+    ['a file of several chunks', HASH_CHUNK_BYTES + 4096],
+  ])('sees a change of bytes that are not text in %s', (_name, size) => {
+    // Decoded as text, both files read the same: each byte that is not valid
+    // UTF-8 becomes the one replacement character.
+    const bytes = new Uint8Array(size).fill(0x61);
+    bytes[8] = 0xff;
+    const root = tmpFile('photo.raw', bytes);
+    const before = captureBaseline(root);
+    bytes[8] = 0xfe;
+    writeFileSync(join(root, 'photo.raw'), bytes);
+    const after = captureBaseline(root);
+    expect(after['photo.raw']).not.toBe(before['photo.raw']);
+    expect(after['photo.raw']).toBe(wholeHash(join(root, 'photo.raw')));
 
-  it('keeps the digest byte-identical for content that is not valid UTF-8', () => {
-    // A byte-hashing implementation would differ here: the legacy digest is
-    // over the utf8 round-trip, where invalid sequences collapse to U+FFFD.
-    const bytes = new Uint8Array(HASH_CHUNK_BYTES + 4096);
-    bytes.fill(0x61);
-    bytes[HASH_CHUNK_BYTES - 1] = 0xff;
-    bytes[HASH_CHUNK_BYTES] = 0xfe;
-    const root = tmpFile('binary.bin', bytes);
-    const bridge = createNodeFileBridge('/');
-    const baseline = captureBaseline(root, { bridge });
-    expect(baseline['binary.bin']).toBe(
-      legacyHash(bridge, join(root, 'binary.bin')),
-    );
+    const store = new FileJournalStore(join(root, 'sessions'));
+    expect(reconcile(store, before, root, CTX)).toBe(1);
+    expect(store.entries()[0]).toMatchObject({
+      path: 'photo.raw',
+      op: 'write',
+    });
   });
 
   it('ships a bridge that can read a range: the bound depends on it', () => {
     // Without this the walk silently falls back to whole-file reads, which is
     // the defect — so the contract is pinned rather than assumed.
     expect(typeof createNodeFileBridge('/').readFileRange).toBe('function');
-  });
-
-  it('keeps the digest byte-identical when the file starts with a UTF-8 BOM', () => {
-    // `TextDecoder('utf-8')` STRIPS a leading BOM
-    // while `readFileSync(path, 'utf8')` keeps it as U+FEFF, so a BOM-prefixed
-    // file above the chunk size must hash the same as a whole-file read, or every
-    // file reads as changed and the journal history is rewritten. A BOM-prefixed
-    // CSV/JSON export is all it takes.
-    const body = 'a'.repeat(HASH_CHUNK_BYTES * 2);
-    const root = tmpFile('bom.csv', `\uFEFF${body}`);
-    const bridge = createNodeFileBridge('/');
-    const baseline = captureBaseline(root, { bridge });
-    expect(baseline['bom.csv']).toBe(legacyHash(bridge, join(root, 'bom.csv')));
-  });
-
-  it('does not treat crossing the chunk threshold as a change for a BOM file', () => {
-    // Same leading bytes, one below and one above the chunk: both must hash
-    // like the legacy whole-file read, so a file that merely grew past the
-    // window is indistinguishable from itself.
-    const below = tmpFile('below.csv', `\uFEFF${'a'.repeat(1024)}`);
-    const above = tmpFile(
-      'above.csv',
-      `\uFEFF${'a'.repeat(HASH_CHUNK_BYTES + 1024)}`,
-    );
-    const bridge = createNodeFileBridge('/');
-    const baseline = captureBaseline(below, { bridge });
-    const streamed = captureBaseline(above, { bridge })['above.csv'];
-    expect(baseline['below.csv']).toBe(
-      legacyHash(bridge, join(below, 'below.csv')),
-    );
-    expect(streamed).toBe(legacyHash(bridge, join(above, 'above.csv')));
-  });
-
-  it('flushes a truncated multi-byte sequence at EOF like the whole-file read', () => {
-    // A sequence cut off at exact EOF: the streaming decoder holds the bytes
-    // back, and only the final flush (`decoder.decode()`) emits U+FFFD.
-    const bytes = new Uint8Array(HASH_CHUNK_BYTES + 8);
-    bytes.fill(0x61);
-    // A 3-byte character truncated to its first byte at the very end.
-    bytes[HASH_CHUNK_BYTES + 7] = 0xe2;
-    const root = tmpFile('truncated-eof.bin', bytes);
-    const bridge = createNodeFileBridge('/');
-    const baseline = captureBaseline(root, { bridge });
-    expect(baseline['truncated-eof.bin']).toBe(
-      legacyHash(bridge, join(root, 'truncated-eof.bin')),
-    );
   });
 
   it('hashes only what was read when the file shrinks mid-hash', () => {
@@ -235,9 +186,7 @@ describe('bounded baseline hashing', () => {
       onNotice: (detail) => notices.push(detail),
     });
     // Hashed anyway (a skipped file would hide real changes)...
-    expect(baseline['sparse.bin']).toBe(
-      legacyHash(inner, join(root, 'sparse.bin')),
-    );
+    expect(baseline['sparse.bin']).toBe(wholeHash(join(root, 'sparse.bin')));
     // ...and named exactly once, with its apparent size.
     expect(notices).toEqual([
       `hashing a very large file: sparse.bin (${HASH_NOTICE_BYTES + 1} bytes) — boot reads its full apparent size`,
@@ -267,7 +216,7 @@ describe('bounded baseline hashing', () => {
       onNotice: (detail) => notices.push(detail),
     });
     // Still correct — just unbounded and now visible.
-    expect(baseline['big.txt']).toBe(legacyHash(inner, join(root, 'big.txt')));
+    expect(baseline['big.txt']).toBe(wholeHash(join(root, 'big.txt')));
     expect(notices.length).toBe(1);
     expect(notices[0]).toMatch(/bounded hashing unavailable/);
     expect(notices[0]).toContain('big.txt');
@@ -282,9 +231,9 @@ describe('bounded baseline hashing', () => {
     const reads: string[] = [];
     const spy: FileBridge = {
       ...inner,
-      readTextFile: (path: string): string => {
+      readFileRange: (path: string, start: number, end: number) => {
         reads.push(path);
-        return inner.readTextFile(path);
+        return inner.readFileRange?.(path, start, end) ?? new Uint8Array();
       },
     };
     const store = new FileJournalStore(join(root, 'sessions'));
@@ -301,18 +250,14 @@ describe('bounded baseline hashing', () => {
     expect(reads.some((path) => path.endsWith('changed.txt'))).toBe(true);
   });
 
-  it('appends nothing when sweeping over a journal hashed by the legacy digest', () => {
-    // Compatibility: the walk must agree with a journal written by the legacy
-    // digest. That digest is computed the legacy way and planted as the
-    // baseline; if the walk disagreed by one byte, the sweep would report
-    // every large file as changed and rewrite journal history.
-    const root = tmpFile('legacy.txt', 'a'.repeat(HASH_CHUNK_BYTES * 2));
-    const bridge = createNodeFileBridge('/');
-    const abs = join(root, 'legacy.txt');
-    const planted: Baseline = { 'legacy.txt': legacyHash(bridge, abs) };
+  it('appends nothing for a file whose digest is the one of its text', () => {
+    // A tool journals the digest of the text it wrote; the walk must agree,
+    // also with a byte order mark and with a character on a chunk boundary.
+    const text = `\uFEFF${'é'.repeat(HASH_CHUNK_BYTES)}`;
+    const root = tmpFile('notes.txt', text);
     const store = new FileJournalStore(join(root, 'sessions'));
-    const added = reconcile(store, planted, root, CTX, { bridge });
-    expect(added).toBe(0);
+    const planted: Baseline = { 'notes.txt': sha256Hex(text) };
+    expect(reconcile(store, planted, root, CTX)).toBe(0);
     expect(store.entries()).toHaveLength(0);
   });
 });

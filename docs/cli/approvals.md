@@ -208,7 +208,9 @@ documented heuristics:
   (a CRLF line ending included), so each line of a multi-line script is its
   own command: `echo hi` with `rm -rf /` on the next line raises
   destructive-shell, and `cp a /etc/b` with `echo done` on the next line
-  raises outside-write.
+  raises outside-write. A line that ends in a backslash goes on with the
+  next one, and `2>&1` ends nothing: the command is judged as typed and once
+  more with both taken out, and what either shows is asked about.
 - **Shell writers** — what these commands write is read from their
   arguments, for the command a segment runs: past reserved words,
   `NAME=value` assignments and the wrappers listed under `destructive-shell`

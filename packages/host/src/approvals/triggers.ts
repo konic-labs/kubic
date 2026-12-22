@@ -42,6 +42,7 @@ import {
   targetToken,
   unwrapIndirection,
 } from './shell/lexer.js';
+import { onOneLine } from './shell/one-line.js';
 import { shellWrites } from './shell/write-commands.js';
 
 // Trigger detection. Predicates are injected so this module stays
@@ -188,6 +189,21 @@ const READ_FILTER_ARGS: ReadonlySet<string> = new Set([
 ]);
 
 export function detectTriggers(
+  toolName: string,
+  args: Record<string, unknown>,
+  ctx: TriggerContext,
+): Capability[] {
+  const found = triggersIn(toolName, args, ctx);
+  if (toolName !== 'bash' || typeof args.command !== 'string') return found;
+  // Either text can hide what the other shows, so both are judged.
+  const command = onOneLine(args.command);
+  if (command === args.command) return found;
+  return [
+    ...new Set([...found, ...triggersIn(toolName, { ...args, command }, ctx)]),
+  ];
+}
+
+function triggersIn(
   toolName: string,
   args: Record<string, unknown>,
   ctx: TriggerContext,

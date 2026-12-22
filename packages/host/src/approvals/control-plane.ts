@@ -15,6 +15,7 @@ import {
   stripQuotes,
   TEE_TARGET,
 } from './shell/lexer.js';
+import { onOneLine } from './shell/one-line.js';
 import { maskSearchPatterns } from './shell/search-patterns.js';
 import { shellWrites } from './shell/write-commands.js';
 
@@ -190,14 +191,7 @@ function bashWriteTargets(
   workspace: string,
   home: string,
 ): string[] {
-  // `2>&1` names no file, and its `&` would end the command for the scans.
-  const joined = typed.replace(/\\([\s\S])/g, (run, next: string) =>
-    next === '\n' ? '' : run,
-  );
-  const command = maskSearchPatterns(joined).replace(
-    /\d*[<>]&(?:\d+|-)(?![\w./-])/g,
-    (run) => ' '.repeat(run.length),
-  );
+  const command = maskSearchPatterns(onOneLine(typed));
   const found: Array<{ raw: string; index: number }> = [];
   for (const match of command.matchAll(ALL_REDIRECT_TARGETS)) {
     const raw = match[2] ?? '';

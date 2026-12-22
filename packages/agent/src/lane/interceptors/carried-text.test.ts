@@ -1,6 +1,7 @@
 // The text a git command carries is not a command: a message or a history
 // search that names one raises nothing. Everything that runs still does.
 import { describe, expect, it } from 'vitest';
+import { expectLinear } from '../../../../../test/linear-time.js';
 import { blankText, carriedText } from './carried-text.js';
 import { defaultIsDestructive } from './detectors.js';
 
@@ -87,10 +88,10 @@ describe('the text of a git command', () => {
       "-m \"$(cat <<'E'\n",
       "git commit -m \"$(cat <<'E'\nx\n",
     ]) {
-      const command = `git commit ${unit.repeat(20_000)}`;
-      const started = performance.now();
-      blankText(command, carriedText(command).git);
-      expect(performance.now() - started).toBeLessThan(500);
+      expectLinear((count) => {
+        const command = `git commit ${unit.repeat(count)}`;
+        blankText(command, carriedText(command).git);
+      }, 20_000);
     }
   });
 });

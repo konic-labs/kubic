@@ -6,15 +6,10 @@
 // leftmost-first walk per command segment — linear — and the differential
 // sweep below pins that exactly the same commands are recognised.
 import { describe, expect, it } from 'vitest';
+import { expectLinear } from '../../../../test/linear-time.js';
 import { defaultIsDestructive } from './interceptors/index.js';
 
-const LINEAR_BOUND_MS = 500;
-
-function timed(command: string): { destructive: boolean; ms: number } {
-  const started = performance.now();
-  const destructive = defaultIsDestructive(command, '/work');
-  return { destructive, ms: performance.now() - started };
-}
+const destructive = (command: string) => defaultIsDestructive(command, '/work');
 
 describe('defaultIsDestructive stays linear on repeated verbs', () => {
   it.each([
@@ -31,39 +26,33 @@ describe('defaultIsDestructive stays linear on repeated verbs', () => {
     'find ',
     'chmod ',
     'chown ',
-  ])('%s repeated 5000 times classifies in well under a second', (unit) => {
-    const { ms } = timed(`${unit.repeat(5000)}x`);
-    expect(ms).toBeLessThan(LINEAR_BOUND_MS);
+  ])('on a long run of %s', (unit) => {
+    expectLinear((count) => destructive(`${unit.repeat(count)}x`), 5_000);
   });
 
   it('a separator-heavy command stays linear too', () => {
     for (const unit of [';', 'git ;', 'git push;', '&& ', '| git ']) {
-      const { ms } = timed(unit.repeat(20_000));
-      expect(ms, unit).toBeLessThan(LINEAR_BOUND_MS);
+      expectLinear((count) => destructive(unit.repeat(count)), 20_000);
     }
   });
 
   it('a long chain still reaches its tail: the verdicts are unchanged', () => {
     const many = 5000;
-    expect(timed(`${'git push '.repeat(many)}x`).destructive).toBe(false);
-    expect(timed(`${'git push '.repeat(many)}--force`).destructive).toBe(true);
-    expect(timed(`${'git push '.repeat(many)}origin +main`).destructive).toBe(
-      true,
-    );
-    expect(timed(`${'git reset '.repeat(many)}--hard`).destructive).toBe(true);
-    expect(timed(`${'git checkout '.repeat(many)}-f`).destructive).toBe(true);
-    expect(timed(`${'git checkout '.repeat(many)}x`).destructive).toBe(false);
+    expect(destructive(`${'git push '.repeat(many)}x`)).toBe(false);
+    expect(destructive(`${'git push '.repeat(many)}--force`)).toBe(true);
+    expect(destructive(`${'git push '.repeat(many)}origin +main`)).toBe(true);
+    expect(destructive(`${'git reset '.repeat(many)}--hard`)).toBe(true);
+    expect(destructive(`${'git checkout '.repeat(many)}-f`)).toBe(true);
+    expect(destructive(`${'git checkout '.repeat(many)}x`)).toBe(false);
     // A staged-only restore is not destructive; one unstaged restore is.
-    expect(timed(`${'git restore --staged '.repeat(many)}x`).destructive).toBe(
-      false,
-    );
+    expect(destructive(`${'git restore --staged '.repeat(many)}x`)).toBe(false);
     expect(
-      timed(`${'git restore --staged '.repeat(many)}git restore x`).destructive,
+      destructive(`${'git restore --staged '.repeat(many)}git restore x`),
     ).toBe(true);
-    expect(timed(`${'git clean '.repeat(many)}-fd`).destructive).toBe(true);
-    expect(timed(`${'dd '.repeat(many)}of=/dev/sda`).destructive).toBe(true);
-    expect(timed(`${'find '.repeat(many)}. -delete`).destructive).toBe(true);
-    expect(timed(`${'chmod '.repeat(many)}-R 777`).destructive).toBe(true);
+    expect(destructive(`${'git clean '.repeat(many)}-fd`)).toBe(true);
+    expect(destructive(`${'dd '.repeat(many)}of=/dev/sda`)).toBe(true);
+    expect(destructive(`${'find '.repeat(many)}. -delete`)).toBe(true);
+    expect(destructive(`${'chmod '.repeat(many)}-R 777`)).toBe(true);
   });
 });
 

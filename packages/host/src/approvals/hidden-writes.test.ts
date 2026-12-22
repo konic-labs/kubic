@@ -2,6 +2,7 @@
 // text: reading those for what they are must never let one through.
 import { DEFAULT_PERMISSIONS } from '@kubic/agent/permissions';
 import { describe, expect, it } from 'vitest';
+import { expectLinear } from '../../../../test/linear-time.js';
 import { controlPlaneRefusal } from './control-plane.js';
 import { detectTriggers, triggerContextFor } from './triggers.js';
 
@@ -119,10 +120,11 @@ describe('a long command', () => {
   it.each(['0', '{a,', '${', '${{0-', '\\"', '"'])(
     'is judged at once when it repeats %s',
     (piece) => {
-      const started = performance.now();
-      asks(`rm ${piece.repeat(48_000 / piece.length)}`);
       // It took a quarter of a minute when a pattern started over at every piece.
-      expect(performance.now() - started).toBeLessThan(5_000);
+      expectLinear(
+        (length) => asks(`rm ${piece.repeat(length / piece.length)}`),
+        48_000,
+      );
     },
   );
 });

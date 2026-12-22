@@ -3,6 +3,7 @@
 // runs it.
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: bash syntax under test
 import { describe, expect, it } from 'vitest';
+import { expectLinear } from '../../../../test/linear-time.js';
 import { controlPlaneRefusal } from './control-plane.js';
 
 const refusal = (command: string): string | undefined =>
@@ -81,8 +82,9 @@ describe('a search pattern is not a write into Kubic state', () => {
   });
 
   it('reads a long command in one pass', () => {
-    const started = performance.now();
-    refusal(`grep '=> .*' ${'a#b"c" '.repeat(20_000)}`);
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expectLinear(
+      (count) => refusal(`grep '=> .*' ${'a#b"c" '.repeat(count)}`),
+      20_000,
+    );
   });
 });

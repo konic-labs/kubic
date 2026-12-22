@@ -56,8 +56,8 @@ openssl pkeyutl -verify -pubin -inkey kubic-release.pub -rawin \
 ## Code scanning
 
 `.github/workflows/codeql.yml` runs CodeQL on every push to `main`, every
-pull request and once a week, over the TypeScript, the GitHub workflows and
-the Python docs tooling. `.github/workflows/dependency-review.yml` refuses a
+pull request and once a week, over the TypeScript that ships, the GitHub
+workflows and the Python docs tooling; the tests are left out. `.github/workflows/dependency-review.yml` refuses a
 pull request that adds or changes a dependency with a known high or critical
 advisory, or with a licence outside the allowed list. A pull request merges
 only when both pass and CodeQL reports no new high or critical alert.

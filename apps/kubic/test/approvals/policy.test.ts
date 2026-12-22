@@ -29,7 +29,7 @@ import {
   FileApprovalStore,
   installedPolicyPosture,
   installPolicy,
-  NO_ANSWER_SURFACE_REASON,
+  noAnswerReason,
 } from '@kubic/host/approvals';
 import { runDoctorCommand } from '@kubic/host/doctor';
 import { buildRunEnvelope, mapTerminusToExitCode } from '@kubic/host/run';
@@ -86,7 +86,7 @@ describe('prod run path: destructive call', () => {
     // The message is unchanged by the relabel: the same refusal sentence,
     // now under an honest status.
     expect(result.summary).toMatch(/^approval refused: /);
-    expect(result.summary).toContain(NO_ANSWER_SURFACE_REASON);
+    expect(result.summary).toContain(noAnswerReason('destructive-shell', true));
     expect(result.summary).toContain('answer approvals in kubic tui');
     expect(result.summary).toContain('(bash)');
     expect(result.error?.message).toBe(result.summary);
@@ -310,7 +310,7 @@ describe('prod run path: allowlist', () => {
     expect(toolResults[0]?.name).toBe('bash');
     expect(toolResults[0]?.isError).toBe(true);
     expect(toolResults[0]?.text).toContain('not approved');
-    expect(toolResults[0]?.text).toContain('no approval surface is installed');
+    expect(toolResults[0]?.text).toContain('nobody can give one in this run');
     expect(mapTerminusToExitCode(result.terminus)).toBe(4);
   });
 });

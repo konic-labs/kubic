@@ -23,6 +23,7 @@ import { validatePolicy } from './policy.js';
 import { ApprovalService } from './service.js';
 import type { AccessPosture } from './stores.js';
 import { FileApprovalStore } from './stores.js';
+import { unattendedSection } from './unattended.js';
 
 export function installPolicy(input: PolicyInput): InstalledPolicy {
   const store =
@@ -69,6 +70,16 @@ export function installPolicy(input: PolicyInput): InstalledPolicy {
     contributions: policyContributions(input),
     posture,
     denials: () => recorder.denials(),
+    ...(input.answer !== undefined || posture.fullAccess
+      ? {}
+      : {
+          unattended: unattendedSection({
+            classes: posture.classes,
+            autoApprove: posture.route === 'deny' ? [] : posture.autoApprove,
+            scratch: input.scratch !== undefined,
+            preApproved: input.preApprovals !== undefined,
+          }),
+        }),
     ask,
     // True exactly when the ask auto-approves every challenged call as full
     // access — the SAME live posture the ask consults, so the status bar's OFF

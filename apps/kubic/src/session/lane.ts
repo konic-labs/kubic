@@ -132,7 +132,10 @@ export async function bootSessionLane(
     config.systemPromptSection,
     boot.instructions?.block,
     skills?.block,
-    boot.scratch === undefined ? [] : [SCRATCH_SECTION],
+    [
+      ...(boot.scratch === undefined ? [] : [SCRATCH_SECTION]),
+      ...(installed.unattended === undefined ? [] : [installed.unattended]),
+    ],
   );
   const contributions = [...installed.contributions];
   const toolHooks = toolHooksFor(config.hooks, {

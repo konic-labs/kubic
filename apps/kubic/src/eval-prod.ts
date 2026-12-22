@@ -19,7 +19,7 @@ import { ModelSelectError, parseModelFlag } from '@kubic/agent/model-select';
 import type { MutableModels } from '@kubic/agent/pi-boundary';
 import { EVAL_DEFAULT_MODEL, type EvalOptions } from '@kubic/eval/cli';
 import { EvalRunnerError, type SuiteRunOutcome } from '@kubic/eval/runner';
-import { computeSignals, gatesPass } from '@kubic/eval/signals';
+import { computeSignals, gatesPass, whyNotPassed } from '@kubic/eval/signals';
 import { type EvalSuite, findSuite } from '@kubic/eval/suites';
 import { NodeExecutionEnv } from '@kubic/exec/env';
 import { createNodeFileBridge } from '@kubic/exec/file-bridge';
@@ -130,9 +130,11 @@ export async function runFixture(
     bridge.readTextFile(result.trajectoryRef),
   );
   const signals = computeSignals(exported);
+  const why = whyNotPassed(exported);
   return {
     success: signals.completion && gatesPass(signals),
     signals,
+    ...(why === undefined ? {} : { why }),
     // Reconciliation: one row carrying exactly what the trajectory
     // recorded, so the record's tokens/cost/latency reconcile by
     // construction.

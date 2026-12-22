@@ -71,6 +71,8 @@ export interface SuiteRunOutcome {
   success: boolean;
   signals: EvalSignals;
   usageRows?: UsageRowLike[];
+  // Why the run did not pass.
+  why?: string;
 }
 
 export interface EvalTaskOptions {

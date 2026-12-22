@@ -178,3 +178,69 @@ describe('runCompareCommand', () => {
     );
   });
 });
+
+describe('why runs did not pass', () => {
+  const report = async (json: boolean) => {
+    const out: string[] = [];
+    const refused = 'refused: outside-write (gates pass)';
+    const whys = [refused, undefined, 'tests failed', refused];
+    const { exitCode } = await runCompareCommand(
+      { suiteFile: ['x'], models: ['a/x', 'b/y'], repeat: 2, json },
+      {
+        out: (line) => out.push(line),
+        err: () => {},
+        loadSuiteFiles: () => [SUITE, { ...SUITE, id: 'split' }],
+        runFileSuite: async (_suite, model) => {
+          const why = model === 'a/x' ? whys.shift() : undefined;
+          return {
+            success: why === undefined,
+            signals: signals({}),
+            ...(why === undefined ? {} : { why }),
+          };
+        },
+      },
+    );
+    expect(exitCode).toBe(0);
+    return out.join('\n');
+  };
+
+  it('counts each reason per model, the most common first', async () => {
+    const lines = (await report(false)).split('\n');
+    const at = lines.findIndex((line) => line.includes('DID NOT PASS'));
+    expect(lines.slice(at, at + 3).map((line) => line.trimEnd())).toEqual([
+      'MODEL  DID NOT PASS                         RUNS  SUITES',
+      'a/x    refused: outside-write (gates pass)  2     endpoint, split',
+      'a/x    tests failed                         1     split',
+    ]);
+  });
+
+  it('gives each run its reason in JSON', async () => {
+    const { runs } = JSON.parse(await report(true)) as {
+      runs: Array<{ why?: string }>;
+    };
+    expect(runs.map((run) => run.why ?? null)).toEqual([
+      'refused: outside-write (gates pass)',
+      null,
+      null,
+      null,
+      'tests failed',
+      'refused: outside-write (gates pass)',
+      null,
+      null,
+    ]);
+  });
+
+  it('leaves the table out when every run passed', async () => {
+    const out: string[] = [];
+    await runCompareCommand(
+      { suiteFile: ['x'], models: ['a/x'], repeat: 1, json: false },
+      {
+        out: (line) => out.push(line),
+        err: () => {},
+        loadSuiteFiles: () => [SUITE],
+        runFileSuite: async () => ({ success: true, signals: signals({}) }),
+      },
+    );
+    expect(out.join('\n')).not.toContain('DID NOT PASS');
+  });
+});

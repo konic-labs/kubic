@@ -1,6 +1,11 @@
 import type { TrajectoryExport } from '@kubic/trajectory/schema';
 import { describe, expect, it } from 'vitest';
-import { computeSignals, gatesPass, patchQuality } from './signals.js';
+import {
+  computeSignals,
+  gatesPass,
+  patchQuality,
+  whyNotPassed,
+} from './signals.js';
 
 function trajectory(
   overrides: Partial<TrajectoryExport> = {},
@@ -296,5 +301,84 @@ describe('gatesPass exact veto', () => {
     expect(signals.escalations).toBe(0);
     expect(signals.quality).toBe(1);
     expect(signals.regressionFree).toBe(true);
+  });
+});
+
+describe('whyNotPassed', () => {
+  const run = (
+    result: Partial<TrajectoryExport['result']>,
+    labels: Record<string, string>,
+    denied: readonly string[] = [],
+  ) =>
+    whyNotPassed(
+      trajectory({
+        result: {
+          status: 'failed',
+          summary: '',
+          failureCategory: null,
+          error: null,
+          ...result,
+        },
+        eval: { labels },
+        approvals: [
+          {
+            approvalId: 'a',
+            capability: 'trigger:install',
+            verdict: 'approved',
+            by: 'user',
+          },
+          ...denied.map((capability) => ({
+            approvalId: 'a',
+            capability,
+            verdict: 'denied' as const,
+            by: 'agent:root',
+          })),
+        ],
+      }),
+    );
+  const pass = { 'signal:tests': 'pass' };
+
+  it('says nothing about a run that passed', () => {
+    expect(run({ status: 'completed' }, pass)).toBeUndefined();
+  });
+
+  it('names the gates that failed', () => {
+    expect(
+      run(
+        { status: 'completed' },
+        { ...pass, 'signal:lint': 'fail', 'signal:build': 'fail' },
+      ),
+    ).toBe('build, lint failed');
+  });
+
+  it('names what was refused, each once, and what the gates say', () => {
+    expect(
+      run({ failureCategory: 'approval_denied' }, pass, [
+        'trigger:outside-write',
+        'trigger:destructive-shell',
+        'trigger:outside-write',
+      ]),
+    ).toBe('refused: destructive-shell, outside-write (gates pass)');
+    expect(
+      run({ failureCategory: 'approval_denied' }, { 'signal:tests': 'fail' }, [
+        'trigger:network',
+      ]),
+    ).toBe('refused: network (tests failed)');
+    expect(run({ failureCategory: 'approval_denied' }, {})).toBe('refused');
+  });
+
+  it('names a limit and a failure', () => {
+    expect(run({ status: 'timeout', failureCategory: 'run_limit' }, pass)).toBe(
+      'out of time (gates pass)',
+    );
+    expect(run({ status: 'turn_limit' }, {})).toBe('out of turns');
+    expect(run({ status: 'cancelled' }, {})).toBe('cancelled');
+    expect(
+      run(
+        { failureCategory: 'provider_transient' },
+        { 'signal:tests': 'fail' },
+      ),
+    ).toBe('provider_transient (tests failed)');
+    expect(run({}, {})).toBe('failed');
   });
 });

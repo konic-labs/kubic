@@ -167,7 +167,9 @@ Every suite runs on every model of `--models a,b` (else `--model`),
 workspace through the real agent and scored from its trajectory by the gates.
 The report puts the models side by side — runs, passes, pass rate, cost per
 run, median latency and tokens per run — followed by each suite's passes per
-model; `--json` prints `{ok, exitCode, models, suites, runs}`. The command
+model and, when runs did not pass, by why: the gates that failed, or how the
+run ended and what its gates say all the same (`refused: outside-write (gates
+pass)` did the work, but was refused a command); `--json` prints `{ok, exitCode, models, suites, runs}`. The command
 exits 0 when every run could be scored and 1 when one could not (an unknown
 model, a provider that never answered), named on stderr.
 

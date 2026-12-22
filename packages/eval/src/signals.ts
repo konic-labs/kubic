@@ -111,3 +111,37 @@ export function computeSignals(exported: TrajectoryExport): EvalSignals {
     escalations: exported.model.escalations.length,
   };
 }
+
+const GATES = ['tests', 'build', 'lint', 'typecheck'] as const;
+const TRIGGER = 'trigger:';
+
+// How a run ended, when it did not complete.
+function ending({ result, approvals }: TrajectoryExport): string | undefined {
+  if (result.status === 'completed') return undefined;
+  if (result.status === 'timeout') return 'out of time';
+  if (result.status === 'turn_limit') return 'out of turns';
+  if (result.failureCategory !== 'approval_denied') {
+    return result.failureCategory ?? result.status;
+  }
+  const refused = approvals
+    .filter((approval) => approval.verdict !== 'approved')
+    .filter((approval) => approval.capability.startsWith(TRIGGER))
+    .map((approval) => approval.capability.slice(TRIGGER.length));
+  const names = [...new Set(refused)].sort();
+  return names.length === 0 ? 'refused' : `refused: ${names.join(', ')}`;
+}
+
+/**
+ * Why a run did not pass, in a few words; undefined when it did. The gates
+ * run after every ending, so a run that was refused a command can still have
+ * done the work.
+ */
+export function whyNotPassed(exported: TrajectoryExport): string | undefined {
+  const { labels } = exported.eval;
+  const known = GATES.filter((gate) => gateSignal(labels, gate) !== 'unknown');
+  const red = known.filter((gate) => gateSignal(labels, gate) === 'fail');
+  const failed = red.length === 0 ? undefined : `${red.join(', ')} failed`;
+  const ended = ending(exported);
+  if (ended === undefined || known.length === 0) return ended ?? failed;
+  return `${ended} (${failed ?? 'gates pass'})`;
+}

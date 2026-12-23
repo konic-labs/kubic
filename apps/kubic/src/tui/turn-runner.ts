@@ -544,25 +544,24 @@ export class TuiTurnRunner {
     return this.aborted && this.isRunning();
   }
 
-  // Cancels the in-flight turn. Returns false when nothing is running, so
-  // the caller can fall through to quit. Before the submit lands the request
+  // Cancels the in-flight turn. Undefined when nothing is running, else the
+  // queued prompts the abort withdrew. Before the submit lands the request
   // is latched and replayed by `drive`, so the key is never lost. It THROWS
   // when the abort refused (abortLane aggregates the failure); the key
   // handler catches it and reports it, so a refusal is never a silent no-op
   // and never an unhandled rejection.
-  async cancel(): Promise<boolean> {
-    if (!this.isRunning()) return false;
+  async cancel(): Promise<readonly string[] | undefined> {
+    if (!this.isRunning()) return undefined;
     this.aborted = true;
     // A Ctrl-C can beat the durable submit: aborting an idle conversation is
     // a no-op, so the abort waits for the run's own `run-start` placement (or
     // for the turn to end) instead of slipping between the two.
     await this.placed;
-    if (this.quitting) return true;
+    if (this.quitting) return [];
     // The durable abort path: conversation.abort + the conversation's
     // kill drain. It THROWS when the abort or a kill fails, so the cancel
     // path reports a refusal instead of a silent no-op.
-    await this.loop.abort(this.loop.context);
-    return true;
+    return this.loop.abort(this.loop.context);
   }
 }
 

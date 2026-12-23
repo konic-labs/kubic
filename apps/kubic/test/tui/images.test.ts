@@ -152,7 +152,7 @@ function startStubSession(
     supportsImages: async () => true,
     subscribe: async () => async () => {},
     entries: async () => [],
-    abort: async () => {},
+    abort: async () => [],
     forgetKills: () => {},
     killsKey: 'conversation',
     kills: { track: () => {}, drain: () => [] },

@@ -101,12 +101,11 @@ export class TuiCompactionTurn implements TuiTurnDriver {
     return `compaction failed: ${outcome.error ?? outcome.status}`;
   }
 
-  async cancel(): Promise<boolean> {
-    if (!this.isRunning()) return false;
+  async cancel(): Promise<readonly string[] | undefined> {
+    if (!this.isRunning()) return undefined;
     this.aborted = true;
     // The durable stop: Pi marks the compaction task and settles it aborted.
-    await this.loop.abort(this.loop.context);
-    return true;
+    return this.loop.abort(this.loop.context);
   }
 
   async drainForQuit(bound: Promise<void>): Promise<void> {

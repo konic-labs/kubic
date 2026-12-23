@@ -108,9 +108,10 @@ async function adoptBoot(ctx: TuiContext, next: TuiLaneBoot): Promise<void> {
   next.setCurrentTurnSupplier?.(() => ctx.reconcileTurn);
   ctx.activeTurn = undefined;
   ctx.inFlightTurns = 0;
-  ctx.droppedOnCancel = 0;
+  ctx.returnedOnCancel = 0;
   ctx.queuedInbox = [];
   ctx.queuedText.clear();
+  ctx.waitingDrafts.clear();
   ctx.shellRanThisTurn = false;
   ctx.reconcileTurn = 0;
   ctx.reconcileTurnOpen = false;

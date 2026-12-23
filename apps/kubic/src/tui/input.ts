@@ -17,6 +17,7 @@ import { openPalette } from './commands/palette.js';
 import { toggleFullAccess } from './commands/session.js';
 import type { TuiContext } from './context.js';
 import { submitPrompt } from './submit.js';
+import { cancelTurn } from './turns.js';
 import type { TuiTurnDriver } from './types.js';
 
 // How long an unterminated inline-image sequence is held before it is
@@ -203,16 +204,10 @@ export class TuiInput {
   // async.
   private interruptTurn(running: TuiTurnDriver): void {
     const { ctx } = this;
-    // The queue is pi-durable's, and the abort withdraws
-    // every queued input with it (`conversation.abort()`). Count what
-    // goes so the cancelled turns' footers can say it, instead of the
-    // prompts silently vanishing.
-    ctx.droppedOnCancel = ctx.queuedCount();
     ctx.app.setEditorFooter('cancelling…');
     ctx.app.setCancelling(true);
     ctx.screen?.render();
-    void running
-      .cancel()
+    void cancelTurn(ctx, running)
       .then((accepted) => {
         if (ctx.stopped) return;
         // A refused abort must never be silent: without this the
@@ -220,7 +215,6 @@ export class TuiInput {
         // throws LaneDriveError), and the screen shows nothing — a
         // no-op key with no explanation. The loop keeps running.
         if (!accepted) {
-          ctx.droppedOnCancel = 0;
           ctx.app.setCancelling(false);
           ctx.app.setEditorFooter('cancel failed — turn still running');
         }

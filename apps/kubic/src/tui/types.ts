@@ -89,9 +89,10 @@ export interface TuiLaneLoop {
   /**
    * Abort the conversation and drain its kills — every kill
    * attempted, failures aggregated into one throw. A refused abort is not
-   * silent: the cancel path reports it on the footer.
+   * silent: the cancel path reports it on the footer. Resolves with the
+   * submission ids of the queued prompts it withdrew, oldest first.
    */
-  abort(context: Context): Promise<void>;
+  abort(context: Context): Promise<readonly string[]>;
   /**
    * A settled turn's kills are FORGOTTEN, not run — a kept
    * background job outlives Kubic, and a recycled pid must not receive a
@@ -249,7 +250,9 @@ export interface TuiTurnDriver {
   // showing a "cancelling…" that the lane cannot honour.
   canCancel(): boolean;
   run(prompt: string, options?: TuiTurnOptions): Promise<TuiTurnOutcome>;
-  cancel(): Promise<boolean>;
+  // Resolves with the submission ids of the queued prompts the abort withdrew,
+  // or undefined when nothing was running.
+  cancel(): Promise<readonly string[] | undefined>;
   drainForQuit(bound: Promise<void>): Promise<void>;
   /**
    * The settlement line this driver reports INSTEAD of the generic turn

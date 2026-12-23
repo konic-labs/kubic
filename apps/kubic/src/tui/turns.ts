@@ -1,7 +1,7 @@
 // The turns of the interactive loop: the prompt turn driver over the current
 // boot, the busy latch, and one accepted prompt run to its settlement.
 import type { KubicLaneEvent } from '@kubic/agent/lane/events';
-import type { TuiContext } from './context.js';
+import type { TuiContext, WaitingDraft } from './context.js';
 import { footerForOutcome } from './outcome.js';
 import { TuiTurnRunner } from './turn-runner.js';
 import type { TuiTurnDriver, TuiTurnOptions } from './types.js';
@@ -60,13 +60,13 @@ export function buildTurn(ctx: TuiContext): TuiTurnRunner | undefined {
         for (const input of event.inputs) {
           const id = String(input);
           const text = ctx.queuedText.get(id);
+          const images = ctx.waitingDrafts.get(id)?.images ?? [];
+          ctx.waitingDrafts.delete(id);
           if (text === undefined) continue;
           ctx.queuedText.delete(id);
           // The queued draft's attachments ride with its echo
           // (`setPendingImages` before `setPendingEcho`, the order the
           // echo's render reads them in).
-          const images = ctx.queuedImages.get(id) ?? [];
-          ctx.queuedImages.delete(id);
           ctx.app.setPendingImages(images);
           // Nothing is armed any more: the composer is empty and the echo
           // carries the images, so a blank Enter here is a no-op.
@@ -116,6 +116,7 @@ export function startTurn(
   prompt: string,
   options?: TuiTurnOptions,
 ): void {
+  if (ctx.inFlightTurns === 0) forgetPlaced(ctx);
   ctx.activeTurn = driver;
   ctx.inFlightTurns += 1;
   // The receipt counts this turn from its submission.
@@ -163,13 +164,10 @@ export function startTurn(
         startedAt,
         ...(outcome.detail === undefined ? {} : { detail: outcome.detail }),
       });
-      footer = footerForOutcome(outcome);
-      if (outcome.status === 'cancelled' && ctx.droppedOnCancel > 0) {
-        footer = `${footer} · dropped ${ctx.droppedOnCancel} queued prompt${ctx.droppedOnCancel === 1 ? '' : 's'}`;
-      }
       // A driver with its own settlement line (the compaction's
       // `compacted: …`) reports it instead of a turn outcome.
-      footer = driver.settlementFooter?.() ?? footer;
+      footer = driver.settlementFooter?.() ?? footerForOutcome(outcome);
+      if (outcome.status === 'cancelled') footer += returnedNote(ctx);
     })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
@@ -179,7 +177,6 @@ export function startTurn(
     .finally(() => {
       ctx.inFlightTurns -= 1;
       if (ctx.inFlightTurns === 0) {
-        ctx.droppedOnCancel = 0;
         if (ctx.activeTurn === driver) ctx.activeTurn = undefined;
         // The turn is over — so is its edit batch.
         ctx.boot.endApprovalTurn?.();
@@ -200,5 +197,63 @@ function spendOn(ctx: TuiContext, costUsd: number | undefined): void {
   if (stop === undefined || ctx.spendStop !== undefined) return;
   ctx.spendStop = stop;
   ctx.say(`error: ${stop}`);
-  void ctx.activeTurn?.cancel();
+  // A refused abort leaves the turn running; the stop above is on the footer.
+  if (ctx.activeTurn !== undefined)
+    void cancelTurn(ctx, ctx.activeTurn).catch(() => undefined);
+}
+
+// A new busy period: the last cancel's count is over, and so is every waiting
+// draft the harness no longer holds (a steer joins the running work without a
+// run of its own).
+function forgetPlaced(ctx: TuiContext): void {
+  ctx.returnedOnCancel = 0;
+  const held = new Set(ctx.queuedInbox.map((item) => item.id));
+  for (const id of ctx.waitingDrafts.keys())
+    if (!held.has(id)) ctx.waitingDrafts.delete(id);
+}
+
+function returnedNote(ctx: TuiContext): string {
+  const count = ctx.returnedOnCancel;
+  if (count === 0) return '';
+  return count === 1
+    ? ' · the queued prompt is back in the editor'
+    : ` · ${count} queued prompts are back in the editor`;
+}
+
+// The one stop of a running turn. The abort withdraws every prompt that was
+// still waiting; none of them reached the model, so their text and images go
+// back to the editor, in the order they were sent and before the draft that
+// is there now. False when nothing was running.
+export async function cancelTurn(
+  ctx: TuiContext,
+  running: TuiTurnDriver,
+): Promise<boolean> {
+  const withdrawn = await running.cancel();
+  if (withdrawn === undefined) return false;
+  const back: WaitingDraft[] = [];
+  for (const id of withdrawn) {
+    const waiting = ctx.waitingDrafts.get(id);
+    if (waiting !== undefined) back.push(waiting);
+    ctx.waitingDrafts.delete(id);
+    ctx.queuedText.delete(id);
+  }
+  if (ctx.stopped || back.length === 0) return true;
+  const typed = ctx.app.editor.getExpandedText();
+  ctx.app.restoreDraft(
+    [...back.map(({ draft }) => draft), typed]
+      .filter((text) => text.trim() !== '')
+      .join('\n\n'),
+  );
+  ctx.pendingImages = [
+    ...back.flatMap(({ images }) => images),
+    ...ctx.pendingImages,
+  ];
+  ctx.app.setPendingAttachments(ctx.pendingImages.length);
+  ctx.returnedOnCancel = back.length;
+  // The turns may have settled before the abort resolved: name the count now.
+  if (ctx.inFlightTurns === 0)
+    ctx.say(
+      `${running.settlementFooter?.() ?? 'cancelled'}${returnedNote(ctx)}`,
+    );
+  return true;
 }

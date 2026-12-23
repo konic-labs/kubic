@@ -220,7 +220,7 @@ describe('terminal restore on every exit path', () => {
         },
         subscribe: async () => async () => {},
         entries: async () => [],
-        abort: async () => {},
+        abort: async () => [],
         forgetKills: () => {},
         killsKey: 'conversation',
         kills: { track: () => {}, drain: () => [] } as never,

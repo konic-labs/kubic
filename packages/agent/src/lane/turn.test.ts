@@ -461,7 +461,13 @@ describe('abortLane', () => {
     const kills = new OperationKillRegistry();
     return {
       kills,
-      conversation: { id: 'conv-1', abort },
+      conversation: {
+        id: 'conv-1',
+        abort: async (context: Context) => {
+          await abort(context);
+          return { withdrawn: [] };
+        },
+      },
     } as unknown as AbortableLane;
   }
 
@@ -504,6 +510,7 @@ describe('abortLane', () => {
     lane.kills.track('conv-1', () => undefined);
     await expect(abortLane(lane, BACKGROUND_CONTEXT)).resolves.toEqual({
       killed: 2,
+      withdrawn: [],
     });
   });
 

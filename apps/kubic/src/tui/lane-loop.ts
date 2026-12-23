@@ -103,9 +103,8 @@ export function tuiLoop(
     },
     // The shared abort+drain (conversation.abort, every kill
     // attempted, failures aggregated) and the settled-turn forget.
-    abort: async (loopContext) => {
-      await abortLane(lane, loopContext);
-    },
+    abort: async (loopContext) =>
+      (await abortLane(lane, loopContext)).withdrawn,
     forgetKills: () => forgetLaneKills(lane),
     killsKey: String(lane.conversation.id),
     kills: lane.kills,

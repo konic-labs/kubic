@@ -61,6 +61,9 @@ export interface LaneAbortResult {
   /** Kills that ran. Every tracked kill is attempted; a throwing one counts
    *  as a failure, never as a reason to skip the rest. */
   killed: number;
+  /** The submission ids of the queued inputs the abort withdrew, oldest
+   *  first. A prompt placed before the abort committed is not among them. */
+  withdrawn: readonly string[];
 }
 
 /** @internal */
@@ -90,6 +93,7 @@ export async function abortLane(
   const aborting = lane.conversation.abort(context);
   const failures: string[] = [];
   let killed = 0;
+  let withdrawn: readonly string[] = [];
   for (const kill of lane.kills.drain(conversationId)) {
     try {
       kill();
@@ -99,7 +103,7 @@ export async function abortLane(
     }
   }
   try {
-    await aborting;
+    withdrawn = (await aborting).withdrawn.map(({ id }) => String(id));
   } catch (error) {
     failures.push(`lane abort failed: ${failureText(error)}`);
   }
@@ -108,7 +112,7 @@ export async function abortLane(
       `lane abort failed for ${conversationId}: ${failures.join('; ')}`,
     );
   }
-  return { killed };
+  return { killed, withdrawn };
 }
 
 // The settled-turn path: the kills are already dead (the tool tasks

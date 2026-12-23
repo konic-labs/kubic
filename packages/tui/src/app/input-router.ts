@@ -293,7 +293,7 @@ const GLOBAL_ACTIONS: Partial<Record<KeyAction, GlobalAction>> = {
   // the text as a normal submit. An empty draft is a no-op, never a
   // blank steer.
   'prompt.steer': (core) => {
-    const text = core.editor.getText().trim();
+    const text = core.editor.getExpandedText().trim();
     if (text === '') return consumed();
     core.editor.setText('');
     return { quit: false, consumed: true, cancel: false, steer: text };

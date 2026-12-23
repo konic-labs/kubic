@@ -489,7 +489,7 @@ describe('the TUI footer names the lane failure', () => {
       }),
       subscribe: async () => async () => {},
       entries: async () => [],
-      abort: async () => {},
+      abort: async () => [],
       forgetKills: () => {},
       killsKey: 'conversation',
       kills: new OperationKillRegistry(),
@@ -518,7 +518,7 @@ describe('the TUI footer names the lane failure', () => {
       }),
       subscribe: async () => async () => {},
       entries: async () => [],
-      abort: async () => {},
+      abort: async () => [],
       forgetKills: () => {
         forgotten += 1;
       },
@@ -568,7 +568,7 @@ describe('the TUI footer names the lane failure', () => {
       }),
       subscribe: async () => async () => {},
       entries: async () => [],
-      abort: async () => {},
+      abort: async () => [],
       forgetKills: () => {},
       killsKey: 'conversation',
       kills: new OperationKillRegistry(),

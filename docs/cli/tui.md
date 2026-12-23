@@ -403,9 +403,11 @@ calls appear as cards and in the tree, and the status line fills with usage.
   the current tool round, and clears the editor. With no turn running it
   submits like `Enter`; an empty draft steers nothing.
 - **Interrupt.** `Esc` or `Ctrl+C` interrupts the running turn and keeps the
-  session and your draft. Interrupting clears the queue and the footer names
-  the count (`cancelled · dropped 2 queued prompts`); a prompt queued after a
-  *failed* turn stays in the inbox and is placed by the next submit.
+  session and your draft. A follow-up or a steer that was still waiting never
+  reached the model: it goes back into the editor with its images, before the
+  draft that is there, and the footer names the count (`cancelled · 2 queued
+  prompts are back in the editor`). A prompt queued after a *failed* turn
+  stays in the inbox and is placed by the next submit.
 - **Quit.** Idle, the first `Ctrl+C` clears a draft (`^C: draft cleared`); on
   an empty editor it shows `press ^C again to quit` for 2 s, and a second
   press quits. `Ctrl+D` on an empty draft and `/quit` also quit. `Esc` never

@@ -101,16 +101,18 @@ async function adoptBoot(ctx: TuiContext, next: TuiLaneBoot): Promise<void> {
     await next.close?.();
     return;
   }
-  const draft = ctx.app.editor.getText();
+  const draft = ctx.app.editor.getExpandedText();
   ctx.boot = next;
   // Every re-boot (session switch, fork) gets the live
   // counter too — a fresh boot's cell starts unwired.
   next.setCurrentTurnSupplier?.(() => ctx.reconcileTurn);
   ctx.activeTurn = undefined;
   ctx.inFlightTurns = 0;
-  ctx.droppedOnCancel = 0;
+  ctx.returnedOnCancel = 0;
   ctx.queuedInbox = [];
   ctx.queuedText.clear();
+  ctx.waitingDrafts.clear();
+  ctx.runLeads.clear();
   ctx.shellRanThisTurn = false;
   ctx.reconcileTurn = 0;
   ctx.reconcileTurnOpen = false;

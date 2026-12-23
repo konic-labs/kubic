@@ -160,6 +160,13 @@ export class PromptEditor implements Component, Focusable {
     return this.inner.getText();
   }
 
+  // The draft with every `[paste #1 +40 lines]` marker replaced by the text it
+  // stands for. `setText` forgets the pastes, so a draft that is read to be
+  // put back must be read here.
+  getExpandedText(): string {
+    return this.inner.getExpandedText();
+  }
+
   // Esc closes the dropdown before it means anything else.
   isShowingAutocomplete(): boolean {
     return this.inner.isShowingAutocomplete();

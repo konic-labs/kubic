@@ -3,7 +3,6 @@
 // `/resume` and `/fork`; everything else lives as long as the screen.
 import type { KubicInboxItem } from '@kubic/agent/lane/events';
 import { EXIT_OK, type ExitCode } from '@kubic/core/cli/exit-codes';
-import type { LaneImagePart } from '@kubic/core/presentation';
 import type { FileBridge } from '@kubic/exec/file-bridge';
 import type { SpendWatch } from '@kubic/host/cost';
 import type { ApprovalSurface } from '@kubic/tui/approval-surface';
@@ -21,6 +20,12 @@ import type { TuiLifecycle } from './lifecycle.js';
 import type { TuiBootFlags, TuiRunDeps } from './options.js';
 import type { TuiTurnRunner } from './turn-runner.js';
 import type { TuiLaneBoot, TuiTurnDriver } from './types.js';
+
+/** A prompt sent while a turn ran, until the harness places or withdraws it. */
+export interface WaitingDraft {
+  readonly draft: string;
+  readonly images: readonly AttachmentImage[];
+}
 
 export class TuiContext {
   readonly deps: TuiRunDeps;
@@ -81,10 +86,14 @@ export class TuiContext {
   // state and cannot promise a delivery the harness did not take.
   queuedInbox: readonly KubicInboxItem[] = [];
   readonly queuedText = new Map<string, string>();
-  // The images a queued follow-up carries, keyed by submission
-  // id — the inbox carries ids, not content, so the echo that replaces the
-  // queued row when the harness PLACES it must render them from here.
-  readonly queuedImages = new Map<string, readonly LaneImagePart[]>();
+  // What the operator sent while a turn ran, a follow-up or a steer, by
+  // submission id: the draft as typed (a skill command, not the text it
+  // expands to) and its images. The echo that replaces a queued row reads the
+  // images here, and a cancel puts a withdrawn draft back in the editor.
+  readonly waitingDrafts = new Map<string, WaitingDraft>();
+  // The submissions a run of this busy period started with: the one of a run
+  // that reports it (a steer joins a run, and two queued prompts may share one).
+  readonly runLeads = new Set<string>();
   // The prompt turn driver of the current boot (none without a lane), and
   // the driver of the turn in flight (a prompt turn or a compaction).
   turn: TuiTurnRunner | undefined;
@@ -95,11 +104,10 @@ export class TuiContext {
   // holding one: the spinner and the editor stay in flight until the
   // last settles.
   inFlightTurns = 0;
-  // How many queued prompts the cancel in flight is about to
-  // withdraw. pi-durable's abort clears the inbox, so the settlement
-  // footer of every cancelled turn names the count — deterministic,
-  // whichever of the running/queued turns settles last.
-  droppedOnCancel = 0;
+  // How many withdrawn prompts the last cancel put back in the editor. The
+  // footer of every turn it cancelled names the count, whichever of them
+  // settles last; the next busy period starts at zero.
+  returnedOnCancel = 0;
   // The images the next submitted prompt carries.
   // Each one is validated (magic bytes, size) and capability-checked
   // against the live model at ATTACH time, so a submit never spends a turn
@@ -166,11 +174,6 @@ export class TuiContext {
 
   busy(): boolean {
     return this.activeTurn?.isRunning() === true;
-  }
-
-  queuedCount(): number {
-    return this.queuedInbox.filter((item) => this.queuedText.has(item.id))
-      .length;
   }
 
   sweepPendingShell(): void {

@@ -14,7 +14,7 @@ import {
 
 function lane(options: {
   conversationId: string | number;
-  abort: (context: unknown) => Promise<void>;
+  abort: (context: unknown) => Promise<{ withdrawn: { id: string }[] }>;
   kills: OperationKillRegistry;
 }): AbortableLane {
   return {
@@ -43,6 +43,7 @@ describe('abortLane', () => {
       abort: async () => {
         attempts += 1;
         if (attempts === 1) throw new Error('durable abort refused');
+        return { withdrawn: [{ id: 'q1' }, { id: 'q2' }] };
       },
     });
     await expect(abortLane(stub, BACKGROUND_CONTEXT)).rejects.toThrowError(
@@ -52,7 +53,8 @@ describe('abortLane', () => {
     expect(runs).toBe(2);
     const retry = await abortLane(stub, BACKGROUND_CONTEXT);
     // The retry found the registry empty: nothing ran a second time.
-    expect(retry).toEqual({ killed: 0 });
+    // It names the queued inputs the abort withdrew, oldest first.
+    expect(retry).toEqual({ killed: 0, withdrawn: ['q1', 'q2'] });
     expect(runs).toBe(2);
     expect(attempts).toBe(2);
   });
@@ -69,7 +71,11 @@ describe('killLaneProcesses', () => {
     kills.track('c1', () => killed.push('third'));
     kills.track('other', () => killed.push('other'));
     killLaneProcesses(
-      lane({ conversationId: 'c1', abort: async () => {}, kills }),
+      lane({
+        conversationId: 'c1',
+        abort: async () => ({ withdrawn: [] }),
+        kills,
+      }),
     );
     expect(killed).toEqual(['first', 'third']);
     expect(kills.drain('c1')).toEqual([]);

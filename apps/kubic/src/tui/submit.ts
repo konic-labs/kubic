@@ -75,7 +75,7 @@ export function submitPrompt(
   if (command !== undefined && handler !== undefined) {
     return handler.run(ctx, { ...command, prompt, busy });
   }
-  return submitTurn(ctx, driver, prompt, steer, busy);
+  return submitTurn(ctx, driver, { draft, prompt }, steer, busy);
 }
 
 function expandSkill(
@@ -99,11 +99,12 @@ function expandSkill(
   }
 }
 
-// A prompt turn, with the images armed for it.
+// A prompt turn, with the images armed for it. `draft` is what the operator
+// typed, `prompt` what the model reads: they differ for a skill command.
 function submitTurn(
   ctx: TuiContext,
   driver: TuiTurnDriver,
-  prompt: string,
+  { draft, prompt }: { draft: string; prompt: string },
   steer: boolean,
   busy: boolean,
 ): TuiSubmitOutcome {
@@ -130,27 +131,18 @@ function submitTurn(
     // inbox — a follow-up (placed when the run answers) for Enter, a
     // steer (placed after the current tool round, joining the running
     // work) for Alt+Enter.
-    startTurn(
-      ctx,
-      driver,
-      prompt,
-      steer
-        ? { whenBusy: 'steer', ...imageOptions }
-        : {
-            whenBusy: 'followUp',
-            onSubmitted: (id) => {
-              // The rows follow from the state: the id's text is what
-              // the projector resolves against this map.
-              ctx.queuedText.set(id, prompt);
-              // The images of a queued draft are remembered
-              // per submission id, so the echo that replaces the row
-              // carries them too.
-              if (sentImages.length > 0) ctx.queuedImages.set(id, sentImages);
-              ctx.turn?.refreshPresentation();
-            },
-            ...imageOptions,
-          },
-    );
+    startTurn(ctx, driver, prompt, {
+      whenBusy: steer ? 'steer' : 'followUp',
+      onSubmitted: (id) => {
+        ctx.waitingDrafts.set(id, { draft, images: sentImages });
+        if (steer) return;
+        // The rows follow from the state: the id's text is what
+        // the projector resolves against this map.
+        ctx.queuedText.set(id, prompt);
+        ctx.turn?.refreshPresentation();
+      },
+      ...imageOptions,
+    });
     imagesSent();
     return 'queued';
   }

@@ -51,7 +51,7 @@ describe('kubic tui prompt loop', () => {
     ({
       context: BACKGROUND_CONTEXT,
       compact: async () => outcome,
-      abort: async () => undefined,
+      abort: async () => [],
     }) as unknown as TuiLaneLoop;
 
   it('refuses /compact while a turn runs, with the reason on the footer', async () => {
@@ -375,6 +375,7 @@ describe('kubic tui prompt loop', () => {
       },
       abort: async () => {
         aborts += 1;
+        return [];
       },
       context: {},
     } as unknown as TuiLaneLoop;

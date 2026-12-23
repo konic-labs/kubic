@@ -155,7 +155,7 @@ function harness(steps: Step[]): Harness {
         },
         abort: async (context) => {
           events.push(`abort:${loop.killsKey}`);
-          await loop.abort(context);
+          return loop.abort(context);
         },
       },
       close: async () => {

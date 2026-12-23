@@ -432,6 +432,8 @@ describe('kubic tui prompt loop', () => {
     expect((await pending).exitCode).toBe(0);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toContain('use pnpm');
+    // The steer joined the running turn: one turn, one receipt.
+    expect(lines.join('\n').match(/✓ (turn|\d+ file)/g)).toHaveLength(1);
     // A steer is not a queued follow-up: no queued row was ever drawn.
     expect(fake.writes.join('')).not.toContain('queued: use pnpm');
   });
@@ -476,57 +478,6 @@ describe('kubic tui prompt loop', () => {
     fake.feed('\x03');
     expect((await pending).exitCode).toBe(0);
     expect(calls()).toBe(1);
-  });
-
-  it('cancelling a busy turn clears the queued follow-ups and names the count', async () => {
-    // The documented cancel rule: Esc/Ctrl-C aborts the running turn, and
-    // pi-durable's abort withdraws every queued input with it — the footer
-    // says how many prompts went, so nothing vanishes silently.
-    const root = tempDir('tui-loop-');
-    const lines: string[] = [];
-    const fake = fakeTerminal(100);
-    let release: () => void = () => {};
-    const gated = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const { models, calls } = fauxModels([
-      async () => {
-        await gated;
-        return fauxAssistantMessage('never delivered');
-      },
-      'queued answer',
-    ]);
-    const pending = runTuiCommand(
-      {},
-      {
-        out: (line: string) => lines.push(line),
-        createTerminal: () => fake.terminal,
-        colorLevel: 'none',
-        bootLane: fauxLaneBoot(root, models),
-      },
-    );
-    await waitFor(() => fake.counts.started === 1);
-    for (const ch of 'first prompt') fake.feed(ch);
-    fake.feed('\r');
-    await waitFor(() => fake.writes.join('').includes('first prompt'));
-    for (const ch of 'second prompt') fake.feed(ch);
-    fake.feed('\r');
-    await waitFor(() => fake.writes.join('').includes('queued: second prompt'));
-    fake.feed('\x03');
-    await waitFor(() => fake.writes.join('').includes('cancelling'));
-    // The provider ignores cancellation until released; the abort then
-    // settles the running turn AND withdraws the queued follow-up.
-    release();
-    await waitFor(() =>
-      fake.writes.join('').includes('dropped 1 queued prompt'),
-    );
-    expect(fake.writes.join('')).not.toContain('queued answer');
-    expect(calls()).toBe(1);
-    // The session is alive and idle again: a second Ctrl-C quits.
-    fake.feed('\x03');
-    fake.feed('\x03');
-    expect((await pending).exitCode).toBe(0);
-    expect(fake.counts.stopped).toBe(1);
   });
 
   it('runs /compact [instructions] as a compaction, never as a prompt', async () => {

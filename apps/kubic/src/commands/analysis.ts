@@ -283,7 +283,7 @@ export const registerAnalysisCommands: CommandRegistrar = (program, ctx) => {
     'run the reproducible suite matrix (stub suites are reported, never passed), or your own suite files across models side by side',
     [
       'kubic benchmark --worktree wt --size smoke --json',
-      'kubic benchmark --suite-file .kubic/evals --models anthropic/claude-sonnet-5-5,openai/gpt-5 --repeat 3',
+      'kubic benchmark --suite-file .kubic/evals --models anthropic/claude-sonnet-5-5,openai/gpt-5.5 --repeat 3',
     ],
   )
     .option('--suite <id>', 'one suite instead of the whole matrix')

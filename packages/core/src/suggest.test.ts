@@ -23,6 +23,9 @@ describe('suggest', () => {
   it('keeps the candidate order on ties and honours the limit', () => {
     expect(suggest('rux', ['run', 'tui', 'rua'], 2)).toEqual(['run', 'rua']);
   });
+  it('prefers a candidate that begins with the input on a tie', () => {
+    expect(suggest('gpt-5', ['gpt-4o', 'gpt-5.1'])).toEqual(['gpt-5.1']);
+  });
   it('falls back to the only candidate containing the input', () => {
     expect(suggest('sonnet', ['claude-opus-5-5', 'claude-sonnet-5-5'])).toEqual(
       ['claude-sonnet-5-5'],

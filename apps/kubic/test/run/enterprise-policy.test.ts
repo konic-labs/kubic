@@ -501,7 +501,7 @@ describe('a model refusal names the real source of the pin', () => {
     expect(
       await refusal(cliConfig({}, { env: { KUBIC_MODEL: 'anthropic/zzz-1' } })),
     ).toBe(
-      "unknown model 'zzz-1' on provider 'anthropic' (KUBIC_MODEL); for a newer model, run kubic update --models",
+      "unknown model 'zzz-1' on provider 'anthropic' (KUBIC_MODEL); kubic models anthropic lists its models, kubic update --models fetches newer ones",
     );
   });
 
@@ -511,7 +511,7 @@ describe('a model refusal names the real source of the pin', () => {
         cliConfig({}, { cliModel: { provider: 'anthropic', id: 'zzz-1' } }),
       ),
     ).toBe(
-      "unknown model 'zzz-1' on provider 'anthropic' (--model); for a newer model, run kubic update --models",
+      "unknown model 'zzz-1' on provider 'anthropic' (--model); kubic models anthropic lists its models, kubic update --models fetches newer ones",
     );
   });
 
@@ -523,7 +523,7 @@ describe('a model refusal names the real source of the pin', () => {
         }),
       ),
     ).toBe(
-      "unknown model 'zzz-1' on provider 'anthropic' ([model] in project config); for a newer model, run kubic update --models",
+      "unknown model 'zzz-1' on provider 'anthropic' ([model] in project config); kubic models anthropic lists its models, kubic update --models fetches newer ones",
     );
   });
 
@@ -535,7 +535,7 @@ describe('a model refusal names the real source of the pin', () => {
         }),
       ),
     ).toMatch(
-      /provider 'anthropic' \(\[model\] in project config\); did you mean 'claude-x'\? or, for a newer model/,
+      /provider 'anthropic' \(\[model\] in project config\); did you mean 'claude-x'\? kubic models anthropic lists/,
     );
   });
 
@@ -572,7 +572,7 @@ describe('a model refusal names the real source of the pin', () => {
     );
     expect(result.terminus).toBe('provider_probe_failed');
     expect(result.error?.message).toBe(
-      "unknown model 'zzz-1' on provider 'anthropic' (role model); for a newer model, run kubic update --models",
+      "unknown model 'zzz-1' on provider 'anthropic' (role model); kubic models anthropic lists its models, kubic update --models fetches newer ones",
     );
   });
 
@@ -589,7 +589,7 @@ describe('a model refusal names the real source of the pin', () => {
         ),
       ),
     ).toBe(
-      "unknown model 'zzz-1' on provider 'anthropic' (--model); for a newer model, run kubic update --models",
+      "unknown model 'zzz-1' on provider 'anthropic' (--model); kubic models anthropic lists its models, kubic update --models fetches newer ones",
     );
   });
 });

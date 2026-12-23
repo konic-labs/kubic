@@ -114,12 +114,12 @@ describe('the implicit default of a provider', () => {
   it('names the new name of a renamed provider', () => {
     const models = createModels();
     for (const builtin of builtinProviders()) models.setProvider(builtin);
+    // Whatever Pi lists today: a fixed id breaks when its maker retires it.
+    const id = models.getModels('azure')[0]?.id ?? '';
     expect(() =>
-      selectModel(models, { provider: 'azure-openai-responses', id: 'gpt-5' }),
+      selectModel(models, { provider: 'azure-openai-responses', id }),
     ).toThrow(/did you mean 'azure'\?/);
-    expect(selectModel(models, { provider: 'azure', id: 'gpt-5' }).id).toBe(
-      'gpt-5',
-    );
+    expect(selectModel(models, { provider: 'azure', id }).id).toBe(id);
   });
 
   it("keeps a provider's own first model when it has no curated default", () => {

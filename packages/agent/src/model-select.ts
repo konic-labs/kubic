@@ -117,11 +117,12 @@ export function defaultModelOf(
   return (capable ?? choices[0]) as AnyModel | undefined;
 }
 
-// A model newer than this Kubic is one command away. Not for a models.json
-// provider, whose models the user lists.
-function newerModelsHint(provider: string): string {
+// The id may be newer than this Kubic, or gone from Pi's list since its maker
+// retired it: name the list and the command that renews it. Not for a
+// models.json provider, whose models the user lists.
+function modelListHint(provider: string): string {
   return builtinProviders().some(({ id }) => id === provider)
-    ? 'for a newer model, run kubic update --models'
+    ? `kubic models ${provider} lists its models, kubic update --models fetches newer ones`
     : '';
 }
 
@@ -159,10 +160,10 @@ export function selectModel(
       );
       const hints = [
         close === undefined ? '' : `did you mean '${close}'?`,
-        newerModelsHint(sel.provider),
+        modelListHint(sel.provider),
       ].filter((hint) => hint !== '');
       throw new ModelSelectError(
-        `unknown model '${sel.id}' on provider '${sel.provider}' (${origin})${hints.length === 0 ? '' : `; ${hints.join(' or, ')}`}`,
+        `unknown model '${sel.id}' on provider '${sel.provider}' (${origin})${hints.length === 0 ? '' : `; ${hints.join(' ')}`}`,
       );
     }
     return model as AnyModel;

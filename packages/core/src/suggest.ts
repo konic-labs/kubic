@@ -5,8 +5,10 @@
 // A candidate qualifies when its edit distance (optimal string alignment:
 // insert, delete, substitute, swap two adjacent letters; case-insensitive)
 // is within max(2, ⌊len/3⌋) of the input, or — when no candidate is that
-// close — when it is the only candidate that contains the input. Ties keep
-// the candidates' own order, so the caller decides which wins.
+// close — when it is the only candidate that contains the input. On a tie, a
+// candidate that begins with the input comes first (`gpt-5` names `gpt-5.1`,
+// not `gpt-4o`), then the candidates keep their own order, so the caller
+// decides which wins.
 
 /** @internal */
 export function editDistance(a: string, b: string): number {
@@ -50,22 +52,25 @@ export function suggest(
   const needle = input.trim();
   if (needle === '' || candidates.length === 0) return [];
   const threshold = Math.max(2, Math.floor(needle.length / 3));
+  const lower = needle.toLowerCase();
   const scored = candidates
     .map((candidate, index) => ({
       candidate,
       index,
       distance: editDistance(needle, candidate),
+      begins: candidate.toLowerCase().startsWith(lower) ? 0 : 1,
     }))
     .filter(
       (entry) =>
-        entry.distance <= threshold &&
-        entry.candidate.toLowerCase() !== needle.toLowerCase(),
+        entry.distance <= threshold && entry.candidate.toLowerCase() !== lower,
     )
-    .sort((a, b) => a.distance - b.distance || a.index - b.index);
+    .sort(
+      (a, b) =>
+        a.distance - b.distance || a.begins - b.begins || a.index - b.index,
+    );
   if (scored.length > 0) {
     return scored.slice(0, limit).map((entry) => entry.candidate);
   }
-  const lower = needle.toLowerCase();
   const containing = candidates.filter(
     (candidate) =>
       candidate.toLowerCase() !== lower &&

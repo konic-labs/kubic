@@ -91,6 +91,9 @@ export class TuiContext {
   // expands to) and its images. The echo that replaces a queued row reads the
   // images here, and a cancel puts a withdrawn draft back in the editor.
   readonly waitingDrafts = new Map<string, WaitingDraft>();
+  // The submissions a run of this busy period started with: the one of a run
+  // that reports it (a steer joins a run, and two queued prompts may share one).
+  readonly runLeads = new Set<string>();
   // The prompt turn driver of the current boot (none without a lane), and
   // the driver of the turn in flight (a prompt turn or a compaction).
   turn: TuiTurnRunner | undefined;

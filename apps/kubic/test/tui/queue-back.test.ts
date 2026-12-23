@@ -35,6 +35,7 @@ function terminal() {
 describe('the queue of a cancelled turn', () => {
   it('comes back to the editor in order, before the draft, and can be sent', async () => {
     const root = tempDir('tui-queue-');
+    const lines: string[] = [];
     const fake = terminal();
     let release: () => void = () => {};
     const gated = new Promise<void>((resolve) => {
@@ -54,7 +55,7 @@ describe('the queue of a cancelled turn', () => {
     const exit = runTuiCommand(
       {},
       {
-        out: () => {},
+        out: (line: string) => lines.push(line),
         createTerminal: () => fake.terminal,
         colorLevel: 'none',
         bootLane: fauxLaneBoot(root, models),
@@ -91,6 +92,8 @@ describe('the queue of a cancelled turn', () => {
     fake.feed('\x03');
     fake.feed('\x03');
     expect((await exit).exitCode).toBe(0);
+    // One turn ran before the cancel, so one receipt says so.
+    expect(lines.join('\n').match(/turn cancelled/g)).toHaveLength(1);
   });
 
   it('gives back a skill command as typed, and arms its images again', async () => {

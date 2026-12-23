@@ -112,6 +112,7 @@ async function adoptBoot(ctx: TuiContext, next: TuiLaneBoot): Promise<void> {
   ctx.queuedInbox = [];
   ctx.queuedText.clear();
   ctx.waitingDrafts.clear();
+  ctx.runLeads.clear();
   ctx.shellRanThisTurn = false;
   ctx.reconcileTurn = 0;
   ctx.reconcileTurnOpen = false;

@@ -57,6 +57,8 @@ export function buildTurn(ctx: TuiContext): TuiTurnRunner | undefined {
         ctx.reconcileTurn += 1;
         ctx.reconcileTurnOpen = true;
         ctx.rebaseline();
+        const [lead] = event.inputs;
+        if (lead !== undefined) ctx.runLeads.add(String(lead));
         for (const input of event.inputs) {
           const id = String(input);
           const text = ctx.queuedText.get(id);
@@ -128,6 +130,7 @@ export function startTurn(
   // reset: `setBusy(false)` clears the footer row, so a footer set in
   // `then` would be wiped when the last turn of the busy period ends.
   let footer: string | undefined;
+  let queuedAs: string | undefined;
   void driver
     .run(prompt, {
       ...(options ?? {}),
@@ -135,6 +138,7 @@ export function startTurn(
       // spinner, a queued item releases it.
       onSubmitted: (submissionId, admitted) => {
         options?.onSubmitted?.(submissionId, admitted);
+        if (admitted === 'queued') queuedAs = submissionId;
         syncBusy(ctx);
       },
     })
@@ -159,11 +163,18 @@ export function startTurn(
       // The state word follows the outcome; a completed
       // turn clears the notice row (the trust statement lives in the
       // welcome block and behind `/safety`), a cancelled or failed one
-      // keeps its own report there.
-      ctx.app.setTurnOutcome(outcome.status, {
-        startedAt,
-        ...(outcome.detail === undefined ? {} : { detail: outcome.detail }),
-      });
+      // keeps its own report there. One receipt per run: a steer joined the
+      // run of another prompt, and a withdrawn follow-up never had one.
+      const ran =
+        queuedAs === undefined ||
+        ctx.runLeads.has(queuedAs) ||
+        (options?.whenBusy !== 'steer' && outcome.status !== 'cancelled');
+      if (ran) {
+        ctx.app.setTurnOutcome(outcome.status, {
+          startedAt,
+          ...(outcome.detail === undefined ? {} : { detail: outcome.detail }),
+        });
+      }
       // A driver with its own settlement line (the compaction's
       // `compacted: …`) reports it instead of a turn outcome.
       footer = driver.settlementFooter?.() ?? footerForOutcome(outcome);
@@ -207,6 +218,7 @@ function spendOn(ctx: TuiContext, costUsd: number | undefined): void {
 // run of its own).
 function forgetPlaced(ctx: TuiContext): void {
   ctx.returnedOnCancel = 0;
+  ctx.runLeads.clear();
   const held = new Set(ctx.queuedInbox.map((item) => item.id));
   for (const id of ctx.waitingDrafts.keys())
     if (!held.has(id)) ctx.waitingDrafts.delete(id);

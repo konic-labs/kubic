@@ -432,6 +432,8 @@ describe('kubic tui prompt loop', () => {
     expect((await pending).exitCode).toBe(0);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toContain('use pnpm');
+    // The steer joined the running turn: one turn, one receipt.
+    expect(lines.join('\n').match(/✓ (turn|\d+ file)/g)).toHaveLength(1);
     // A steer is not a queued follow-up: no queued row was ever drawn.
     expect(fake.writes.join('')).not.toContain('queued: use pnpm');
   });

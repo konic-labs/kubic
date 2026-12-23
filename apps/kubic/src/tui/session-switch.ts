@@ -101,7 +101,7 @@ async function adoptBoot(ctx: TuiContext, next: TuiLaneBoot): Promise<void> {
     await next.close?.();
     return;
   }
-  const draft = ctx.app.editor.getText();
+  const draft = ctx.app.editor.getExpandedText();
   ctx.boot = next;
   // Every re-boot (session switch, fork) gets the live
   // counter too — a fresh boot's cell starts unwired.

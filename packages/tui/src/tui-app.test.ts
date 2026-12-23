@@ -544,6 +544,15 @@ describe('queued follow-ups and steers while a turn runs', () => {
     expect(doc).toContain('▌ queued prompt');
   });
 
+  it('steers with a large paste itself, not with its marker', () => {
+    const ui = app();
+    ui.setBusy(true);
+    const pasted = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n');
+    ui.handleInput(`\x1b[200~${pasted}\x1b[201~`);
+    expect(ui.editor.getText()).toMatch(/^\[paste #1 \+40 lines\]$/);
+    expect(ui.handleInput('\x1b\r')).toMatchObject({ steer: pasted });
+  });
+
   it('Alt+Enter hands the draft to the loop as a steer and clears it', () => {
     const ui = app();
     ui.onSubmit(() => 'accepted');

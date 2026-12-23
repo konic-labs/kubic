@@ -180,7 +180,7 @@ export class PaletteController {
             /<[^>]+>$/u,
             '',
           );
-          const draft = editor.getText();
+          const draft = editor.getExpandedText();
           editor.setText(
             head.endsWith(':') ? `${head}${draft}` : `${head} ${draft}`,
           );

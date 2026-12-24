@@ -117,8 +117,7 @@ export async function attachPasted(
 // the dispatch and its tests: `/image` alone is the usage error, anything
 // after it is the path (spaces included — a screenshot path often has them).
 type TuiImageCommand =
-  | { kind: 'attach'; path: string }
-  | { kind: 'invalid'; message: string };
+  { kind: 'attach'; path: string } | { kind: 'invalid'; message: string };
 
 const IMAGE_COMMAND_USAGE = 'usage: /image <path> (png, jpeg, webp or gif)';
 

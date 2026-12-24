@@ -6,20 +6,11 @@
 import { classifyFailure, type FailureCode } from './failures.js';
 
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 // How a run ended.
 type ResultStatus =
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-  | 'timeout'
-  | 'turn_limit';
+  'completed' | 'failed' | 'cancelled' | 'timeout' | 'turn_limit';
 
 // The domain a failure belongs to.
 export type ResultErrorKind =

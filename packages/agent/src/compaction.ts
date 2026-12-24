@@ -291,12 +291,7 @@ interface ManualCompactionAdmission {
 // entry was placed (`CompactionResult`'s `entryId`/`submissionId` both
 // absent, pi-durable's types.ts). Reporting that as a cut would be a lie.
 type ManualCompactionStatus =
-  | 'completed'
-  | 'nothing'
-  | 'failed'
-  | 'aborted'
-  | 'orphaned'
-  | 'faulted';
+  'completed' | 'nothing' | 'failed' | 'aborted' | 'orphaned' | 'faulted';
 
 // Why a manual compaction cut nothing (status `nothing` only).
 // `most-recent-turn`: the context holds no history older than its most recent

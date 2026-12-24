@@ -14,13 +14,7 @@ import {
 /** What an entry is, for its colour and for the filters. */
 /** @internal */
 export type TreeEntryKind =
-  | 'user'
-  | 'assistant'
-  | 'tool'
-  | 'system'
-  | 'compaction'
-  | 'reset'
-  | 'custom';
+  'user' | 'assistant' | 'tool' | 'system' | 'compaction' | 'reset' | 'custom';
 
 export interface TreeEntryLike {
   readonly id: string;
@@ -42,11 +36,7 @@ export interface TreeEntryLike {
 }
 
 export type TreeFilter =
-  | 'default'
-  | 'no-tools'
-  | 'user-only'
-  | 'labeled-only'
-  | 'all';
+  'default' | 'no-tools' | 'user-only' | 'labeled-only' | 'all';
 
 /** The filters in the order the cycle keys step through them. */
 const TREE_FILTERS: readonly TreeFilter[] = [

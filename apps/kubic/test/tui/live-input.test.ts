@@ -57,8 +57,7 @@ const RENDER_TICK_STEPS = 25;
 
 type FauxMessage = ReturnType<typeof fauxAssistantMessage>;
 type FauxStep =
-  | Parameters<typeof fauxAssistantMessage>[0]
-  | (() => Promise<FauxMessage>);
+  Parameters<typeof fauxAssistantMessage>[0] | (() => Promise<FauxMessage>);
 
 function fauxLaneBoot(
   root: string,

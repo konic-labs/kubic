@@ -10,6 +10,8 @@ import type { SessionSummary } from '@kubic/host/sessions';
 import type { TuiPickerRow } from '@kubic/tui/tui-app';
 import { formatAge } from '@kubic/tui/ui/palette';
 import { isSafeDecimalInteger } from '../cli/argv.js';
+import type { LiveSession } from '../session/live-types.js';
+import { TurnJournal } from '../session/turn-journal.js';
 import {
   busyRefusal,
   refuse,
@@ -18,7 +20,6 @@ import {
 } from './commands/handler.js';
 import type { TuiContext } from './context.js';
 import { buildTurn } from './turns.js';
-import type { TuiLaneBoot } from './types.js';
 
 export const sessionSwitchCommands: TuiCommandTable = {
   new: {
@@ -96,16 +97,14 @@ export async function whileSwitchingSession(
 }
 
 // Every lane-bound object and session-scoped surface follows the boot.
-async function adoptBoot(ctx: TuiContext, next: TuiLaneBoot): Promise<void> {
+async function adoptBoot(ctx: TuiContext, next: LiveSession): Promise<void> {
   if (ctx.stopped) {
     await next.close?.();
     return;
   }
   const draft = ctx.app.editor.getExpandedText();
   ctx.boot = next;
-  // Every re-boot (session switch, fork) gets the live
-  // counter too — a fresh boot's cell starts unwired.
-  next.setCurrentTurnSupplier?.(() => ctx.reconcileTurn);
+  ctx.turnJournal = new TurnJournal(next);
   ctx.activeTurn = undefined;
   ctx.inFlightTurns = 0;
   ctx.returnedOnCancel = 0;
@@ -113,9 +112,6 @@ async function adoptBoot(ctx: TuiContext, next: TuiLaneBoot): Promise<void> {
   ctx.queuedText.clear();
   ctx.waitingDrafts.clear();
   ctx.runLeads.clear();
-  ctx.shellRanThisTurn = false;
-  ctx.reconcileTurn = 0;
-  ctx.reconcileTurnOpen = false;
   ctx.turn = buildTurn(ctx);
   ctx.app.resetSession({
     sessionId: next.sessionId,

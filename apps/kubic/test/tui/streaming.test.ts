@@ -8,8 +8,8 @@ import type { KubicLaneEvent, LaneEventSink } from '@kubic/agent/lane/events';
 import { BACKGROUND_CONTEXT, type EntryRecord } from '@kubic/agent/pi-boundary';
 import { createTuiApp } from '@kubic/tui/tui-app';
 import { describe, expect, it } from 'vitest';
+import type { LiveLane } from '../../src/session/live-types.js';
 import { TuiTurnRunner } from '../../src/tui/turn-runner.js';
-import type { TuiLaneLoop } from '../../src/tui/types.js';
 
 const COMMITTED: EntryRecord = {
   id: 7,
@@ -59,7 +59,7 @@ function app() {
 function stubLoop(
   events: readonly KubicLaneEvent[],
   counters: { entries: number },
-): TuiLaneLoop {
+): LiveLane {
   return {
     context: BACKGROUND_CONTEXT,
     subscribe: async (sink: LaneEventSink) => {
@@ -79,7 +79,7 @@ function stubLoop(
       return [COMMITTED];
     },
     forgetKills: () => {},
-  } as unknown as TuiLaneLoop;
+  } as unknown as LiveLane;
 }
 
 describe('live assistant streaming', () => {

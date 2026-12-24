@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
-import type { SessionBoot } from '../session/bootstrap.js';
+import type { SessionBoot } from './bootstrap.js';
 import { turnSpans } from './turn-sinks.js';
 
 function fakeBoot(workspace: string): SessionBoot {

@@ -2,7 +2,7 @@
 // a `/model` switch to an off-ladder model refuses by name with the live
 // model untouched, an on-ladder climb switches, a down-step refuses
 // one-way, and naming the live model still passes. Drives the real
-// `bootTuiLane` through the production deps builder with faux providers:
+// `bootLiveSession` through the production deps builder with faux providers:
 // zero network, zero paid tokens.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,11 +22,11 @@ import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
 import type { CliConfigResult } from '../../src/config/load.js';
 import { prodTuiDeps } from '../../src/runners/session.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
+import type { LiveLane } from '../../src/session/live-types.js';
 import { tuiDepsWithDefaults } from '../../src/tui/deps.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 import { TuiTurnRunner } from '../../src/tui/turn-runner.js';
-import type { TuiLaneLoop } from '../../src/tui/types.js';
 
 beforeEach(() => {
   vi.stubEnv('KUBIC_NO_NOTICE', '1');
@@ -53,17 +53,17 @@ function twoProviders(): MutableModels {
 }
 
 // The prod boot, re-rooted onto temp state (mirrors tui-scoped-models):
-// whatever the production deps builder forwards reaches bootTuiLane.
+// whatever the production deps builder forwards reaches bootLiveSession.
 function rerooted(
   workspace: string,
   sessionsRoot: string,
   models: MutableModels,
-): typeof bootTuiLane {
+): typeof bootLiveSession {
   return (
     sessionId?: string,
-    options: Parameters<typeof bootTuiLane>[1] = {},
+    options: Parameters<typeof bootLiveSession>[1] = {},
   ) =>
-    bootTuiLane(sessionId, {
+    bootLiveSession(sessionId, {
       ...options,
       sessionsRoot,
       models,
@@ -93,7 +93,7 @@ const PROJECT = '/nonexistent-cwd/.kubic/config.toml';
 // The effective config exactly as the composition root wraps it (mirrors
 // tui-scoped-models): a real `loadRuntimeConfig` over an in-memory project
 // layer, so the ladder travels the production path — config file →
-// runtimeLaneDeps → bootTuiLane — instead of being hand-injected.
+// runtimeLaneDeps → bootLiveSession — instead of being hand-injected.
 function cliConfig(files: Record<string, string>): CliConfigResult {
   const runtime = loadRuntimeConfig({
     bridge: {
@@ -344,7 +344,7 @@ describe('configured ladder on the TUI lane', () => {
         yielded += rows.length;
         return [...rows];
       },
-    } as unknown as TuiLaneLoop;
+    } as unknown as LiveLane;
     const runner = new TuiTurnRunner(app, loop, 'local/a');
     await runner.run('hi');
     expect(app.render(120).join('\n')).toContain(

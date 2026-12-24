@@ -1,6 +1,6 @@
 // The role's allowed set on `kubic tui`: the boot
 // selects in-set, and a `/model` switch outside the set refuses by name
-// with the live model untouched. Drives the real `bootTuiLane` through
+// with the live model untouched. Drives the real `bootLiveSession` through
 // the production deps builder with faux providers: zero network, zero
 // paid tokens.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
 import type { CliConfigResult } from '../../src/config/load.js';
 import { prodTuiDeps } from '../../src/runners/session.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import { tuiDepsWithDefaults } from '../../src/tui/deps.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -56,17 +56,17 @@ function twoProviders(): MutableModels {
 }
 
 // The prod boot, re-rooted onto temp state (mirrors tui-policy-prod):
-// whatever the production deps builder forwards reaches bootTuiLane.
+// whatever the production deps builder forwards reaches bootLiveSession.
 function rerooted(
   workspace: string,
   sessionsRoot: string,
   models: MutableModels,
-): typeof bootTuiLane {
+): typeof bootLiveSession {
   return (
     sessionId?: string,
-    options: Parameters<typeof bootTuiLane>[1] = {},
+    options: Parameters<typeof bootLiveSession>[1] = {},
   ) =>
-    bootTuiLane(sessionId, {
+    bootLiveSession(sessionId, {
       ...options,
       sessionsRoot,
       models,
@@ -98,7 +98,7 @@ const PROJECT = '/nonexistent-cwd/.kubic/config.toml';
 // The effective config exactly as the composition root wraps it (mirrors
 // tui-policy-prod): a real `loadRuntimeConfig` over an in-memory project
 // layer, so the role's `models` set travels the production path — config
-// file → runtimeLaneDeps layers → bootTuiLane — instead of being
+// file → runtimeLaneDeps layers → bootLiveSession — instead of being
 // hand-injected at the boot.
 function cliConfig(files: Record<string, string>): CliConfigResult {
   const runtime = loadRuntimeConfig({

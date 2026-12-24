@@ -25,7 +25,7 @@ import type { CliConfigResult } from './config/load.js';
 import { loadCliConfig } from './config/load.js';
 import { createProdRunners } from './prod-runners.js';
 import { prodTuiDeps } from './runners/session.js';
-import { tuiDepsWithDefaults } from './tui/deps.js';
+import { tuiBootOptions, tuiDepsWithDefaults } from './tui/deps.js';
 
 const roots: string[] = [];
 
@@ -186,6 +186,32 @@ describe('kubic tui (prod wiring)', () => {
       prodTuiDeps({ out: () => undefined, debug: () => undefined }, loaded)
         .agentId,
     ).toBe('alice');
+  });
+
+  // `[model]` and `[roles.<name>]` request settings reach the interactive boot
+  // as they reach `kubic run`: the same tables from the same config.
+  it('threads the request settings to the interactive boot', () => {
+    const home = mkdtempSync(join(tmpdir(), 'prod-tui-home-'));
+    roots.push(home);
+    mkdirSync(join(home, '.kubic'), { recursive: true });
+    writeFileSync(
+      join(home, '.kubic', 'config.toml'),
+      '[model]\ntimeoutMs = 60000\n[roles.reader]\nmaxRetries = 1\n',
+    );
+    const project = mkdtempSync(join(tmpdir(), 'prod-tui-project-'));
+    roots.push(project);
+    const loaded = loadCliConfig({ cwd: project, home, env: {} });
+    expect(loaded.error).toBeUndefined();
+    const io = { out: () => undefined, debug: () => undefined };
+    const options = tuiBootOptions(
+      prodTuiDeps(io, loaded),
+      undefined,
+      undefined,
+    );
+    expect(options.streamTuning).toEqual({
+      model: { timeoutMs: 60000 },
+      roles: { reader: { maxRetries: 1 } },
+    });
   });
 
   // The first screen's version and trust row reach the run deps

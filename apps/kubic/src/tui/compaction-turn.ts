@@ -1,7 +1,8 @@
 // `/compact` as a turn driver: Pi's manual compaction under the same
 // busy/cancel/quit-drain contract a prompt turn has.
 import type { ManualCompactionOutcome } from '@kubic/agent/compaction';
-import type { TuiLaneLoop, TuiTurnDriver, TuiTurnOutcome } from './types.js';
+import type { LiveLane, SettledTurn } from '../session/live-types.js';
+import type { TuiTurnDriver } from './types.js';
 
 // `/compact [focus]` is a lane operation, not a prompt — Pi's
 // manual compaction task (lane/compaction.ts). It is driven through the same
@@ -10,15 +11,15 @@ import type { TuiLaneLoop, TuiTurnDriver, TuiTurnOutcome } from './types.js';
 // waits on it; its settlement line is the compaction's own, never a turn
 // outcome.
 export class TuiCompactionTurn implements TuiTurnDriver {
-  private readonly loop: TuiLaneLoop;
+  private readonly loop: LiveLane;
   private readonly focus: string | undefined;
   private readonly onSettled: (() => Promise<void>) | undefined;
-  private running: Promise<TuiTurnOutcome> | undefined;
+  private running: Promise<SettledTurn> | undefined;
   private outcome: ManualCompactionOutcome | undefined;
   private aborted = false;
 
   constructor(
-    loop: TuiLaneLoop,
+    loop: LiveLane,
     focus: string | undefined,
     onSettled?: () => Promise<void>,
   ) {
@@ -41,7 +42,7 @@ export class TuiCompactionTurn implements TuiTurnDriver {
 
   // The prompt argument is the submitted draft; the focus it carries was
   // parsed before construction, so the command text never reaches the model.
-  run(_prompt: string): Promise<TuiTurnOutcome> {
+  run(_prompt: string): Promise<SettledTurn> {
     this.aborted = false;
     const compact = this.loop.compact;
     if (compact === undefined) {
@@ -50,7 +51,7 @@ export class TuiCompactionTurn implements TuiTurnDriver {
         detail: 'compaction needs a live lane',
       });
     }
-    const running = (async (): Promise<TuiTurnOutcome> => {
+    const running = (async (): Promise<SettledTurn> => {
       const outcome = await compact(this.focus, this.loop.context, {
         // A Ctrl-C that landed while the task was still being admitted hit
         // an idle conversation: replay it now that the task exists, so the

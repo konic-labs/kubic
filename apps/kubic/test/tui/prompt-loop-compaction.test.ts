@@ -13,9 +13,9 @@ import {
 import { describe, expect, it } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
+import type { LiveLane } from '../../src/session/live-types.js';
 import { TuiCompactionTurn } from '../../src/tui/compaction-turn.js';
 import { runTuiCommand } from '../../src/tui/run.js';
-import type { TuiLaneLoop } from '../../src/tui/types.js';
 import { fauxLaneBoot, fauxModels } from '../fixtures/faux-lane.js';
 
 function fakeTerminal(
@@ -47,12 +47,12 @@ describe('kubic tui prompt loop', () => {
     readonly status: string;
     readonly tokensBefore: number;
     readonly reason?: string;
-  }): TuiLaneLoop =>
+  }): LiveLane =>
     ({
       context: BACKGROUND_CONTEXT,
       compact: async () => outcome,
       abort: async () => [],
-    }) as unknown as TuiLaneLoop;
+    }) as unknown as LiveLane;
 
   it('refuses /compact while a turn runs, with the reason on the footer', async () => {
     const root = tempDir('tui-loop-');
@@ -378,7 +378,7 @@ describe('kubic tui prompt loop', () => {
         return [];
       },
       context: {},
-    } as unknown as TuiLaneLoop;
+    } as unknown as LiveLane;
     const turn = new TuiCompactionTurn(loop, 'focus');
     const running = turn.run('/compact focus');
     // The key lands while the task is still being admitted.

@@ -11,7 +11,7 @@ import type { Terminal } from '@kubic/tui/tui-boundary';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import {
   resolveTuiTheme,
   THEME_MAX_BYTES,
@@ -206,7 +206,7 @@ describe('kubic tui rejects a bad theme at boot', () => {
         // process cwd, so the test names the file absolutely.
         theme: themePath,
         bootLane: async (sessionId) =>
-          await bootTuiLane(sessionId, {
+          await bootLiveSession(sessionId, {
             sessionsRoot: root,
             models: registry,
             env: new FakeExecutionEnv({}),
@@ -248,7 +248,7 @@ describe('/theme in the TUI', () => {
         // Depth none keeps the frames plain; the theme still switches.
         colorLevel: 'none',
         bootLane: async (sessionId) =>
-          await bootTuiLane(sessionId, {
+          await bootLiveSession(sessionId, {
             sessionsRoot: root,
             models: registry,
             env: new FakeExecutionEnv({}),

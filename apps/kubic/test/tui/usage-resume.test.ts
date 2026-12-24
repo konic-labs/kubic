@@ -20,9 +20,12 @@ import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane, statusRowsFromSessionUsage } from '../../src/tui/boot.js';
+import {
+  bootLiveSession,
+  statusRowsFromSessionUsage,
+} from '../../src/session/live.js';
+import type { LiveSession } from '../../src/session/live-types.js';
 import { runTuiCommand } from '../../src/tui/run.js';
-import type { TuiLaneBoot } from '../../src/tui/types.js';
 import { waitFor } from '../fixtures/wait.js';
 
 beforeEach(() => {
@@ -131,7 +134,7 @@ describe('kubic tui --session seeds the committed spend', () => {
   it('boots a resumed session with its pi.usage spend as status rows', async () => {
     const root = tempDir('kubic-tui-usage-');
     const id = await billedSession(root);
-    const boot = await bootTuiLane(id, {
+    const boot = await bootLiveSession(id, {
       sessionsRoot: root,
       models: fauxModels(),
       env: new FakeExecutionEnv({}),
@@ -157,7 +160,7 @@ describe('kubic tui --session seeds the committed spend', () => {
     const root = tempDir('kubic-tui-usage-');
     const id = await billedSession(root);
     const fake = recordingTerminal();
-    const boots: TuiLaneBoot[] = [];
+    const boots: LiveSession[] = [];
     const exit = runTuiCommand(
       { session: id },
       {
@@ -165,7 +168,7 @@ describe('kubic tui --session seeds the committed spend', () => {
         createTerminal: () => fake.terminal,
         colorLevel: 'none',
         bootLane: async (sessionId) => {
-          const boot = await bootTuiLane(sessionId, {
+          const boot = await bootLiveSession(sessionId, {
             sessionsRoot: root,
             models: fauxModels([billed('live answer', 500, 100, 0.04)]),
             env: new FakeExecutionEnv({}),
@@ -192,7 +195,7 @@ describe('kubic tui --session seeds the committed spend', () => {
 
   it('a fresh session still starts from zero rows', async () => {
     const root = tempDir('kubic-tui-usage-');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: root,
       models: fauxModels(),
       env: new FakeExecutionEnv({}),

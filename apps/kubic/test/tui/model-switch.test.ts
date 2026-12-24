@@ -1,6 +1,6 @@
 // `/model provider/id` on the real `kubic tui` loop, and the audit identity
 // of the model the lane runs. The prod boot
-// (bootTuiLane) is driven through the real alt-screen key path with two
+// (bootLiveSession) is driven through the real alt-screen key path with two
 // faux providers, so the switch is proven by the NEXT request being answered
 // on the new provider — not only by a label. Zero network, zero paid tokens.
 import { readdirSync, statSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { auditLedgerDir, readAuditLedger } from '@kubic/host/audit';
 import { describe, expect, it } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -108,7 +108,7 @@ async function storedModel(
   sessionsRoot: string,
   id: string,
 ): Promise<{ provider?: string; modelId?: string } | undefined> {
-  const boot = await bootTuiLane(id, {
+  const boot = await bootLiveSession(id, {
     sessionsRoot,
     models: twoProviders(),
     env: new NodeExecutionEnv(sessionsRoot),
@@ -129,7 +129,7 @@ describe('/model on the kubic tui path', () => {
     const fake = fakeTerminal(120);
     let sessionId = '';
     const bootLane: TuiRunDeps['bootLane'] = async (sid, answer) => {
-      const boot = await bootTuiLane(sid, {
+      const boot = await bootLiveSession(sid, {
         sessionsRoot,
         models: twoProviders(),
         env: new NodeExecutionEnv(workspace),
@@ -184,7 +184,7 @@ describe('/model on the kubic tui path', () => {
         out: (line: string) => lines.push(line),
         createTerminal: () => fake.terminal,
         bootLane: async (sid, answer) =>
-          bootTuiLane(sid, {
+          bootLiveSession(sid, {
             sessionsRoot,
             models: twoProviders(),
             env: new NodeExecutionEnv(workspace),
@@ -218,7 +218,7 @@ describe('/model on the kubic tui path', () => {
         out: (line: string) => lines.push(line),
         createTerminal: () => fake.terminal,
         bootLane: async (sid, answer) =>
-          bootTuiLane(sid, {
+          bootLiveSession(sid, {
             sessionsRoot,
             models: thinkingProviders((options) =>
               seen.push(options?.reasoning),
@@ -279,7 +279,7 @@ describe('/model on the kubic tui path', () => {
         out: (line: string) => lines.push(line),
         createTerminal: () => fake.terminal,
         bootLane: async (sid, answer) => {
-          const boot = await bootTuiLane(sid, {
+          const boot = await bootLiveSession(sid, {
             sessionsRoot,
             models: twoProviders(),
             env: new NodeExecutionEnv(workspace),
@@ -324,7 +324,7 @@ describe('/model on the kubic tui path', () => {
         out: () => {},
         createTerminal: () => fake.terminal,
         bootLane: async (sid, answer) => {
-          const boot = await bootTuiLane(sid, {
+          const boot = await bootLiveSession(sid, {
             sessionsRoot,
             models: twoProviders(),
             env: new NodeExecutionEnv(workspace),
@@ -377,7 +377,7 @@ describe('/model on the kubic tui path', () => {
         out: (line: string) => lines.push(line),
         createTerminal: () => fake.terminal,
         bootLane: async (sid, answer) =>
-          bootTuiLane(sid, {
+          bootLiveSession(sid, {
             sessionsRoot,
             models: twoProviders(),
             env: new NodeExecutionEnv(workspace),
@@ -416,7 +416,7 @@ describe('/model on the kubic tui path', () => {
         out: (line: string) => lines.push(line),
         createTerminal: () => fake.terminal,
         bootLane: async (sid, answer) =>
-          bootTuiLane(sid, {
+          bootLiveSession(sid, {
             sessionsRoot,
             models: twoProviders(),
             env: new NodeExecutionEnv(workspace),
@@ -449,7 +449,7 @@ describe('/model on the kubic tui path', () => {
         out: (line: string) => lines.push(line),
         createTerminal: () => fake.terminal,
         bootLane: async (sid, answer) =>
-          bootTuiLane(sid, {
+          bootLiveSession(sid, {
             sessionsRoot,
             models: twoProviders(),
             env: new NodeExecutionEnv(workspace),
@@ -512,7 +512,7 @@ describe('tui audit identity', () => {
         // tests do).
         approvalArmingMs: 0,
         bootLane: async (sid, answer) => {
-          const boot = await bootTuiLane(sid, {
+          const boot = await bootLiveSession(sid, {
             sessionsRoot,
             models,
             env: new NodeExecutionEnv(workspace),

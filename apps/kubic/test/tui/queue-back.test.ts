@@ -5,8 +5,8 @@ import { fauxAssistantMessage } from '@kubic/agent/pi-boundary';
 import { describe, expect, it } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
+import type { LiveSession } from '../../src/session/live-types.js';
 import { runTuiCommand } from '../../src/tui/run.js';
-import type { TuiLaneBoot } from '../../src/tui/types.js';
 import { fauxLaneBoot, fauxModels } from '../fixtures/faux-lane.js';
 
 const STEER = '\x1b\r';
@@ -148,7 +148,7 @@ describe('the queue of a cancelled turn', () => {
               names: ['review'],
               invoke: (_name: string, extra?: string) => `Skill body. ${extra}`,
             },
-          }) as unknown as TuiLaneBoot,
+          }) as unknown as LiveSession,
       },
     );
     await waitFor(() => fake.counts.started === 1);

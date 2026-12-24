@@ -38,9 +38,9 @@ import { loadCliConfig } from '../../src/config/load.js';
 import { dispatchCommand } from '../../src/dispatch.js';
 import { createProdRunners } from '../../src/prod-runners.js';
 import { runHeadlessPrompt } from '../../src/run/command.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
+import type { LiveSession } from '../../src/session/live-types.js';
 import { runTuiCommand } from '../../src/tui/run.js';
-import type { TuiLaneBoot } from '../../src/tui/types.js';
 import { modelsWith } from '../fixtures/models.js';
 
 function tmpRoot(prefix: string): string {
@@ -331,7 +331,7 @@ describe('kubic tui --dangerously-skip-approvals', () => {
   it('writes posture.json and an audit record at boot', async () => {
     const sessionsRoot = tmpRoot('sessions-');
     const workspace = tmpRoot('ws-');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot,
       env: new NodeExecutionEnv(workspace),
       models: modelsWith([fauxAssistantMessage('hi')]),
@@ -366,7 +366,7 @@ describe('kubic tui --dangerously-skip-approvals', () => {
         out: () => undefined,
         err: (line) => errors.push(line),
         createTerminal: () => rig.terminal,
-        bootLane: async (_id, _answer, bootFlags): Promise<TuiLaneBoot> => {
+        bootLane: async (_id, _answer, bootFlags): Promise<LiveSession> => {
           flags.push(bootFlags);
           return {
             sessionId: 'sess-off',

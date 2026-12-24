@@ -219,10 +219,7 @@ export class TuiLifecycle {
         this.endDrain = resolve;
         endBound = this.drainTimer(resolve);
       });
-      // An idle quit re-baselines first, so the close's sweep
-      // (which still catches a turn the quit interrupted) never journals an
-      // edit the operator made after the last turn settled.
-      if (!ctx.reconcileTurnOpen) ctx.rebaseline();
+      ctx.turnJournal.closing();
       try {
         await Promise.race([ctx.boot.close?.(), closeBound]);
       } catch {

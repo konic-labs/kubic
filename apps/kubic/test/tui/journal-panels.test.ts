@@ -3,7 +3,7 @@
 // (the same diffEntries projection `kubic diff` uses) instead of showing
 // 'no changes' for the whole session.
 //
-// Real code end to end: the prod bootTuiLane re-rooted onto temp state, the
+// Real code end to end: the prod bootLiveSession re-rooted onto temp state, the
 // real NodeExecutionEnv inside a temp workspace, a recording fake Terminal
 // under the real alt-screen. Faux provider only: zero network.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -21,7 +21,7 @@ import { runJournalCommand } from '@kubic/host/journal';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import { JournalPanelFeed } from '../../src/tui/commands/journal.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
@@ -75,7 +75,7 @@ function prodBoot(
     );
     const models = createModels();
     models.setProvider(faux.provider);
-    return bootTuiLane(sessionId, {
+    return bootLiveSession(sessionId, {
       sessionsRoot,
       models,
       env: new NodeExecutionEnv(workspace),

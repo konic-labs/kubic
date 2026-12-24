@@ -31,10 +31,10 @@ import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import { describe, expect, it } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { tuiLoop } from '../../src/tui/lane-loop.js';
+import { laneLoop } from '../../src/session/live-lane.js';
+import type { ApprovalSeat } from '../../src/session/live-types.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
-import type { TuiApprovalSeat } from '../../src/tui/types.js';
 
 // The recording fake Terminal: every byte the alt-screen writes is kept, so
 // a test can mark a point and read only the frames written after it.
@@ -107,7 +107,7 @@ function fauxLaneBoot(
     return {
       sessionId: id,
       model: `${provider.id}/${model.id}`,
-      loop: tuiLoop(lane),
+      loop: laneLoop(lane),
       close: async () => {
         await lane.close(context);
         await session.release(context);
@@ -118,7 +118,7 @@ function fauxLaneBoot(
 
 // The viewer shell (no lane loop): nothing is ever busy, so no spinner or
 // turn refresh can paint a frame on the key's behalf.
-function viewerBoot(capture?: (seat: TuiApprovalSeat) => void) {
+function viewerBoot(capture?: (seat: ApprovalSeat) => void) {
   const bootLane: TuiRunDeps['bootLane'] = async (_id, answer) => {
     if (answer !== undefined) capture?.(answer);
     return { sessionId: 'live-input', model: 'faux/viewer' };
@@ -221,7 +221,7 @@ describe('idle input repaints', () => {
   });
 
   it('an approval decision key while idle repaints with the card gone', async () => {
-    let seat: TuiApprovalSeat | undefined;
+    let seat: ApprovalSeat | undefined;
     const { fake, exit } = await startTui(
       viewerBoot((captured) => {
         seat = captured;

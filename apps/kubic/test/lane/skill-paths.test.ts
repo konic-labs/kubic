@@ -17,9 +17,9 @@ import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { runHeadlessPrompt } from '../../src/run/command.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
+import type { LiveSession } from '../../src/session/live-types.js';
 import { tuiBootOptions } from '../../src/tui/deps.js';
-import type { TuiLaneBoot } from '../../src/tui/types.js';
 
 function writeSkill(cwd: string, rel: string, name: string): void {
   const dir = join(cwd, rel);
@@ -58,7 +58,7 @@ function fauxModels(texts: string[], captured: string[] = []): MutableModels {
 }
 
 async function promptOf(
-  boot: TuiLaneBoot,
+  boot: LiveSession,
   captured: string[],
 ): Promise<string> {
   const outcome = await boot.loop?.runTurn('hi', {
@@ -128,7 +128,7 @@ describe('explicit --skill paths anchor at the invoking cwd', () => {
     const cwd = tempDir('skills-cwd-work-');
     writeSkill(cwd, 'rel', 'reltui');
     const captured: string[] = [];
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('skills-cwd-sessions-'),
       models: fauxModels(['done'], captured),
       env: new FakeExecutionEnv({}),
@@ -143,7 +143,7 @@ describe('explicit --skill paths anchor at the invoking cwd', () => {
   it('kubic tui queues an unresolvable --skill as a transcript notice', async () => {
     const home = tempDir('skills-cwd-home-');
     const cwd = tempDir('skills-cwd-work-');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('skills-cwd-sessions-'),
       models: fauxModels(['done']),
       env: new FakeExecutionEnv({}),
@@ -177,7 +177,7 @@ describe('settings skills from config on the tui lane', () => {
     const settingsDir = tempDir('skills-settings-tui-dir-');
     writeSkill(settingsDir, 'team-helper', 'team-helper');
     const captured: string[] = [];
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('skills-settings-tui-sessions-'),
       models: fauxModels(['done'], captured),
       env: new FakeExecutionEnv({}),
@@ -208,7 +208,7 @@ describe('the role gate on the tui lane', () => {
       '---\nname: impl-only\ndescription: Implementers only\nroles: [implementer]\n---\n\nBody.\n',
     );
     const captured: string[] = [];
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       role: 'reviewer',
       sessionsRoot: tempDir('skills-tui-gate-sessions-'),
       models: fauxModels(['done'], captured),

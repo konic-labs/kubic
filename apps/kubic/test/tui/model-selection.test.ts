@@ -2,7 +2,7 @@
 // Before the interactive TUI — what bare `kubic` opens on a TTY —
 // called selectModel without the runtime pin, so it ran the first
 // registered provider while `kubic run` in the same directory ran the
-// configured model. These tests drive the PROD boot (bootTuiLane) over the
+// configured model. These tests drive the PROD boot (bootLiveSession) over the
 // real config load with two faux providers: zero network, zero paid tokens.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { loadCliConfig } from '../../src/config/load.js';
 import { runtimeModelPin } from '../../src/config/model-selection.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 
 beforeEach(() => {
   vi.stubEnv('KUBIC_NO_NOTICE', '1');
@@ -92,7 +92,7 @@ describe('kubic tui model selection', () => {
     });
     expect(runtimeModelPin(config)).toEqual({ provider: 'alt', id: 'm1' });
 
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot,
       models: twoProviders(),
       env: new FakeExecutionEnv({}),
@@ -116,7 +116,7 @@ describe('kubic tui model selection', () => {
     });
     expect(runtimeModelPin(config)).toEqual({ provider: 'faux', id: 'small' });
 
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot,
       models: twoProviders(),
       env: new FakeExecutionEnv({}),
@@ -131,7 +131,7 @@ describe('kubic tui model selection', () => {
 
   it('without a pin the first usable provider still answers', async () => {
     const sessionsRoot = tempDir('tui-model-override-sessions3-');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot,
       models: twoProviders(),
       env: new FakeExecutionEnv({}),
@@ -147,7 +147,7 @@ describe('kubic tui model selection', () => {
     const sessionsRoot = tempDir('tui-model-override-sessions4-');
     const id = await newSession(sessionsRoot);
     // First boot stored faux/small (an explicit pin on a fresh session).
-    const first = await bootTuiLane(id, {
+    const first = await bootLiveSession(id, {
       sessionsRoot,
       models: twoProviders(),
       env: new FakeExecutionEnv({}),
@@ -157,7 +157,7 @@ describe('kubic tui model selection', () => {
     await first.close?.();
 
     // Second boot pins alt/m1; the resumed session switches and says so.
-    const second = await bootTuiLane(id, {
+    const second = await bootLiveSession(id, {
       sessionsRoot,
       models: twoProviders(),
       env: new FakeExecutionEnv({}),
@@ -174,7 +174,7 @@ describe('kubic tui model selection', () => {
     // The switch is durable: a third boot with no pin reads the committed
     // `pi.agent` document and keeps the session's own model (the stored
     // rule) — never the default pick.
-    const third = await bootTuiLane(id, {
+    const third = await bootLiveSession(id, {
       sessionsRoot,
       models: twoProviders(),
       env: new FakeExecutionEnv({}),

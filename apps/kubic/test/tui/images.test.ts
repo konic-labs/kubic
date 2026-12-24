@@ -15,11 +15,11 @@ import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
+import type { LiveSession } from '../../src/session/live-types.js';
 import { readImageFile } from '../../src/tui/commands/media.js';
 import { PASTE_IDLE_MS } from '../../src/tui/input.js';
 import { runTuiCommand } from '../../src/tui/run.js';
-import type { TuiLaneBoot } from '../../src/tui/types.js';
 import { waitFor } from '../fixtures/wait.js';
 
 // 1x1 transparent PNG.
@@ -94,7 +94,7 @@ function recordingTerminal() {
 interface Session {
   readonly fake: ReturnType<typeof recordingTerminal>;
   readonly exit: Promise<CommandResult>;
-  readonly boots: TuiLaneBoot[];
+  readonly boots: LiveSession[];
 }
 
 // One `kubic tui` run over a real faux lane whose catalog is `models`.
@@ -104,7 +104,7 @@ function startSession(
   modelId: string,
 ): Session {
   const fake = recordingTerminal();
-  const boots: TuiLaneBoot[] = [];
+  const boots: LiveSession[] = [];
   const exit = runTuiCommand(
     {},
     {
@@ -112,7 +112,7 @@ function startSession(
       createTerminal: () => fake.terminal,
       colorLevel: 'none',
       bootLane: async (sessionId) => {
-        const boot = await bootTuiLane(sessionId, {
+        const boot = await bootLiveSession(sessionId, {
           sessionsRoot: root,
           models,
           env: new FakeExecutionEnv({}),
@@ -169,7 +169,7 @@ function startStubSession(
           sessionId: sessionId ?? 's1',
           model: 'faux/test',
           loop,
-        }) as unknown as TuiLaneBoot,
+        }) as unknown as LiveSession,
     },
   );
   return {

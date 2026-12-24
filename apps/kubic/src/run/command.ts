@@ -10,13 +10,12 @@
 // turn (turn.ts) under the guard (guard.ts), the terminus (outcome.ts), the
 // close (close.ts) and the settled result (finish.ts).
 import { killLaneProcesses } from '@kubic/agent/lane/abort';
-import { SpendWatch, spentToday } from '@kubic/host/cost';
 import {
   DEFAULT_RUN_TIMEOUT_MS,
   type HeadlessRunResult,
 } from '@kubic/host/run';
-import { defaultSessionsRoot } from '@kubic/host/sessions';
 import type { SessionBoot } from '../session/bootstrap.js';
+import { openSpendWatch } from '../session/spend.js';
 import { bootLane, createRunBoot, validateRun } from './boot.js';
 import { closeRun } from './close.js';
 import { finishRun } from './finish.js';
@@ -40,7 +39,7 @@ export async function runHeadlessPrompt(
 // The session's part of the run: checked, opened, booted and turned, then
 // closed on every exit path.
 async function runSession(state: RunState): Promise<HeadlessRunResult> {
-  const spend = await spendWatchFor(state.deps);
+  const spend = await openSpendWatch(state.deps.spend, state.deps.sessionsRoot);
   const guard = new RunGuard(
     state.context,
     state.deps.signals ?? process,
@@ -77,25 +76,6 @@ async function runSession(state: RunState): Promise<HeadlessRunResult> {
   } finally {
     await closeRun(state, boot, guard);
   }
-}
-
-// The run's spend against the `[policy]` caps; undefined when none is set.
-// The day's spend is read only when a daily cap needs it.
-async function spendWatchFor(
-  deps: HeadlessRunDeps,
-): Promise<SpendWatch | undefined> {
-  const caps = deps.spend;
-  if (
-    caps === undefined ||
-    (caps.run === undefined && caps.daily === undefined)
-  ) {
-    return undefined;
-  }
-  const today =
-    caps.daily === undefined
-      ? 0
-      : await spentToday(deps.sessionsRoot ?? defaultSessionsRoot());
-  return new SpendWatch(caps, today);
 }
 
 async function runBooted(

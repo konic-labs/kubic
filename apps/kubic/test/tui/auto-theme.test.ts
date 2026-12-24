@@ -16,7 +16,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 import { waitFor } from '../fixtures/wait.js';
@@ -51,7 +51,7 @@ async function tui(
       createTerminal: () => fake.terminal,
       colorLevel: 'truecolor',
       bootLane: async (sessionId) =>
-        await bootTuiLane(sessionId, {
+        await bootLiveSession(sessionId, {
           sessionsRoot: tempDir('auto-theme-'),
           models: registry,
           env: new FakeExecutionEnv({}),

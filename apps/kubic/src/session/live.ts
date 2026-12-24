@@ -39,11 +39,11 @@ import {
 } from '@kubic/host/sessions';
 import { describeSkillSkips, offeredSkillNames } from '@kubic/host/skills';
 import type { StatusUsageRow } from '@kubic/tui/status-bar';
-import { type BootRefusal, SessionBoot } from '../session/bootstrap.js';
-import { bootedLoop, contextLimitsOf, liveModelOf } from './lane-loop.js';
-import type { TuiRunOptions } from './options.js';
+import { type BootRefusal, SessionBoot } from './bootstrap.js';
+import { contextLimitsOf, liveLane, liveModelOf } from './live-lane.js';
+import type { LiveSessionOptions } from './live-options.js';
+import type { LiveSession } from './live-types.js';
 import { turnSpans } from './turn-sinks.js';
-import type { TuiLaneBoot } from './types.js';
 
 // A refused tool selection: a usage error (exit 2), not a generic lane boot
 // failure.
@@ -75,14 +75,14 @@ interface TurnCell {
   supplier?: () => number | undefined;
 }
 
-export async function bootTuiLane(
+export async function bootLiveSession(
   sessionId?: string,
-  options: TuiRunOptions = {},
-): Promise<TuiLaneBoot> {
+  options: LiveSessionOptions = {},
+): Promise<LiveSession> {
   const context = BACKGROUND_CONTEXT;
   const notices: BootNotices = { transcript: [], warnings: [], model: [] };
   const turnCell: TurnCell = {};
-  const boot = tuiSessionBoot(sessionId, options, context, notices, turnCell);
+  const boot = liveSessionBoot(sessionId, options, context, notices, turnCell);
   const badSession = boot.validateSessionId();
   if (badSession?.kind === 'usage') throw new Error(badSession.message);
   const badTools = boot.validateTools();
@@ -137,9 +137,9 @@ export async function bootTuiLane(
   }
 }
 
-function tuiSessionBoot(
+function liveSessionBoot(
   sessionId: string | undefined,
-  options: TuiRunOptions,
+  options: LiveSessionOptions,
   context: Context,
   notices: BootNotices,
   turnCell: TurnCell,
@@ -228,11 +228,11 @@ function tuiSessionBoot(
 async function describeBoot(
   boot: SessionBoot,
   lane: Lane,
-  options: TuiRunOptions,
+  options: LiveSessionOptions,
   context: Context,
   notices: BootNotices,
   turnCell: TurnCell,
-): Promise<Omit<TuiLaneBoot, 'usageRows' | 'close'>> {
+): Promise<Omit<LiveSession, 'usageRows' | 'close'>> {
   const id = boot.id;
   const models = boot.models as MutableModels;
   const installed = boot.installed as InstalledPolicy;
@@ -326,7 +326,7 @@ async function describeBoot(
     fullAccess,
     ...(bootWarnings.length === 0 ? {} : { notices: bootWarnings }),
     approvalsSkipped: installed.approvalsSkipped,
-    loop: bootedLoop({
+    loop: liveLane({
       boot,
       lane,
       models,
@@ -375,7 +375,7 @@ function sessionReaders(
   workspace: string,
   id: string,
   context: Context,
-): Pick<TuiLaneBoot, 'summarizeSessions' | 'listSessions' | 'forkAt'> {
+): Pick<LiveSession, 'summarizeSessions' | 'listSessions' | 'forkAt'> {
   return {
     // A session records the workspace it booted in (the boot env's cwd),
     // so "this project" is matched against the same directory. Each

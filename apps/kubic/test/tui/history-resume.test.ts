@@ -11,7 +11,7 @@ import { NodeExecutionEnv } from '@kubic/exec/env';
 import { describe, expect, it } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -33,7 +33,7 @@ describe('resumed prompt history', () => {
     faux.setResponses([fauxAssistantMessage('noted')]);
     models.setProvider(faux.provider);
     const bootLane: TuiRunDeps['bootLane'] = async (sid, answer) =>
-      bootTuiLane(sid, {
+      bootLiveSession(sid, {
         sessionsRoot,
         models,
         env: new NodeExecutionEnv(workspace),

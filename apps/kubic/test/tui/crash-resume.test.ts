@@ -20,7 +20,7 @@ import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 import { fauxModels } from '../fixtures/faux-models.js';
@@ -91,7 +91,7 @@ describe('kubic tui --session after a crash', () => {
     vi.spyOn(process, 'kill').mockImplementation((() => {
       throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
     }) as never);
-    const boot = await bootTuiLane(id, {
+    const boot = await bootLiveSession(id, {
       sessionsRoot: root,
       models: fauxModels(['must not run', 'fresh reply']),
       env: new FakeExecutionEnv({}),

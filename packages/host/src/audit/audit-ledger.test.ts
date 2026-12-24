@@ -19,7 +19,7 @@ import {
   type GitSandbox,
 } from '@kubic/exec/test-support/git-sandbox';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { AuditInput } from './audit.js';
+import { type AuditInput, createMemorySink } from './audit.js';
 import { runAuditCommand } from './audit-cli.js';
 import {
   AUDIT_LEDGER_FILE,
@@ -473,6 +473,35 @@ describe('configured sink fan-out', () => {
     for (const what of ['credential:openai', 'credential:anthropic']) {
       expect(isPrivilegedAuditWhat(what)).toBe(false);
     }
+  });
+
+  it('gives a ledger with sinks of its own to those alone', () => {
+    const [mine, other] = [repo(), repo()].map((root) => {
+      const dir = auditLedgerDir(root);
+      mkdirSync(dir, { recursive: true });
+      return dir;
+    }) as [string, string];
+    const configured = (sink: ReturnType<typeof createMemorySink>) => [
+      {
+        sink,
+        level: 'all' as const,
+        source: 'audit[0]',
+        failures: [],
+        stderrNoted: false,
+      },
+    ];
+    const common = createMemorySink();
+    const own = createMemorySink();
+    setAuditSinks(configured(common));
+    setAuditSinks(configured(own), mine);
+    appendToLedger(mine, privilegedInput());
+    expect([own.records.length, common.records.length]).toEqual([1, 0]);
+    appendToLedger(other, privilegedInput());
+    expect([own.records.length, common.records.length]).toEqual([1, 1]);
+    // The process-wide setting starts over.
+    setAuditSinks([]);
+    appendToLedger(mine, privilegedInput());
+    expect(own.records).toHaveLength(1);
   });
 
   it('fans a decision out to syslog plus the repo ledger, MSG redacted', () => {

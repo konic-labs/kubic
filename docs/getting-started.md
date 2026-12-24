@@ -19,16 +19,15 @@ WSL. To build Kubic from source instead, see
 
 ## Connect a model
 
-Kubic reads provider keys from the environment, or from your system keychain
-with `kubic keys set <provider>`:
-
 ```sh
-export ANTHROPIC_API_KEY=...    # or OPENAI_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, ...
-kubic setup                     # choose a default model
+kubic setup
 ```
 
-`kubic setup` saves the default to `~/.kubic/config.toml`, and a bare `kubic`
-runs it for you on the first launch. `kubic models` lists what each configured
+`kubic setup` asks for a provider, its key and a default model. The key goes to
+your system keychain and the default to `~/.kubic/config.toml`. A bare `kubic`
+runs it for you on the first launch. Keys in the environment
+(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`,
+...) are used as they are, and setup then only asks for the model. `kubic models` lists what each configured
 provider offers. A local or self-hosted model joins through an
 OpenAI-compatible endpoint in `models.json`: see
 [models and providers](cli/models.md).
@@ -105,6 +104,7 @@ between them.
 
 - [The TUI](cli/tui.md): the screen, the panels and the slash commands.
 - [TUI keys](cli/tui-keys.md): every key, and how to rebind them.
+- [In an editor](cli/acp.md): Kubic as the agent of Zed and other editors.
 - [Configuration](cli/configuration.md): config layers and keys.
 - [For teams](cli/enterprise.md): managed policy, audit, spend caps and the sandbox.
 - `kubic doctor` checks the setup and states the limits: see

@@ -263,6 +263,15 @@ export function liveLane(inputs: LiveLaneInputs): LiveLane {
     },
     listModels: (loopContext) =>
       listLaneModels(inputs, escalation, loopContext),
+    keyless: async (loopContext) => {
+      const { provider } = await liveModelOf(lane, loopContext);
+      const info = inputs.boot.assembled?.providers.get(provider);
+      if (info === undefined || info.usable) return undefined;
+      const gap =
+        info.unusable ??
+        `no key: store one with \`kubic keys set ${provider}\``;
+      return `${provider} has ${gap}`;
+    },
     listProviders: () => listLaneProviders(inputs),
     recordTurn: (turn) => recordLiveTurn(inputs, escalation, turn),
     // The transcript rows for recorded climbs.

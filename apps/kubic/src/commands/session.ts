@@ -236,7 +236,7 @@ function registerTui(program: Command, ctx: CommandContext): void {
       examples([
         'kubic tui',
         'kubic tui --session my-session --role reviewer',
-        'kubic tui --model anthropic/claude-sonnet-4-5',
+        'kubic tui --model anthropic/claude-sonnet-5-5',
       ]),
     )
     .action(async (opts) => {

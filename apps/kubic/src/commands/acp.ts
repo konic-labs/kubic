@@ -11,11 +11,19 @@ export const registerAcpCommand: CommandRegistrar = (program, ctx) => {
         'serve an editor over the Agent Client Protocol on stdin and stdout (Kubic has no isolation)',
       ),
   )
+    .option(
+      '--setup',
+      'run `kubic setup` in this terminal and exit; what an editor opens when no provider has a key',
+    )
     .addHelpText(
       'after',
-      examples(['kubic acp', 'kubic acp --model anthropic/claude-sonnet-4-5']),
+      examples(['kubic acp', 'kubic acp --model anthropic/claude-sonnet-5-5']),
     )
     .action(async (opts) => {
+      if (opts.setup === true) {
+        ctx.finish(await ctx.runners.setup({ fromEditor: true }, ctx.config));
+        return;
+      }
       ctx.finish(
         await ctx.runners.acp(
           {

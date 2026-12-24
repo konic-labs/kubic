@@ -10,6 +10,7 @@ Examples write `kubic`, the command `npm install -g kubic` puts on your `PATH`
 - [Getting started](getting-started.md): install Kubic, connect a model, run a
   first task, review and undo it, and come back to the session.
 - [The TUI](cli/tui.md): the screen, the panels and the slash commands.
+- [In an editor](cli/acp.md): Kubic as the agent of Zed and other editors.
 
 ## Guides
 

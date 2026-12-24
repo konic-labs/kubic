@@ -25,8 +25,11 @@ type FauxModels = NonNullable<Parameters<typeof fauxModels>[1]>['models'];
 export interface EditorOptions {
   readonly steps?: FauxStep[];
   readonly tokensPerSecond?: number;
-  /** The models the scripted provider has; one that takes images if absent. */
-  readonly models?: FauxModels;
+  /**
+   * The models the scripted provider has; one that takes images if absent.
+   * `catalog`: the real providers, with the keys this process has.
+   */
+  readonly models?: FauxModels | 'catalog';
   readonly answer?: Answer;
   readonly capabilities?: sdk.ClientCapabilities;
   readonly flags?: AcpCommandOptions;
@@ -74,11 +77,12 @@ export class Editor {
     this.answer = options.answer ?? choose('Allow once');
     this.sessionsRoot = options.sessionsRoot ?? folder('sessions');
     this.capabilities = options.capabilities ?? {};
+    const { models } = options;
     this.script = fauxModels(options.steps ?? [], {
       ...(options.tokensPerSecond === undefined
         ? {}
         : { tokensPerSecond: options.tokensPerSecond }),
-      ...(options.models === undefined ? {} : { models: options.models }),
+      ...(models === undefined || models === 'catalog' ? {} : { models }),
     });
     mkdirSync(this.sessionsRoot, { recursive: true });
     const log = (line: string): void => {
@@ -94,7 +98,7 @@ export class Editor {
           options.flags ?? {},
           cwd,
           {
-            models: this.script.models,
+            ...(models === 'catalog' ? {} : { models: this.script.models }),
             sessionsRoot: this.sessionsRoot,
             ...(options.compaction === undefined
               ? {}

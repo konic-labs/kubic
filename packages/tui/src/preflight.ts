@@ -234,6 +234,7 @@ export function renderPreflight(
 
 // the variables to set, Pi's own names for the common providers.
 const NO_KEY_FIXES: ReadonlyArray<readonly [string, string]> = [
+  ['kubic setup', 'asks for one and keeps it in your keychain'],
   ['export ANTHROPIC_API_KEY=…', 'anthropic'],
   ['export OPENAI_API_KEY=…', 'openai'],
   ['export OPENROUTER_API_KEY=…', 'many models through one key'],

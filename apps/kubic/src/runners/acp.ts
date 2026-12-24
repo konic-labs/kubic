@@ -34,9 +34,27 @@ import { noteOverriddenModelPins, telemetryFor } from './shared.js';
 // person may be in another window, and nothing on a screen counts down.
 const EDITOR_PENDING_MS = 600_000;
 
+// A reopened session goes on with the model and the level it had: they were
+// picked in its own menus, and nobody types the command an editor starts. What
+// the organization fixes still holds, and so does the model of a role.
+function ownChoices({
+  modelPinFrozen,
+  thinking,
+}: Pick<LiveSessionOptions, 'modelPinFrozen' | 'thinking'>): Pick<
+  LiveSessionOptions,
+  'keepsModel' | 'thinking'
+> {
+  const started = thinking?.source === 'cli' || thinking?.source === 'env';
+  return {
+    keepsModel: modelPinFrozen !== true,
+    ...(started ? { thinking: undefined } : {}),
+  };
+}
+
 /**
  * The boot options of a session in `cwd`: what the folder's config gives any
- * live session, with every folder it reads from named.
+ * live session, with every folder it reads from named. `sessionId` is the
+ * stored session it opens, if it is not a new one.
  */
 /** @internal */
 export function acpBootOptions(
@@ -44,11 +62,13 @@ export function acpBootOptions(
   options: AcpCommandOptions,
   cwd: string,
   answer: LiveSessionOptions['answer'],
+  sessionId?: string,
 ): LiveSessionOptions {
   const config = liveConfigOptions(cliConfig);
   return liveBootOptions<LiveSessionOptions>(
     {
       ...config,
+      ...(sessionId === undefined ? {} : ownChoices(config)),
       command: 'acp',
       env: new NodeExecutionEnv(cwd),
       modelsCwd: cwd,
@@ -110,7 +130,7 @@ export async function openAcpFolder(
     spend: await openSpendWatch(runtimeSpendDeps(cliConfig).spend),
     boot: (answer, sessionId) =>
       bootLiveSession(sessionId, {
-        ...acpBootOptions(cliConfig, options, cwd, answer),
+        ...acpBootOptions(cliConfig, options, cwd, answer, sessionId),
         ...telemetry,
         ...seams,
       }),

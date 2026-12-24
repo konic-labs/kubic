@@ -179,6 +179,7 @@ function liveSessionBoot(
       policy: options.policy,
       models: options.models,
       model: options.model,
+      keepsModel: options.keepsModel,
       streamTuning: options.streamTuning,
       thinking: options.thinking,
       compaction: options.compaction,
@@ -450,7 +451,7 @@ function bootRefusalError(refusal: BootRefusal): unknown {
     case 'usage':
       return new ToolSelectionError(refusal.message);
     case 'provider':
-      return new ModelSelectError(refusal.message);
+      return refusal.cause ?? new ModelSelectError(refusal.message);
     case 'store':
       return refusal.error;
     case 'failed':

@@ -160,7 +160,7 @@ export async function assembleBootCatalog(
       error.message,
     );
     if (fallback === undefined) {
-      return { kind: 'provider', message: error.message };
+      return { kind: 'provider', message: error.message, cause: error };
     }
     boot.model = fallback;
   }
@@ -169,7 +169,7 @@ export async function assembleBootCatalog(
     boot.fallbacks.length > 0 ||
     hasExplicitModelSelection({
       fauxPinned,
-      pin: config.model,
+      pin: config.keepsModel === true ? undefined : config.model,
       roleModel,
     });
   boot.liveModelRef = `${boot.model.provider}/${boot.model.id}`;

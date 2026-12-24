@@ -1,9 +1,9 @@
 // `kubic setup`: from "installed" to
-// "ready" in under a minute — pick a provider whose key is detected, a
-// default model and its thinking level, answer the project trust question
-// when there is one, and save `[model]` to the global config.toml (every
-// other line of that file preserved). Interactive only; a cancelled step
-// writes nothing.
+// "ready" in under a minute — pick a provider whose key is detected (or type
+// a key, when there is none), a default model and its thinking level, answer
+// the project trust question when there is one, and save the key to the
+// keychain and `[model]` to the global config.toml (every other line of that
+// file preserved). Interactive only; a cancelled step writes nothing.
 
 import {
   type CommandResult,
@@ -43,8 +43,24 @@ export interface SetupUi {
     initial?: T,
   ): Promise<T | null>;
   confirm(message: string, initial: boolean): Promise<boolean | null>;
+  /** A line typed without echo; null when cancelled. */
+  secret(message: string): Promise<string | null>;
   outro(message: string): void;
   cancel(message: string): void;
+}
+
+/** Where a typed key goes, and which providers one key is enough for. */
+export interface SetupKeys {
+  /** The keychain, for the messages (`the macOS keychain`). */
+  readonly place: string;
+  /** Why no key can be kept on this machine. */
+  readonly unavailable?: string;
+  /** The providers, `auth` the variable their key stands for. */
+  readonly providers: () => Promise<
+    readonly (SetupProviderChoice & { readonly auth: string })[]
+  >;
+  /** Throws with the reason when the keychain refuses the key. */
+  readonly store: (variable: string, key: string) => void;
 }
 
 export interface SetupDeps extends CliIo {
@@ -54,6 +70,8 @@ export interface SetupDeps extends CliIo {
   readonly ui: () => Promise<SetupUi>;
   /** Usable providers (a key is configured), testing provider excluded. */
   readonly providers: readonly SetupProviderChoice[];
+  /** For a machine where no provider has a key yet. */
+  readonly keys: SetupKeys;
   /** The model a run would use now (`provider/id`), preselected. */
   readonly current?: string;
   /** A frozen enterprise `[model]` (`provider/id`): no model question. */
@@ -71,11 +89,13 @@ export interface SetupDeps extends CliIo {
   readonly writeConfig: (text: string) => void;
 }
 
-// biome-ignore lint/complexity/noBannedTypes: no options yet; the registrar passes {}
-export type SetupCommandOptions = {};
+export interface SetupCommandOptions {
+  /** An editor opened this terminal (`kubic acp --setup`). */
+  readonly fromEditor?: boolean;
+}
 
 const NO_KEY_LINES = [
-  'no model provider has a key — set one, then run kubic setup again:',
+  'set a key, then run kubic setup again:',
   '  export ANTHROPIC_API_KEY=…     anthropic',
   '  export OPENAI_API_KEY=…        openai',
   '  export OPENROUTER_API_KEY=…    many models through one key',
@@ -97,64 +117,139 @@ function defaultThinking(levels: readonly string[]): string {
   return levels.find((level) => level !== 'off') ?? 'off';
 }
 
-export async function runSetupCommand(
-  _options: SetupCommandOptions,
-  deps: SetupDeps,
-): Promise<CommandResult> {
-  const log = diagnosticsOf(deps);
-  if (!deps.interactive) {
-    log.error(
-      'kubic setup is interactive: run it in a terminal, or set [model] provider/id in ~/.kubic/config.toml (or KUBIC_MODEL=<provider/id>)',
-    );
-    return { exitCode: EXIT_USAGE };
-  }
-  const ui = await deps.ui();
-  ui.intro('kubic setup');
-  const cancelled = (): ExitCode => {
-    ui.cancel('setup cancelled — nothing was written');
-    return EXIT_CANCELLED;
-  };
+interface ChosenModel {
+  readonly provider: string;
+  readonly id: string;
+  readonly thinking?: string;
+}
 
-  let model: { provider: string; id: string; thinking?: string } | undefined;
-  if (deps.enterpriseModel !== undefined) {
-    ui.step(`Model  ${deps.enterpriseModel} — pinned by enterprise policy`);
-  } else {
-    if (deps.providers.length === 0) {
-      ui.cancel(NO_KEY_LINES.join('\n'));
-      return { exitCode: EXIT_PROVIDER };
-    }
-    let provider = deps.providers[0] as SetupProviderChoice;
-    if (deps.providers.length === 1) {
-      ui.step(
-        `Provider  ${provider.id}${provider.auth === undefined ? '' : ` — key from ${provider.auth}`}`,
-      );
-    } else {
-      const currentProvider = deps.current?.split('/')[0];
-      const picked = await ui.select(
+// A key typed in this run, kept once every question is answered.
+interface TypedKey {
+  readonly variable: string;
+  readonly key: string;
+}
+
+// A question that ended the setup: nothing was written, and the reason is on
+// the screen.
+class SetupEnd extends Error {
+  readonly exitCode: ExitCode;
+
+  constructor(exitCode: ExitCode) {
+    super('setup ended');
+    this.exitCode = exitCode;
+  }
+}
+
+function answered<T>(ui: SetupUi, answer: T | null): T {
+  if (answer !== null) return answer;
+  ui.cancel('setup cancelled — nothing was written');
+  throw new SetupEnd(EXIT_CANCELLED);
+}
+
+const OTHER = 'other';
+
+// No provider has a key: one is typed here. `pinned` is the provider the
+// organization's model needs, so there is nothing to choose.
+async function askForKey(
+  deps: SetupDeps,
+  ui: SetupUi,
+  pinned: string | undefined,
+): Promise<{ provider: SetupProviderChoice; typed: TypedKey }> {
+  const { keys } = deps;
+  const withoutKey = (reason: string): SetupEnd => {
+    ui.cancel([reason, ...NO_KEY_LINES].join('\n'));
+    return new SetupEnd(EXIT_PROVIDER);
+  };
+  const none = 'no model provider has a key';
+  if (keys.unavailable !== undefined) {
+    throw withoutKey(`${none}, and none can be kept here: ${keys.unavailable}`);
+  }
+  const all = await keys.providers();
+  const offered =
+    pinned === undefined ? all : all.filter(({ id }) => id === pinned);
+  if (offered.length === 0) throw withoutKey(none);
+  ui.step(`No model provider has a key yet. It is kept in ${keys.place}`);
+  const current = deps.current?.split('/')[0];
+  const id =
+    pinned ??
+    answered(
+      ui,
+      await ui.select(
         'Provider',
-        deps.providers.map((choice) => ({
-          value: choice.id,
-          label: choice.id,
-          ...(choice.auth === undefined
-            ? {}
-            : { hint: `key from ${choice.auth}` }),
-        })),
-        deps.providers.some((choice) => choice.id === currentProvider)
-          ? currentProvider
-          : undefined,
-      );
-      if (picked === null) return { exitCode: cancelled() };
-      provider =
-        deps.providers.find((choice) => choice.id === picked) ?? provider;
-    }
-    if (provider.models.length === 0) {
-      log.error(`provider '${provider.id}' lists no chat models`);
-      return { exitCode: EXIT_PROVIDER };
-    }
-    const currentId = deps.current?.startsWith(`${provider.id}/`)
-      ? deps.current.slice(provider.id.length + 1)
-      : undefined;
-    const id = await ui.select(
+        [
+          ...offered.map((choice) => ({
+            value: choice.id,
+            label: choice.id,
+            hint: choice.auth,
+          })),
+          {
+            value: OTHER,
+            label: 'something else',
+            hint: 'a cloud account, a local model',
+          },
+        ],
+        offered.some((choice) => choice.id === current) ? current : undefined,
+      ),
+    );
+  const provider = offered.find((choice) => choice.id === id);
+  if (provider === undefined) throw withoutKey(none);
+  const key = answered(
+    ui,
+    await ui.secret(`Key for ${provider.id} (${provider.auth})`),
+  ).trim();
+  if (key === '') throw withoutKey(`no key was given for ${provider.id}`);
+  return { provider, typed: { variable: provider.auth, key } };
+}
+
+async function pickProvider(
+  deps: SetupDeps,
+  ui: SetupUi,
+): Promise<SetupProviderChoice> {
+  const [first, ...others] = deps.providers as [
+    SetupProviderChoice,
+    ...SetupProviderChoice[],
+  ];
+  if (others.length === 0) {
+    ui.step(
+      `Provider  ${first.id}${first.auth === undefined ? '' : ` — key from ${first.auth}`}`,
+    );
+    return first;
+  }
+  const current = deps.current?.split('/')[0];
+  const picked = answered(
+    ui,
+    await ui.select(
+      'Provider',
+      deps.providers.map((choice) => ({
+        value: choice.id,
+        label: choice.id,
+        ...(choice.auth === undefined
+          ? {}
+          : { hint: `key from ${choice.auth}` }),
+      })),
+      deps.providers.some((choice) => choice.id === current)
+        ? current
+        : undefined,
+    ),
+  );
+  return deps.providers.find((choice) => choice.id === picked) ?? first;
+}
+
+async function pickModel(
+  deps: SetupDeps,
+  ui: SetupUi,
+  provider: SetupProviderChoice,
+): Promise<ChosenModel> {
+  if (provider.models.length === 0) {
+    diagnosticsOf(deps).error(`provider '${provider.id}' lists no chat models`);
+    throw new SetupEnd(EXIT_PROVIDER);
+  }
+  const currentId = deps.current?.startsWith(`${provider.id}/`)
+    ? deps.current.slice(provider.id.length + 1)
+    : undefined;
+  const id = answered(
+    ui,
+    await ui.select(
       'Default model',
       provider.models.map((choice) => ({
         value: choice.id,
@@ -164,57 +259,110 @@ export async function runSetupCommand(
       provider.models.some((choice) => choice.id === currentId)
         ? currentId
         : provider.suggested,
-    );
-    if (id === null) return { exitCode: cancelled() };
-    const chosen = provider.models.find((choice) => choice.id === id);
-    const levels = chosen?.thinking ?? [];
-    let thinking: string | undefined;
-    if (levels.some((level) => level !== 'off')) {
-      const picked = await ui.select(
-        'Thinking level',
-        levels.map((level) => ({ value: level, label: level })),
-        defaultThinking(levels),
-      );
-      if (picked === null) return { exitCode: cancelled() };
-      thinking = picked;
-    }
-    model = {
-      provider: provider.id,
-      id,
-      ...(thinking === undefined ? {} : { thinking }),
-    };
+    ),
+  );
+  const levels =
+    provider.models.find((choice) => choice.id === id)?.thinking ?? [];
+  if (levels.every((level) => level === 'off')) {
+    return { provider: provider.id, id };
   }
+  const thinking = answered(
+    ui,
+    await ui.select(
+      'Thinking level',
+      levels.map((level) => ({ value: level, label: level })),
+      defaultThinking(levels),
+    ),
+  );
+  return { provider: provider.id, id, thinking };
+}
 
-  if (deps.trust !== undefined) {
-    let cancelledTrust = false;
-    const decision = await deps.trust(async (message) => {
-      const answer = await ui.confirm(message, false);
-      if (answer === null) cancelledTrust = true;
-      return answer;
-    });
-    if (cancelledTrust) return { exitCode: cancelled() };
-    if (decision !== undefined) {
-      ui.step(
-        decision
-          ? 'Project trusted'
-          : 'Project not trusted — kubic trust later',
-      );
-    }
-  }
+async function askTrust(deps: SetupDeps, ui: SetupUi): Promise<void> {
+  if (deps.trust === undefined) return;
+  let cancelled = false;
+  const decision = await deps.trust(async (message) => {
+    const answer = await ui.confirm(message, false);
+    if (answer === null) cancelled = true;
+    return answer;
+  });
+  if (cancelled) answered(ui, null);
+  if (decision === undefined) return;
+  ui.step(
+    decision ? 'Project trusted' : 'Project not trusted — kubic trust later',
+  );
+}
 
-  if (model === undefined) {
-    ui.outro('nothing to save — run kubic to start');
-    return { exitCode: EXIT_OK };
+// The key first: a default model without it would only fail later.
+function save(
+  deps: SetupDeps,
+  ui: SetupUi,
+  typed: TypedKey | undefined,
+  model: ChosenModel | undefined,
+): void {
+  const log = diagnosticsOf(deps);
+  const reasonOf = (error: unknown): string =>
+    error instanceof Error ? error.message : String(error);
+  if (typed !== undefined) {
+    try {
+      deps.keys.store(typed.variable, typed.key);
+    } catch (error) {
+      log.error(reasonOf(error));
+      throw new SetupEnd(EXIT_FAILED);
+    }
+    ui.step(`${typed.variable} is in ${deps.keys.place}`);
   }
-  const updated = upsertModelTable(deps.readConfig() ?? '', model);
+  if (model === undefined) return;
   try {
-    deps.writeConfig(updated);
+    deps.writeConfig(upsertModelTable(deps.readConfig() ?? '', model));
   } catch (error) {
-    log.error(
-      `could not write ${deps.configPath}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return { exitCode: EXIT_FAILED };
+    log.error(`could not write ${deps.configPath}: ${reasonOf(error)}`);
+    throw new SetupEnd(EXIT_FAILED);
   }
-  ui.outro(`saved to ${deps.configPath} — run kubic to start`);
-  return { exitCode: EXIT_OK };
+}
+
+export async function runSetupCommand(
+  options: SetupCommandOptions,
+  deps: SetupDeps,
+): Promise<CommandResult> {
+  if (!deps.interactive) {
+    diagnosticsOf(deps).error(
+      'kubic setup is interactive: run it in a terminal, or set [model] provider/id in ~/.kubic/config.toml (or KUBIC_MODEL=<provider/id>)',
+    );
+    return { exitCode: EXIT_USAGE };
+  }
+  const ui = await deps.ui();
+  ui.intro('kubic setup');
+  const pinned = deps.enterpriseModel;
+  try {
+    if (pinned !== undefined) {
+      ui.step(`Model  ${pinned} — pinned by enterprise policy`);
+    }
+    const asked =
+      deps.providers.length === 0
+        ? await askForKey(deps, ui, pinned?.split('/')[0])
+        : undefined;
+    const model =
+      pinned === undefined
+        ? await pickModel(
+            deps,
+            ui,
+            asked?.provider ?? (await pickProvider(deps, ui)),
+          )
+        : undefined;
+    await askTrust(deps, ui);
+    save(deps, ui, asked?.typed, model);
+    const next =
+      options.fromEditor === true
+        ? 'go back to the editor'
+        : 'run kubic to start';
+    ui.outro(
+      model === undefined
+        ? `${asked === undefined ? 'nothing to save' : 'done'} — ${next}`
+        : `saved to ${deps.configPath} — ${next}`,
+    );
+    return { exitCode: EXIT_OK };
+  } catch (error) {
+    if (error instanceof SetupEnd) return { exitCode: error.exitCode };
+    throw error;
+  }
 }

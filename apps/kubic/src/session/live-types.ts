@@ -176,6 +176,12 @@ export interface LiveLane {
    * only), the live model marked. Absent means this boot cannot list them.
    */
   listModels?: (context: Context) => Promise<readonly ModelChoice[]>;
+  /**
+   * Why the live model's provider cannot answer, and what to do about it
+   * (`anthropic has no key: …`); undefined when it can, or when the boot
+   * cannot say.
+   */
+  keyless?: (context: Context) => Promise<string | undefined>;
   /** Every provider, usable or not, for the picker's headers. */
   listProviders?: (context: Context) => Promise<readonly ProviderChoice[]>;
   // Trajectory per settled turn: the prod boot persists

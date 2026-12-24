@@ -36,8 +36,8 @@ stderr:
   provider is available, and 1 otherwise.
 - With no model pinned and no provider key at all, Kubic prints the first
   screen's no-key block to stderr instead of opening: `✕ provider  no model
-  provider has a key`, the `export …` lines that set one, and the local-model
-  and `KUBIC_PROVIDER=faux` alternatives. It exits 6 (`provider_probe_failed`)
+  provider has a key`, `kubic setup`, the `export …` lines that set one, and the
+  local-model and `KUBIC_PROVIDER=faux` alternatives. It exits 6 (`provider_probe_failed`)
   and enters no alternate screen, so the lines stay in your scrollback. An
   unknown or unavailable pinned model also exits 6 with the reason.
 

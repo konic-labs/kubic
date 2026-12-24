@@ -149,7 +149,11 @@ export async function bootSessionLane(
       session,
       models,
       model,
-      modelPolicy: boot.explicitModel ? 'selected' : 'stored',
+      modelPolicy: boot.explicitModel
+        ? 'selected'
+        : config.keepsModel === true
+          ? 'own'
+          : 'stored',
       onModelNotice: sinks.modelNotice,
       ...(sinks.thinkingNotice === undefined
         ? {}
@@ -229,7 +233,7 @@ export async function bootSessionLane(
     // A stored session model that is not registered is the same refusal
     // as an unknown selection.
     if (error instanceof ModelSelectError) {
-      return { kind: 'provider', message: error.message };
+      return { kind: 'provider', message: error.message, cause: error };
     }
     throw error;
   }

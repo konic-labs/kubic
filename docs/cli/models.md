@@ -84,7 +84,9 @@ under a minute.
    credentials, `models.json` customs; the testing provider is never offered),
    in the order the default pick tries them. One detected provider is
    confirmed as a step; several are a choice, with the current pin's provider
-   (or the one a run would pick) preselected.
+   (or the one a run would pick) preselected. With no key at all, setup lists
+   the providers one key is enough for and asks for the key, typed without
+   echo; it is kept like one from [`kubic keys set`](#kubic-keys-setlistremove).
 2. **Default model** — that provider's chat models, the current pin (or the
    provider's default model) preselected, each with its context window and
    thinking support.
@@ -101,9 +103,12 @@ under a minute.
    CRLF line endings are kept. The write is atomic (write then rename).
 
 A frozen enterprise `[model]` (`/etc/kubic/config.toml`) asks no model
-question: the step names the pinned model and nothing is written. With no
-provider key at all, setup names the variables to set (and `models.json`)
-and exits **6** without writing. A cancelled question (Ctrl+C / Esc) writes
+question: the step names the pinned model, setup asks only for a missing key of
+its provider, and the config is not written. Where the keychain cannot be used,
+or a key is not what you have (`something else`: a cloud account, a local
+model), setup names the variables to set (and `models.json`) and exits **6**
+without writing. The key and the config are written after the last question. A
+cancelled question (Ctrl+C / Esc) writes
 nothing and exits **130**. Off a terminal (stdin or stdout not a TTY) setup
 refuses with `error: kubic setup is interactive: …` and the manual
 alternative (`[model]` in `~/.kubic/config.toml` or `KUBIC_MODEL`), exit
@@ -114,8 +119,8 @@ no `KUBIC_MODEL`, not under `KUBIC_PROVIDER=faux` and without
 `KUBIC_SKIP_SETUP=1` runs setup first, then opens the TUI on the model it
 saved. Cancelling it still opens the TUI and leaves a comment-only
 `~/.kubic/config.toml` (`# kubic setup was skipped …`) so the question is
-not asked on every launch; `kubic setup` asks again any time. With no
-provider key the first run exits 6 like `kubic setup`.
+not asked on every launch; `kubic setup` asks again any time. A first run that
+ends without a provider key stops there, with the exit code of `kubic setup`.
 
 ## models.json
 

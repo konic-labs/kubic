@@ -1,3 +1,4 @@
+import { builtinProviders } from '@kubic/agent/pi-boundary';
 import {
   CliExitError,
   CliUsageError,
@@ -263,6 +264,52 @@ describe('command registry', () => {
     for (const command of registered().commands) {
       expect(command.description(), command.name()).not.toBe('');
     }
+  });
+
+  it('names only models that exist in its examples', () => {
+    // The testing model is not in the catalog.
+    const known = new Set([
+      'faux/echo',
+      ...builtinProviders().flatMap((provider) =>
+        provider.getModels().map((model) => `${provider.id}/${model.id}`),
+      ),
+    ]);
+    const named: string[] = [];
+    for (const command of registered().commands) {
+      let help = '';
+      command.configureOutput({
+        writeOut: (text) => {
+          help += text;
+        },
+      });
+      command.outputHelp();
+      for (const [, ref = ''] of help.matchAll(/--model ([a-z]\S*\/\S+)/gu)) {
+        named.push(ref);
+      }
+    }
+    expect(named.length).toBeGreaterThan(1);
+    expect(named.filter((ref) => !known.has(ref))).toEqual([]);
+  });
+
+  it('`acp --setup` runs the setup, with the flags the editor starts it with', async () => {
+    const { channels } = io();
+    const p = program(channels);
+    const asked: unknown[] = [];
+    const { ctx, code, finished } = context([], {
+      setup: (options) => {
+        asked.push(options);
+        return { exitCode: 130 };
+      },
+      acp: () => {
+        throw new Error('the server started');
+      },
+    });
+    registerAcpCommand(p, ctx);
+    const argv = ['acp', '--model', 'faux/echo', '--setup'];
+    expect(await runKubicProgram(p, argv, channels, { code, finished })).toBe(
+      130,
+    );
+    expect(asked).toEqual([{ fromEditor: true }]);
   });
 
   it('each module owns its documented group', () => {

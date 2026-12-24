@@ -29,6 +29,9 @@ const OPENAI: SetupProviderChoice = {
   models: [{ id: 'gpt-x', contextWindow: 400_000, thinking: ['off', 'high'] }],
 };
 
+const KEYLESS_ANTHROPIC = { ...ANTHROPIC, auth: 'ANTHROPIC_API_KEY' };
+const KEYLESS_OPENAI = { ...OPENAI, auth: 'OPENAI_API_KEY' };
+
 type Answer = string | boolean | null;
 
 function rig(
@@ -38,6 +41,7 @@ function rig(
   deps: SetupDeps;
   asked: string[];
   steps: string[];
+  stored: string[];
   written: () => string | undefined;
   ended: () => string | undefined;
   errors: string[];
@@ -45,6 +49,7 @@ function rig(
   const asked: string[] = [];
   const steps: string[] = [];
   const errors: string[] = [];
+  const stored: string[] = [];
   let written: string | undefined;
   let ended: string | undefined;
   const next = (): Answer =>
@@ -73,6 +78,10 @@ function rig(
         asked.push(`confirm ${message}`);
         return next() as boolean | null;
       },
+      secret: async (message: string) => {
+        asked.push(`secret ${message}`);
+        return next() as string | null;
+      },
       outro: (message: string) => {
         ended = `outro ${message}`;
       },
@@ -81,6 +90,13 @@ function rig(
       },
     }),
     providers: [ANTHROPIC],
+    keys: {
+      place: 'the test keychain',
+      providers: async () => [KEYLESS_ANTHROPIC, KEYLESS_OPENAI],
+      store: (variable, key) => {
+        stored.push(`${variable}=${key}`);
+      },
+    },
     configPath: '/home/me/.kubic/config.toml',
     readConfig: () => undefined,
     writeConfig: (text: string) => {
@@ -92,6 +108,7 @@ function rig(
     deps,
     asked,
     steps,
+    stored,
     written: () => written,
     ended: () => ended,
     errors,
@@ -161,11 +178,87 @@ describe('kubic setup', () => {
     expect(r.ended()).toMatch(/^cancel setup cancelled/);
   });
 
-  it('no provider with a key: names the fix, writes nothing, exits 6', async () => {
-    const r = rig([], { providers: [] });
-    expect((await runSetupCommand({}, r.deps)).exitCode).toBe(6);
+  it('no provider with a key: takes one, keeps it, then goes on', async () => {
+    const r = rig(['openai', ' sk-typed ', 'gpt-x', 'high'], { providers: [] });
+    expect((await runSetupCommand({}, r.deps)).exitCode).toBe(0);
+    expect(r.asked).toEqual([
+      'Provider [anthropic,openai,other] -',
+      'secret Key for openai (OPENAI_API_KEY)',
+      'Default model [gpt-x] -',
+      'Thinking level [off,high] high',
+    ]);
+    expect(r.stored).toEqual(['OPENAI_API_KEY=sk-typed']);
+    expect(r.written()).toContain('provider = "openai"');
+    expect(JSON.stringify([r.steps, r.ended(), r.written()])).not.toContain(
+      'sk-typed',
+    );
+  });
+
+  it('a cancelled question keeps no key', async () => {
+    for (const answers of [[null], ['openai', null], ['openai', 'key', null]]) {
+      const r = rig(answers, { providers: [] });
+      expect((await runSetupCommand({}, r.deps)).exitCode).toBe(EXIT_CANCELLED);
+      expect(r.stored).toEqual([]);
+      expect(r.written()).toBeUndefined();
+      expect(r.ended()).toMatch(/^cancel setup cancelled/);
+    }
+  });
+
+  it('names the other ways when a key is not one, and exits 6', async () => {
+    const other = rig(['other'], { providers: [] });
+    const empty = rig(['openai', '  '], { providers: [] });
+    const nowhere = rig([], {
+      providers: [],
+      keys: {
+        place: 'the test keychain',
+        unavailable: 'secret-tool is not installed',
+        providers: async () => [KEYLESS_OPENAI],
+        store: () => {},
+      },
+    });
+    for (const r of [other, empty, nowhere]) {
+      expect((await runSetupCommand({}, r.deps)).exitCode).toBe(6);
+      expect(r.stored).toEqual([]);
+      expect(r.written()).toBeUndefined();
+      expect(r.ended()).toContain('export ANTHROPIC_API_KEY=');
+    }
+    expect(empty.ended()).toContain('no key was given for openai');
+    expect(nowhere.ended()).toContain('secret-tool is not installed');
+  });
+
+  it('a keychain that refuses the key leaves the config alone (exit 1)', async () => {
+    const r = rig(['openai', 'key', 'gpt-x', 'off'], {
+      providers: [],
+      keys: {
+        place: 'the test keychain',
+        providers: async () => [KEYLESS_OPENAI],
+        store: () => {
+          throw new Error('the keychain is locked');
+        },
+      },
+    });
+    expect((await runSetupCommand({}, r.deps)).exitCode).toBe(1);
+    expect(r.errors).toEqual(['the keychain is locked']);
     expect(r.written()).toBeUndefined();
-    expect(r.ended()).toContain('export ANTHROPIC_API_KEY=');
+  });
+
+  it('a frozen model without a key asks for the key of its provider', async () => {
+    const r = rig(['key'], {
+      providers: [],
+      enterpriseModel: 'openai/gpt-x',
+    });
+    expect((await runSetupCommand({}, r.deps)).exitCode).toBe(0);
+    expect(r.asked).toEqual(['secret Key for openai (OPENAI_API_KEY)']);
+    expect(r.stored).toEqual(['OPENAI_API_KEY=key']);
+    expect(r.written()).toBeUndefined();
+  });
+
+  it('ends with the way back to the editor when it was opened from one', async () => {
+    const r = rig(['haiku']);
+    await runSetupCommand({ fromEditor: true }, r.deps);
+    expect(r.ended()).toBe(
+      'outro saved to /home/me/.kubic/config.toml — go back to the editor',
+    );
   });
 
   it('a frozen enterprise model asks no model question', async () => {

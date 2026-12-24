@@ -334,6 +334,14 @@ describe('laneEventsBetween', () => {
     expect(events[1]).toEqual({ type: 'message-delta', text: 'next' });
   });
 
+  it('marks a draft the provider starts again', () => {
+    const cut = view([], { live: draft('The answer is') });
+    const again = view([], { live: draft('An answer') });
+    expect(laneEventsBetween(cut, again)).toEqual([
+      { type: 'message-delta', text: 'An answer', restarts: true },
+    ]);
+  });
+
   it('maps an assistant entry to a usage row with its real provider/model', () => {
     const answer = assistantEntry(2);
     const [event] = laneEventsBetween(view([]), view([answer]));

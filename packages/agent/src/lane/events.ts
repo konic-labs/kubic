@@ -88,6 +88,9 @@ export type KubicLaneEvent =
       // Only text is routed — thinking stays Pi's.
       type: 'message-delta';
       text: string;
+      // The text starts the answer again: the provider failed partway and the
+      // draft streamed so far is void.
+      restarts?: true;
     }
   | {
       type: 'usage';
@@ -407,14 +410,17 @@ function progressEvents(
 function draftChange(
   was: LiveState,
   now: LiveState,
-): { continued?: string; started?: string } {
+): { continued?: string; started?: string; restarts?: boolean } {
   const text = draftText(now);
   if (text === undefined) return {};
   const previous = draftText(was);
   if (previous !== undefined && text.startsWith(previous)) {
     return { continued: text.slice(previous.length) };
   }
-  return { started: text };
+  return {
+    started: text,
+    restarts: previous !== undefined && previous !== '',
+  };
 }
 
 // Every event one change of the view causes, in order: progress, then the
@@ -445,7 +451,13 @@ export function laneEventsBetween(
     ),
   );
   if (draft.started !== undefined && draft.started !== '') {
-    events.push({ type: 'message-delta', text: draft.started });
+    events.push({
+      type: 'message-delta',
+      text: draft.started,
+      ...(draft.restarts === true && appended.length === 0
+        ? { restarts: true as const }
+        : {}),
+    });
   }
 
   const compactionsBefore = was.live.compactions ?? [];

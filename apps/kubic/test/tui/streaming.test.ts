@@ -83,6 +83,26 @@ function stubLoop(
 }
 
 describe('live assistant streaming', () => {
+  it('drops the draft of an answer the provider starts again', async () => {
+    const frames: string[] = [];
+    const target = app();
+    const runner = new TuiTurnRunner(
+      target,
+      stubLoop(
+        [
+          { type: 'message-delta', text: 'Goodbye' },
+          { type: 'message-delta', text: 'Hello', restarts: true },
+        ],
+        { entries: 0 },
+      ),
+      'faux/faux-1',
+      () => frames.push(target.render(100).join('\n')),
+    );
+    await runner.run('hi');
+    expect(frames.some((frame) => frame.includes('Goodbye'))).toBe(true);
+    expect(frames.some((frame) => frame.includes('GoodbyeHello'))).toBe(false);
+  });
+
   it('renders partial text before the message commits, then the entry once', async () => {
     const frames: string[] = [];
     const target = app();

@@ -19,7 +19,7 @@ a cwd guardrail against accidental escapes, not a sandbox boundary.
 | `@kubic/exec/file-bridge` | The file bridge the agent and host read and write their state through, with durable appends and creation modes |
 | `@kubic/exec/lock-file` | The lock-file primitives behind the session lock and the journal's mutation lock (`withFileLocked`), and the private-state mode helpers |
 | `@kubic/exec/ignore` | The `.gitignore`-subset matcher the journal walk and the agent's find and grep share |
-| `@kubic/exec/runtime-exclude` | The entries `kubic run` and `kubic tui` keep in a repo's `.git/info/exclude` |
+| `@kubic/exec/runtime-exclude` | The entries a session keeps in a repo's `.git/info/exclude` |
 | `@kubic/exec/read-roots` | Read-only roots outside the cwd, for skills advertised by absolute path |
 | `@kubic/exec/git-clean` | A synchronous git-cleanliness probe for the composition root |
 | `@kubic/exec/secret-runner` | Runs `!command` secret references |

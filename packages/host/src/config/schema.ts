@@ -185,11 +185,11 @@ export const CONFIG_SECTIONS = [
       },
       {
         keys: ['agent.systemPromptFile'],
-        text: "Prompt augmentation: a path whose contents are read at load and appended to the assembled system prompt — ahead of the skills block — for `kubic run`, `kubic tui` and the live tiers of `kubic replay`. A leading `~/` expands to the home directory; a relative path resolves against the declaring config file's directory, so the shipped example's `SYSTEM.md` travels with `example.toml`. Global-layer paths are always allowed; a project-layer path applies only when the project is trusted (an untrusted project's file is refused pre-trust with the trust message, before it is read) and must resolve inside the project root — a trusted path outside it, or a symlink whose target lies outside it, is refused by name. A missing or unreadable file is a named `ConfigError`, never a silent skip. `kubic config` reports the effective (resolved) path; the contents never render.",
+        text: "Prompt augmentation: a path whose contents are read at load and appended to the assembled system prompt — ahead of the skills block — for `kubic run`, `kubic tui`, `kubic acp` and the live tiers of `kubic replay`. A leading `~/` expands to the home directory; a relative path resolves against the declaring config file's directory, so the shipped example's `SYSTEM.md` travels with `example.toml`. Global-layer paths are always allowed; a project-layer path applies only when the project is trusted (an untrusted project's file is refused pre-trust with the trust message, before it is read) and must resolve inside the project root — a trusted path outside it, or a symlink whose target lies outside it, is refused by name. A missing or unreadable file is a named `ConfigError`, never a silent skip. `kubic config` reports the effective (resolved) path; the contents never render.",
       },
       {
         keys: ['agent.projectInstructions'],
-        text: 'Project instructions: `kubic run` and `kubic tui` read one `AGENTS.md` per directory from the repository root down to the working directory (the working directory alone outside a repository) and append them to the system prompt, outermost first, after the `systemPromptFile` and ahead of the skills block. A file loads only when its directory is trusted (see [Project instructions](#project-instructions-agentsmd)); each one reaches the prompt up to 32 KiB, and a longer one is cut with a notice. `false` turns the search off; an enterprise `false` holds against every lower layer.',
+        text: 'Project instructions: `kubic run`, `kubic tui` and `kubic acp` read one `AGENTS.md` per directory from the repository root down to the working directory (the working directory alone outside a repository) and append them to the system prompt, outermost first, after the `systemPromptFile` and ahead of the skills block. A file loads only when its directory is trusted (see [Project instructions](#project-instructions-agentsmd)); each one reaches the prompt up to 32 KiB, and a longer one is cut with a notice. `false` turns the search off; an enterprise `false` holds against every lower layer.',
       },
     ],
   },
@@ -203,7 +203,7 @@ export const CONFIG_SECTIONS = [
         env: 'KUBIC_MODEL',
         runtime: {
           effect:
-            'provider selection for `kubic run` and `kubic tui` (selectModel)',
+            'provider selection for `kubic run`, `kubic tui` and `kubic acp` (selectModel)',
         },
         example: '"local"',
       },
@@ -213,7 +213,7 @@ export const CONFIG_SECTIONS = [
         env: 'KUBIC_MODEL',
         runtime: {
           effect:
-            'model selection for `kubic run` and `kubic tui` (selectModel)',
+            'model selection for `kubic run`, `kubic tui` and `kubic acp` (selectModel)',
         },
         example: '"llama3"',
       },
@@ -283,7 +283,7 @@ export const CONFIG_SECTIONS = [
     docs: [
       {
         keys: ['model.provider', 'model.id'],
-        text: 'Selects the provider/model for `kubic run` and `kubic tui` (`selectModel`); `--model` and `KUBIC_MODEL` beat it as the `cli`/`env` layers of the config load, and a frozen enterprise `[model]` beats all of them (announced on stderr).',
+        text: 'Selects the provider/model for `kubic run`, `kubic tui` and `kubic acp` (`selectModel`); `--model` and `KUBIC_MODEL` beat it as the `cli`/`env` layers of the config load, and a frozen enterprise `[model]` beats all of them (announced on stderr).',
       },
       {
         keys: [
@@ -388,7 +388,7 @@ export const CONFIG_SECTIONS = [
     docs: [
       {
         keys: ['approvals.route'],
-        text: "Approval routing (`ask-user` | `deny`), installed by `kubic run`, `kubic tui`, `kubic replay` and reported by doctor's `policy:installed` line. `deny` refuses every challenged call with `denied by policy route` (exit 4) and never opens the TUI overlay — `autoApprove` entries never apply under it (they are denied too, and doctor fails `policy:approvals` for the combination). `KUBIC_APPROVALS_ROUTE` overrides it.",
+        text: "Approval routing (`ask-user` | `deny`), installed by `kubic run`, `kubic tui`, `kubic acp`, `kubic replay` and reported by doctor's `policy:installed` line. `deny` refuses every challenged call with `denied by policy route` (exit 4) and never opens the TUI overlay — `autoApprove` entries never apply under it (they are denied too, and doctor fails `policy:approvals` for the combination). `KUBIC_APPROVALS_ROUTE` overrides it.",
       },
       {
         keys: [
@@ -408,7 +408,7 @@ export const CONFIG_SECTIONS = [
         ],
         label:
           '`approvals.maxPendingMs`, `autoApprove`, `sessionScoped`, `requireJustification`',
-        text: "Applied to `kubic run`, `kubic tui` and `kubic replay` from the same projection doctor prints, so `policy:approvals` and `policy:installed` always show the same route and bound (doctor fails `policy-mismatch` if they ever differ). `maxPendingMs` bounds the TUI overlay: an unanswered ask denies on timeout. `autoApprove` is explicit-only and applies headless too (the audit record says `approved by autoApprove`), except for an always-ask capability (`kubic-state-write`): naming it is accepted but ignored — it takes the normal ask path (the TUI seat, or the instant no-surface refusal headless, never a `maxPendingMs` stall), `kubic doctor`'s `policy:approvals` line warns by name and `kubic config` counts it as not auto-approved. `requireJustification = true` denies any approval that carries no justification (the TUI overlay and `autoApprove` supply none, so every challenged call is refused). `sessionScoped = false` is refused by the config load: decisions are always stored per session. Only real answers (user, route, autoApprove) persist to `approvals.json` — a timeout denies the call but stores nothing, so a later surface can still ask about the same operation.",
+        text: "Applied to `kubic run`, `kubic tui`, `kubic acp` and `kubic replay` from the same projection doctor prints, so `policy:approvals` and `policy:installed` always show the same route and bound (doctor fails `policy-mismatch` if they ever differ). `maxPendingMs` bounds the TUI overlay and an editor's question: an unanswered ask denies on timeout. `autoApprove` is explicit-only and applies headless too (the audit record says `approved by autoApprove`), except for an always-ask capability (`kubic-state-write`): naming it is accepted but ignored — it takes the normal ask path (the TUI seat, or the instant no-surface refusal headless, never a `maxPendingMs` stall), `kubic doctor`'s `policy:approvals` line warns by name and `kubic config` counts it as not auto-approved. `requireJustification = true` denies any approval that carries no justification (the TUI overlay and `autoApprove` supply none, so every challenged call is refused). `sessionScoped = false` is refused by the config load: decisions are always stored per session. Only real answers (user, route, autoApprove) persist to `approvals.json` — a timeout denies the call but stores nothing, so a later surface can still ask about the same operation.",
       },
     ],
   },
@@ -703,7 +703,7 @@ export const CONFIG_SECTIONS = [
       },
       {
         keys: ['session.autoCompact'],
-        text: 'Threshold compaction in `kubic run` and `kubic tui`: `false` disables it, `true` (and unset) keeps the automatic default. A non-boolean is refused by name.',
+        text: 'Threshold compaction in `kubic run`, `kubic tui` and `kubic acp`: `false` disables it, `true` (and unset) keeps the automatic default. A non-boolean is refused by name.',
       },
       {
         keys: ['session.reserveTokens'],
@@ -855,7 +855,7 @@ export const CONFIG_SECTIONS = [
     docs: [
       {
         keys: ['telemetry.enabled', 'telemetry.endpoint', 'telemetry.content'],
-        text: 'OpenTelemetry export, off by default. With `enabled = true`, every `kubic run` and every settled `kubic tui` turn is sent to an OTLP/HTTP collector: the spans (`kubic.agent.run`, the phases of the run, `pi.tool.execute` per tool call) with the GenAI attributes — model, input and output tokens, cost — and the metrics `gen_ai.client.token.usage`, `kubic.cost`, `kubic.tool.errors` and `kubic.approvals`. The standard variables apply: `OTEL_EXPORTER_OTLP_ENDPOINT` (when `endpoint` is unset), `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` and `OTEL_SDK_DISABLED`. No prompt, argument or output leaves unless `content = true`. See [OpenTelemetry](enterprise.md#opentelemetry).',
+        text: 'OpenTelemetry export, off by default. With `enabled = true`, every `kubic run` and every settled turn of `kubic tui` and `kubic acp` is sent to an OTLP/HTTP collector: the spans (`kubic.agent.run`, the phases of the run, `pi.tool.execute` per tool call) with the GenAI attributes — model, input and output tokens, cost — and the metrics `gen_ai.client.token.usage`, `kubic.cost`, `kubic.tool.errors` and `kubic.approvals`. The standard variables apply: `OTEL_EXPORTER_OTLP_ENDPOINT` (when `endpoint` is unset), `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` and `OTEL_SDK_DISABLED`. No prompt, argument or output leaves unless `content = true`. See [OpenTelemetry](enterprise.md#opentelemetry).',
       },
     ],
   },
@@ -1179,7 +1179,7 @@ export const CONFIG_SECTIONS = [
         check: 'number',
         runtime: {
           effect:
-            'stops a `kubic run` (or a `kubic tui` process) once its own spend reaches this many US dollars; the lowest value any layer sets wins',
+            'stops a `kubic run` (or a `kubic tui` process, or an editor session) once its own spend reaches this many US dollars; the lowest value any layer sets wins',
         },
         example: '5',
       },
@@ -1207,7 +1207,7 @@ export const CONFIG_SECTIONS = [
     docs: [
       {
         keys: ['policy.allowed_models'],
-        text: 'The model gate: `provider/id`, `provider/*` (or `*` glob) patterns and bare model ids. The part before the first slash is the provider, so a gateway model is written whole: `openrouter/deepseek/deepseek-v4-flash`. A selection outside the list — `--model`, `[model]`, `KUBIC_MODEL`, a role pin, or the implicit first-available pick — exits 6 with a named policy refusal before any provider call; the implicit pick skips disallowed providers. It gates `kubic run`, `kubic tui` (boot and `/model` switches — a refused switch leaves the live model untouched) and the re-executing tiers of `kubic replay`.',
+        text: 'The model gate: `provider/id`, `provider/*` (or `*` glob) patterns and bare model ids. The part before the first slash is the provider, so a gateway model is written whole: `openrouter/deepseek/deepseek-v4-flash`. A selection outside the list — `--model`, `[model]`, `KUBIC_MODEL`, a role pin, or the implicit first-available pick — exits 6 with a named policy refusal before any provider call; the implicit pick skips disallowed providers. It gates `kubic run`, `kubic acp` (boot and the model menu), `kubic tui` (boot and `/model` switches — a refused switch leaves the live model untouched) and the re-executing tiers of `kubic replay`.',
       },
       {
         keys: ['policy.allowed_regions'],
@@ -1219,11 +1219,11 @@ export const CONFIG_SECTIONS = [
       },
       {
         keys: ['policy.allowed_tools', 'policy.denied_tools'],
-        text: "The tool intersection: `kubic run`/`kubic tui` (and the re-executing tiers of `kubic replay`) activate only tools that survive it, and the system prompt's `tools:` line names exactly that set. A deny holds against every lower layer, a role document and the model — a role that declares a denied tool is refused by name, while a role that declares none of them is unaffected by a deny-only policy. With no allow list, only the deny list narrows; with one, anything outside it is refused.",
+        text: "The tool intersection: `kubic run`/`kubic tui`/`kubic acp` (and the re-executing tiers of `kubic replay`) activate only tools that survive it, and the system prompt's `tools:` line names exactly that set. A deny holds against every lower layer, a role document and the model — a role that declares a denied tool is refused by name, while a role that declares none of them is unaffected by a deny-only policy. With no allow list, only the deny list narrows; with one, anything outside it is refused.",
       },
       {
         keys: ['policy.network_policy', 'policy.allowed_domains'],
-        text: '`"proxy"` (the engine\'s allowlist mode) with `allowed_domains` starts the egress proxy each `kubic run` and `kubic tui` boot: the bash tool\'s environment points at it, a host off the list is refused (403), and every connection is a `network:egress` audit row with its host, port, decision and bytes; under `[sandbox]` on macOS it is the only connection a command can open. Entries are domains (`github.com` covers its subdomains, `*.github.com` only the subdomains) or IPs. Any other configured value is parsed and reported, not enforced, and `kubic doctor` fails `policy:enterprise-network` for it. The engine mode names (`none`, `allowlist`, `full`) are accepted too. See [The egress proxy](enterprise.md#the-egress-proxy).',
+        text: '`"proxy"` (the engine\'s allowlist mode) with `allowed_domains` starts an egress proxy for each `kubic run`, `kubic tui` and editor session: the bash tool\'s environment points at it, a host off the list is refused (403), and every connection is a `network:egress` audit row with its host, port, decision and bytes; under `[sandbox]` on macOS it is the only connection a command can open. Entries are domains (`github.com` covers its subdomains, `*.github.com` only the subdomains) or IPs. Any other configured value is parsed and reported, not enforced, and `kubic doctor` fails `policy:enterprise-network` for it. The engine mode names (`none`, `allowlist`, `full`) are accepted too. See [The egress proxy](enterprise.md#the-egress-proxy).',
       },
       {
         keys: ['policy.filesystem_policy'],
@@ -1231,7 +1231,7 @@ export const CONFIG_SECTIONS = [
       },
       {
         keys: ['policy.max_run_cost_usd', 'policy.max_daily_cost_usd'],
-        text: "Spend caps in US dollars, from the cost the providers report. `max_run_cost_usd` stops a `kubic run` once its own spend reaches the cap (a `kubic tui` process counts its spend since it started); `max_daily_cost_usd` refuses a run when this machine's spend for the UTC day has reached the cap, and stops one that reaches it. Unlike other policy keys, every layer may set a cap and the **lowest** wins, so a user can tighten an organization's cap but never loosen it. A run stopped by a cap exits 3 with status `spend_limit`; the check runs after each model response, so one response can overshoot the cap by its own cost. See [Spend caps](enterprise.md#spend-caps).",
+        text: "Spend caps in US dollars, from the cost the providers report. `max_run_cost_usd` stops a `kubic run` once its own spend reaches the cap (a `kubic tui` process counts its spend since it started, an editor session since it was opened); `max_daily_cost_usd` refuses a run when this machine's spend for the UTC day has reached the cap, and stops one that reaches it. Unlike other policy keys, every layer may set a cap and the **lowest** wins, so a user can tighten an organization's cap but never loosen it. A run stopped by a cap exits 3 with status `spend_limit`; the check runs after each model response, so one response can overshoot the cap by its own cost. See [Spend caps](enterprise.md#spend-caps).",
       },
       {
         keys: ['policy.project_policy'],
@@ -1322,7 +1322,7 @@ export const CONFIG_SECTIONS = [
     shape: 'value',
     runtime: {
       effect:
-        'settings skills for `kubic run` and `kubic tui` (loaded with source `settings`)',
+        'settings skills for `kubic run`, `kubic tui` and `kubic acp` (loaded with source `settings`)',
     },
     keys: [
       {
@@ -1339,7 +1339,7 @@ export const CONFIG_SECTIONS = [
     docs: [
       {
         keys: ['skills'],
-        text: 'Settings skills: files or directories loaded with source `settings` in every session a command starts — `kubic run`, `kubic tui`, the suite runs of `kubic eval`/`kubic benchmark` and the re-executing tiers of `kubic replay` (see [Settings skills](#settings-skills)). Project-layer entries apply only for a trusted project; a non-string or blank entry is refused by name at load.',
+        text: 'Settings skills: files or directories loaded with source `settings` in every session a command starts — `kubic run`, `kubic tui`, `kubic acp`, the suite runs of `kubic eval`/`kubic benchmark` and the re-executing tiers of `kubic replay` (see [Settings skills](#settings-skills)). Project-layer entries apply only for a trusted project; a non-string or blank entry is refused by name at load.',
       },
     ],
   },

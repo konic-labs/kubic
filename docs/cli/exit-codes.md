@@ -19,8 +19,9 @@ uses the same codes: 0 for a clean report, 6 when no provider is available,
 | 5 | `workspace_unavailable` | The session or its store cannot be used: a missing session, a store error, a worktree problem (see [code 5](#5-workspace-unavailable)). |
 | 6 | `provider_probe_failed` | No provider is available before the run starts (see [code 6](#6-no-provider)). |
 
-Two exits sit outside these codes, by the POSIX convention `kubic tui` also
-follows: a `kubic run` interrupted by `SIGINT`, `SIGTERM` or `SIGHUP` settles
+Two exits sit outside these codes, by the POSIX convention `kubic tui` and
+`kubic acp` also follow: a `kubic run` interrupted by `SIGINT`, `SIGTERM` or
+`SIGHUP` settles
 `status: cancelled` and exits `128 + signo` (129 `SIGHUP`, 130 `SIGINT`, 143
 `SIGTERM`).
 

@@ -3,7 +3,7 @@
 > The tools the model calls: their arguments, what they return, and the
 > limits they keep.
 
-Every session (`kubic run`, `kubic tui`) registers the same eighteen tools,
+Every session (`kubic run`, `kubic tui`, `kubic acp`) registers the same eighteen tools,
 narrowed only by permission classes and `--role`. Kubic has no
 isolation: these tools act on the real workspace.
 
@@ -334,7 +334,7 @@ lower case alike, and the header then shows the pattern as `/retry/i`.
   stream says so instead.
 - **Scope of the overrides:** the three `KUBIC_BASH_*` variables are read by
   the bash tool from its own process environment, so they apply to
-  `kubic run` and `kubic tui`.
+  `kubic run`, `kubic tui` and `kubic acp`.
 - **Output:** each stream keeps its last **64 KiB** and its last **2000
   lines**, whichever is smaller — the tail is where a failure usually ends,
   and the head is one command away: a clipped stream is written

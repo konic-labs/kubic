@@ -211,7 +211,7 @@ One check per role — the five presets embedded in the binary plus any `.kubic/
 
 ### `sandbox`
 
-Whether the bash tool's commands run in the OS sandbox: `pass` naming Seatbelt or bubblewrap under `[sandbox] mode = "auto"` or `"required"`; `warn` when it is off (naming a sandbox the machine has) or `auto` finds none; `fail` when `required` finds none, since `kubic run` and `kubic tui` then refuse to start.
+Whether the bash tool's commands run in the OS sandbox: `pass` naming Seatbelt or bubblewrap under `[sandbox] mode = "auto"` or `"required"`; `warn` when it is off (naming a sandbox the machine has) or `auto` finds none; `fail` when `required` finds none, since no session starts then.
 
 **What to do:** Install bubblewrap on Linux, or set the mode — see [The bash sandbox](enterprise.md#the-bash-sandbox).
 

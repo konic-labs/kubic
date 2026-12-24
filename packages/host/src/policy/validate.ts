@@ -91,25 +91,18 @@ const SINK_KINDS: readonly string[] = [
 ];
 
 // `allowed_models` patterns: `provider/id`, `provider/*`,
-// a bare id, or `*` globs. Each segment is non-empty and there is at most
-// one slash, so a pattern can never be a typo that matches nothing while
-// looking like an allow.
+// a bare id, or `*` globs. The provider is the part before the first slash; a
+// gateway's own ids hold more (`openrouter/deepseek/deepseek-v4`). No segment
+// is empty, so a stray slash never looks like an allow that matches nothing.
 function modelPatternList(value: unknown, path: string): string[] | undefined {
   const entries = stringArray(value, path);
   if (entries === undefined) return undefined;
   const out: string[] = [];
   const seen = new Set<string>();
   for (const entry of entries) {
-    const slash = entry.indexOf('/');
-    const provider = slash === -1 ? undefined : entry.slice(0, slash);
-    const id = slash === -1 ? entry : entry.slice(slash + 1);
-    if (
-      id === '' ||
-      (provider !== undefined && provider === '') ||
-      id.includes('/')
-    ) {
+    if (entry.split('/').includes('')) {
       throw new PolicyError(
-        `'${path}' must be 'provider/id', 'provider/*' or a bare model id (got ${JSON.stringify(entry)})`,
+        `'${path}' (\`allowed_models\`) must be 'provider/id', 'provider/*' or a bare model id (got ${JSON.stringify(entry)})`,
       );
     }
     if (!seen.has(entry)) {

@@ -11,6 +11,7 @@ import type {
 import { AcpRefusal, NoKeyRefusal } from './refusal.js';
 import type { AcpClient, AcpSession } from './session.js';
 import type { AcpSessions } from './sessions.js';
+import { drawsTerminals } from './terminal.js';
 
 /** The SDK, loaded by the command so that no other command pays for it. */
 export type AcpSdk = typeof import('@agentclientprotocol/sdk');
@@ -35,6 +36,7 @@ export function createAcpAgent(
   const offersSetup = () => capabilities.auth?.terminal === true;
   const clientOf = (context: AgentContext): AcpClient => ({
     notices: (capabilities.session?.notices ?? null) !== null,
+    terminals: drawsTerminals(capabilities),
     update: (sessionId, update) => {
       // A closed connection has nobody to tell.
       void context

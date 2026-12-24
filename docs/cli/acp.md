@@ -107,6 +107,13 @@ when the editor sends it: up to 50,000 characters a file, and the model reads
 the rest with its own tools. Images (PNG, JPEG, WebP or GIF, up to 5 MB) need a
 model that takes them; another one refuses the prompt and says so.
 
+## Commands and their output
+
+A command shows as a card with what it printed. Zed draws it as a terminal, with
+the exit code of a command that failed; other editors get the output as text. The
+output arrives when the command ends. A long one is cut in the middle, and the
+session keeps the whole of it.
+
 ## Context and cost
 
 The editor shows how much of the model's context the session fills, and what the

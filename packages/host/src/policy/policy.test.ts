@@ -86,9 +86,27 @@ logging_policy = "full-audit"
     );
   });
 
+  it('takes the ids of a gateway, which hold slashes of their own', async () => {
+    const mod = await import('./index.js');
+    const policy = mod.resolveEffectivePolicy([
+      {
+        layer: 'enterprise',
+        policy: {
+          models: { allowed: ['gateway/deepseek/v4-flash', 'gateway/qwen/*'] },
+        },
+      },
+    ]).policy;
+    const allowed = (provider: string, id: string) =>
+      mod.isModelAllowed(policy, provider, id);
+    expect(allowed('gateway', 'deepseek/v4-flash')).toBe(true);
+    expect(allowed('gateway', 'qwen/qwen3')).toBe(true);
+    expect(allowed('gateway', 'deepseek/v4-flash-fast')).toBe(false);
+    expect(allowed('deepseek', 'v4-flash')).toBe(false);
+  });
+
   it('refuses model patterns that are empty or cannot name a model', async () => {
     const mod = await import('./index.js');
-    for (const pattern of ['', '  ', '/x', 'x/', 'a/b/c']) {
+    for (const pattern of ['', '  ', '/x', 'x/', 'a//c', 'a/b/']) {
       expect(
         () =>
           mod.resolveEffectivePolicy([

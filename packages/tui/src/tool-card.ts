@@ -75,7 +75,6 @@ const SPILL_NOTICE =
   /^\[kubic: \d+ leading chars dropped(?: — full output: (.+))?\]$/u;
 
 /** The bash record as fields; undefined when the text is not one. */
-/** @internal */
 export function parseShellText(text: string): ShellOutput | undefined {
   const lines = text.split('\n');
   const head = BASH_HEAD.exec(lines[0] ?? '');

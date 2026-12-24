@@ -27,7 +27,7 @@ import { SessionTurns } from '../session/turns.js';
 import { availableCommands, commandOf } from './commands.js';
 import { SessionControls } from './controls.js';
 import { InOrder } from './in-order.js';
-import { permissionOptions, verdictOf } from './permission.js';
+import { permissionOptions, reasonOf, verdictOf } from './permission.js';
 import { type EditorPrompt, readPrompt, withAttached } from './prompt.js';
 import { failure, invalidParams, NoKeyRefusal } from './refusal.js';
 import {
@@ -46,6 +46,8 @@ import { within } from './within.js';
 export interface AcpClient {
   /** Whether it shows notices apart from the answer. */
   readonly notices: boolean;
+  /** Whether it draws a terminal the agent fills. */
+  readonly terminals: boolean;
   update(sessionId: string, update: SessionUpdate): void;
   /** Rejects when `signal` aborts or the editor goes away. */
   ask(
@@ -120,6 +122,7 @@ export class AcpSession {
     this.feed = new UpdateFeed({
       cwd,
       notices: client.notices,
+      terminals: client.terminals,
       journal: live.journal,
       readFile: options.readFile,
       send: (update) => this.send(update),
@@ -504,7 +507,7 @@ export class AcpSession {
       ...(command === undefined ? {} : { title: command }),
       status: 'pending',
       content: [
-        textContent(`Kubic asks first: ${request.capability}`),
+        textContent(`Kubic asks first: ${reasonOf(request.capability)}`),
         ...(command === undefined ? [] : [textContent(fenced(command, 'sh'))]),
         ...plannedChange(toolName, args, cwd, readFile),
       ],

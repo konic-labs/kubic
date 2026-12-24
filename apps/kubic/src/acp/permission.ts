@@ -9,6 +9,7 @@ import {
   type ApprovalRequest,
   type ApprovalVerdict,
 } from '@kubic/host/approvals';
+import { approvalReason } from '@kubic/tui/approval-card';
 
 const ALLOW_SESSION = 'allow-session';
 const DENY = 'deny';
@@ -43,6 +44,12 @@ export function permissionOptions(
       kind: 'reject_always',
     },
   ];
+}
+
+/** Why a call is asked about, with the name `autoApprove` knows it by. */
+export function reasonOf(capability: string): string {
+  const [, sentence] = approvalReason(capability);
+  return sentence === '' ? capability : `${sentence} (${capability})`;
 }
 
 /**

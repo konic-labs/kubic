@@ -5,9 +5,10 @@ import type {
   AgentApp,
   AgentContext,
   ClientCapabilities,
+  SessionConfigOption,
 } from '@agentclientprotocol/sdk';
 import { AcpRefusal } from './refusal.js';
-import type { AcpClient } from './session.js';
+import type { AcpClient, AcpSession } from './session.js';
 import type { AcpSessions } from './sessions.js';
 
 /** The SDK, loaded by the command so that no other command pays for it. */
@@ -43,6 +44,15 @@ export function createAcpAgent(
       throw new sdk.RequestError(error.code, error.message, error.data);
     }
   };
+  // What every way of opening a session answers. The commands and the usage
+  // follow the answer: before it the editor may not know the session yet.
+  const opened = async (
+    session: AcpSession,
+  ): Promise<{ configOptions: SessionConfigOption[] }> => {
+    const configOptions = await session.options();
+    setImmediate(() => session.introduce());
+    return { configOptions };
+  };
   return sdk
     .agent({ name: 'kubic' })
     .onRequest(methods.agent.initialize, ({ params }) => {
@@ -52,30 +62,35 @@ export function createAcpAgent(
         agentInfo: { name: 'kubic', title: 'Kubic', version },
         agentCapabilities: {
           loadSession: true,
+          promptCapabilities: { image: true, embeddedContext: true },
           sessionCapabilities: { list: {}, resume: {}, close: {} },
         },
         authMethods: [],
       };
     })
     .onRequest(methods.agent.session.new, ({ params, client }) =>
-      answer(async () => ({
-        sessionId: await sessions.create(params, clientOf(client)),
-      })),
+      answer(async () => {
+        const session = await sessions.create(params, clientOf(client));
+        return { sessionId: session.id, ...(await opened(session)) };
+      }),
     )
     .onRequest(methods.agent.session.list, ({ params }) =>
       answer(() => sessions.list(params)),
     )
     .onRequest(methods.agent.session.load, ({ params, client }) =>
-      answer(async () => {
-        await sessions.load(params, clientOf(client));
-        return {};
-      }),
+      answer(async () => opened(await sessions.load(params, clientOf(client)))),
     )
     .onRequest(methods.agent.session.resume, ({ params, client }) =>
-      answer(async () => {
-        await sessions.resume(params, clientOf(client));
-        return {};
-      }),
+      answer(async () =>
+        opened(await sessions.resume(params, clientOf(client))),
+      ),
+    )
+    .onRequest(methods.agent.session.setConfigOption, ({ params }) =>
+      answer(async () => ({
+        configOptions: await sessions
+          .get(params.sessionId)
+          .setOption(params.configId, params.value),
+      })),
     )
     .onRequest(methods.agent.session.close, ({ params }) =>
       answer(async () => {

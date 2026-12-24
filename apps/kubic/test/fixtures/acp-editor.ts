@@ -20,9 +20,13 @@ export type Answer = (
   request: sdk.RequestPermissionRequest,
 ) => Promise<sdk.RequestPermissionResponse> | sdk.RequestPermissionResponse;
 
+type FauxModels = NonNullable<Parameters<typeof fauxModels>[1]>['models'];
+
 export interface EditorOptions {
   readonly steps?: FauxStep[];
   readonly tokensPerSecond?: number;
+  /** The models the scripted provider has; one that takes images if absent. */
+  readonly models?: FauxModels;
   readonly answer?: Answer;
   readonly capabilities?: sdk.ClientCapabilities;
   readonly flags?: AcpCommandOptions;
@@ -54,6 +58,8 @@ export class Editor {
   readonly log: string[] = [];
   readonly updates: sdk.SessionNotification[] = [];
   readonly asks: sdk.RequestPermissionRequest[] = [];
+  /** The menus of each session, as the agent sent them last. */
+  readonly menus = new Map<string, sdk.SessionConfigOption[]>();
   readonly agentLog: string[] = [];
   readonly sessionsRoot: string;
   /** The sessions as they booted, newest last. */
@@ -68,12 +74,12 @@ export class Editor {
     this.answer = options.answer ?? choose('Allow once');
     this.sessionsRoot = options.sessionsRoot ?? folder('sessions');
     this.capabilities = options.capabilities ?? {};
-    this.script = fauxModels(
-      options.steps ?? [],
-      options.tokensPerSecond === undefined
+    this.script = fauxModels(options.steps ?? [], {
+      ...(options.tokensPerSecond === undefined
         ? {}
-        : { tokensPerSecond: options.tokensPerSecond },
-    );
+        : { tokensPerSecond: options.tokensPerSecond }),
+      ...(options.models === undefined ? {} : { models: options.models }),
+    });
     mkdirSync(this.sessionsRoot, { recursive: true });
     const log = (line: string): void => {
       this.agentLog.push(line);
@@ -120,6 +126,9 @@ export class Editor {
       .onNotification(sdk.methods.client.session.update, ({ params }) => {
         this.updates.push(params);
         const { update } = params;
+        if (update.sessionUpdate === 'config_option_update') {
+          this.menus.set(params.sessionId, update.configOptions);
+        }
         this.log.push(
           'toolCallId' in update
             ? `${update.sessionUpdate} ${update.toolCallId} ${update.status}`
@@ -145,30 +154,65 @@ export class Editor {
   /** Initializes on the first call, then opens a session in `cwd`. */
   async open(cwd: string, mcpServers: sdk.McpServer[] = []): Promise<string> {
     await this.started();
-    const { sessionId } = await this.agent.request(
+    const { sessionId, configOptions } = await this.agent.request(
       sdk.methods.agent.session.new,
       { cwd, mcpServers },
     );
+    this.log.push('opened');
+    this.menus.set(sessionId, configOptions ?? []);
     return sessionId;
   }
 
   /** Opens a stored session, its conversation sent first. */
   async load(sessionId: string, cwd: string): Promise<void> {
     await this.started();
-    await this.agent.request(sdk.methods.agent.session.load, {
-      sessionId,
-      cwd,
-      mcpServers: [],
-    });
+    const { configOptions } = await this.agent.request(
+      sdk.methods.agent.session.load,
+      { sessionId, cwd, mcpServers: [] },
+    );
     this.log.push('loaded');
+    this.menus.set(sessionId, configOptions ?? []);
   }
 
   async resume(sessionId: string, cwd: string): Promise<void> {
     await this.started();
-    await this.agent.request(sdk.methods.agent.session.resume, {
-      sessionId,
-      cwd,
-    });
+    const { configOptions } = await this.agent.request(
+      sdk.methods.agent.session.resume,
+      { sessionId, cwd },
+    );
+    this.menus.set(sessionId, configOptions ?? []);
+  }
+
+  /** Picks a value in a menu, as a person would. */
+  async pick(sessionId: string, configId: string, value: string) {
+    const { configOptions } = await this.agent.request(
+      sdk.methods.agent.session.setConfigOption,
+      { sessionId, configId, value },
+    );
+    this.menus.set(sessionId, configOptions);
+  }
+
+  /** The value a menu shows, and the values it offers. */
+  menu(sessionId: string, id: string): { value: unknown; offers: string[] } {
+    const menu = this.menus.get(sessionId)?.find((option) => option.id === id);
+    if (menu?.type !== 'select') throw new Error(`no menu '${id}'`);
+    return {
+      value: menu.currentValue,
+      offers: menu.options
+        .flatMap((entry) => ('group' in entry ? entry.options : [entry]))
+        .map(({ value }) => value),
+    };
+  }
+
+  /** The updates of one kind, oldest first. */
+  kind<K extends sdk.SessionUpdate['sessionUpdate']>(
+    sessionId: string,
+    kind: K,
+  ): Extract<sdk.SessionUpdate, { sessionUpdate: K }>[] {
+    return this.of(sessionId).filter(
+      (update): update is Extract<sdk.SessionUpdate, { sessionUpdate: K }> =>
+        update.sessionUpdate === kind,
+    );
   }
 
   async closeSession(sessionId: string): Promise<void> {
@@ -208,6 +252,12 @@ export class Editor {
 
   cancel(sessionId: string): Promise<void> {
     return this.agent.notify(sdk.methods.agent.session.cancel, { sessionId });
+  }
+
+  /** The log without the state an editor shows beside the conversation. */
+  get conversation(): string[] {
+    const beside = ['usage_update', 'available_commands_update', 'opened'];
+    return this.log.filter((line) => !beside.includes(line));
   }
 
   /** The answer text of a session, as the chunks spell it. */

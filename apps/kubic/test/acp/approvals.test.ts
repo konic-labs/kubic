@@ -47,7 +47,7 @@ describe('a risky command', () => {
     expect(JSON.stringify(ask?.toolCall.content)).toContain(
       'destructive-shell',
     );
-    expect(editor.log).toEqual([
+    expect(editor.conversation).toEqual([
       'session_info_update',
       `tool_call ${call} pending`,
       `ask ${call}`,

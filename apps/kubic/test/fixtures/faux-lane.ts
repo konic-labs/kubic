@@ -29,18 +29,27 @@ export type FauxMessage = ReturnType<typeof fauxAssistantMessage>;
 export type FauxStep =
   | FauxContent
   | (() => Promise<FauxMessage>)
-  | ((context: { messages: readonly unknown[] }) => FauxMessage);
+  | ((
+      context: { messages: readonly unknown[] },
+      options: { readonly signal?: AbortSignal } | undefined,
+      state: unknown,
+      model: { readonly id: string },
+    ) => FauxMessage | Promise<FauxMessage>);
 
 export function fauxModels(
   steps: FauxStep[],
-  // A pace makes the answer stream in pieces, and an abort can cut it.
-  pace: { tokensPerSecond?: number } = {},
+  // A pace makes the answer stream in pieces, and an abort can cut it. The
+  // models are pi's one scripted model unless the test names its own.
+  options: Pick<
+    NonNullable<Parameters<typeof fauxProvider>[0]>,
+    'tokensPerSecond' | 'models'
+  > = {},
 ): {
   models: MutableModels;
   setResponses: (next: FauxStep[]) => void;
   calls: () => number;
 } {
-  const faux = fauxProvider(pace);
+  const faux = fauxProvider(options);
   const models = createModels();
   models.setProvider(faux.provider);
   const setResponses = (next: FauxStep[]): void => {

@@ -2,13 +2,14 @@
 // image the terminal pasted inline, validated and capability-checked against
 // the live model before the next prompt carries it.
 import { basename } from 'node:path';
-import type { FileBridge } from '@kubic/exec/file-bridge';
 import {
-  type AttachmentImage,
+  exceedsImageCap,
   formatImageBytes,
   IMAGE_MAX_BYTES,
   validateImageAttachment,
-} from '@kubic/tui/attachments';
+} from '@kubic/core/images';
+import type { FileBridge } from '@kubic/exec/file-bridge';
+import type { AttachmentImage } from '@kubic/tui/attachments';
 import type { TuiContext } from '../context.js';
 import { refuse, type TuiCommandTable } from './handler.js';
 
@@ -98,11 +99,7 @@ export async function attachPasted(
   base64: string,
   filename: string,
 ): Promise<void> {
-  // Refuse an oversize paste BEFORE decoding it: the
-  // base64 text is already in memory (the terminal delivered it), but the
-  // decoded payload would be a second, larger allocation. 4/3 is base64's
-  // own expansion; the slack covers padding and line breaks.
-  if (base64.length > Math.ceil((IMAGE_MAX_BYTES * 4) / 3) + 4) {
+  if (exceedsImageCap(base64)) {
     setImagesFooter(
       ctx,
       `'${filename}' is too large (> ${formatImageBytes(IMAGE_MAX_BYTES)})`,

@@ -29,8 +29,12 @@ async function restart(options: EditorOptions = {}): Promise<Editor> {
 
 // What an update shows, in a line.
 function lines(id: string): string[] {
-  return editor.of(id).map((update) => {
+  return editor.of(id).flatMap((update) => {
     switch (update.sessionUpdate) {
+      // Beside the conversation, not in it.
+      case 'usage_update':
+      case 'available_commands_update':
+        return [];
       case 'user_message_chunk':
       case 'agent_message_chunk':
         return `${update.sessionUpdate === 'user_message_chunk' ? 'you' : 'kubic'}: ${update.content.type === 'text' ? update.content.text : update.content.type}`;
@@ -94,7 +98,7 @@ describe('session/load', () => {
     ]);
     expect(JSON.stringify(editor.updates)).not.toContain('changed since');
 
-    const before = editor.updates.length;
+    const before = lines(id).length;
     expect(await editor.prompt(id, 'and now?')).toBe('end_turn');
     expect(lines(id).slice(before)).toEqual(['kubic: Still here.']);
     expect(asked).toBeGreaterThan(8);
@@ -199,7 +203,7 @@ describe('session/load', () => {
     const cwd = folder('again');
     const id = await editor.open(cwd);
     await editor.prompt(id, 'hi');
-    const before = editor.updates.length;
+    const before = lines(id).length;
     await editor.load(id, cwd);
     expect(lines(id).slice(before)).toEqual(['you: hi', 'kubic: fine']);
     // Resuming it has nothing to do.

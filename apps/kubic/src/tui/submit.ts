@@ -7,8 +7,8 @@ import type { TurnOptions } from '../session/live-types.js';
 import {
   parseSkillInvokeCommand,
   SKILL_COMMAND_USAGE,
-  type TuiSkillInvokeCommand,
-} from './commands/parse.js';
+  type SkillInvokeCommand,
+} from '../session/skill-command.js';
 import { TUI_COMMANDS } from './commands/registry.js';
 import type { TuiContext } from './context.js';
 import { refuseSessionSwitch } from './session-switch.js';
@@ -81,7 +81,7 @@ export function submitPrompt(
 
 function expandSkill(
   ctx: TuiContext,
-  skill: TuiSkillInvokeCommand,
+  skill: SkillInvokeCommand,
 ): string | undefined {
   if (skill.kind === 'invalid') {
     ctx.say(SKILL_COMMAND_USAGE);

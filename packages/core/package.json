@@ -41,6 +41,10 @@
       "source": "./src/cli/width.ts",
       "default": "./src/cli/width.ts"
     },
+    "./images": {
+      "source": "./src/images.ts",
+      "default": "./src/images.ts"
+    },
     "./license": {
       "source": "./src/license.ts",
       "default": "./src/license.ts"

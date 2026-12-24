@@ -5,6 +5,7 @@ import type {
   ContentBlock,
   RequestPermissionRequest,
   RequestPermissionResponse,
+  SessionConfigOption,
   SessionUpdate,
   StopReason,
 } from '@agentclientprotocol/sdk';
@@ -14,6 +15,8 @@ import type { ApprovalRequest, ApprovalVerdict } from '@kubic/host/approvals';
 import type { SpendWatch } from '@kubic/host/cost';
 import { redactSecretValues } from '@kubic/host/secret-refs';
 import { sessionTitle } from '@kubic/host/sessions';
+import { CompactionTurn } from '../session/compaction-turn.js';
+import { CONTEXT_COMMITS } from '../session/context-meter.js';
 import type {
   LiveLane,
   LiveSession,
@@ -21,9 +24,12 @@ import type {
 } from '../session/live-types.js';
 import { TurnJournal } from '../session/turn-journal.js';
 import { SessionTurns } from '../session/turns.js';
+import { availableCommands, commandOf } from './commands.js';
+import { SessionControls } from './controls.js';
+import { InOrder } from './in-order.js';
 import { permissionOptions, verdictOf } from './permission.js';
-import { promptText } from './prompt.js';
-import { failure } from './refusal.js';
+import { type EditorPrompt, readPrompt, withAttached } from './prompt.js';
+import { failure, invalidParams } from './refusal.js';
 import {
   type CallArgs,
   callFace,
@@ -33,6 +39,7 @@ import {
   textContent,
 } from './tool-call.js';
 import { UpdateFeed } from './updates.js';
+import { usageMeter } from './usage.js';
 import { within } from './within.js';
 
 /** The editor at the other end of the connection. */
@@ -68,15 +75,27 @@ interface Prompt {
 // the commit the turn settled on, so this is a backstop, not a delay.
 const EVENTS_BOUND_MS = 1_000;
 
+const CANCELLED: Promise<SettledTurn> = Promise.resolve({
+  status: 'cancelled',
+});
+
 export class AcpSession {
   readonly id: string;
-  /** Its first prompt, on one line; undefined until there is one. */
+  /** Its first prompt, on one line; undefined until there is one with words. */
   title: string | undefined;
-  private readonly options: AcpSessionOptions;
+  /** Whether a prompt was ever sent in it. */
+  used = false;
+  private readonly deps: AcpSessionOptions;
   private readonly lane: LiveLane;
   private readonly turns: SessionTurns;
   private readonly journal: TurnJournal;
   private readonly feed: UpdateFeed;
+  private readonly controls: SessionControls;
+  private readonly usage: ReturnType<typeof usageMeter>;
+  // Changes of the session and the starts of its prompts: a prompt runs on
+  // what was picked before it was sent.
+  private readonly steps = new InOrder();
+  private compaction: CompactionTurn | undefined;
   private readonly lines: string[];
   private readonly prompts = new Set<Prompt>();
   // The placed runs that have not ended, by submission id, and who waits.
@@ -89,7 +108,7 @@ export class AcpSession {
   constructor(options: AcpSessionOptions) {
     const { live, client, cwd } = options;
     if (live.loop === undefined) throw new Error('the session has no lane');
-    this.options = options;
+    this.deps = options;
     this.id = live.sessionId;
     this.lane = live.loop;
     this.lines = [...options.lines];
@@ -101,6 +120,10 @@ export class AcpSession {
       readFile: options.readFile,
       send: (update) => this.send(update),
     });
+    this.controls = new SessionControls(this.lane);
+    this.usage = usageMeter(live, (usage) =>
+      this.send({ sessionUpdate: 'usage_update', ...usage }),
+    );
     this.turns = new SessionTurns(
       this.lane,
       {
@@ -113,7 +136,7 @@ export class AcpSession {
   }
 
   get cwd(): string {
-    return this.options.cwd;
+    return this.deps.cwd;
   }
 
   /** Whether a prompt waits for its answer. */
@@ -126,13 +149,40 @@ export class AcpSession {
    * editor whole, or only known, so that no turn sends it as its own.
    */
   async takeUp(replay: boolean): Promise<void> {
-    const entries = (await this.options.live.history?.()) ?? [];
+    const entries = (await this.deps.live.history?.()) ?? [];
     if (replay) this.feed.replay(entries);
     else this.feed.seen(entries);
     const first = entriesToTranscript(entries).find(
       (item) => item.kind === 'user',
     );
+    this.used = first !== undefined;
     this.title = sessionTitle(first?.text ?? '');
+  }
+
+  /** Its menus, with what it runs now. */
+  options(): Promise<SessionConfigOption[]> {
+    return this.steps.run(() => this.controls.options());
+  }
+
+  /**
+   * Picks a value in one menu and returns them all. During a turn it holds
+   * from the model's next request.
+   */
+  async setOption(id: string, value: unknown): Promise<SessionConfigOption[]> {
+    const options = await this.steps.run(() => this.controls.set(id, value));
+    // Another model has another window.
+    void this.usage.request();
+    return options;
+  }
+
+  /** What the editor can show of a session it has just opened. */
+  introduce(): void {
+    if (this.closing !== undefined) return;
+    this.send({
+      sessionUpdate: 'available_commands_update',
+      availableCommands: availableCommands(this.deps.live),
+    });
+    void this.usage.request();
   }
 
   /** Runs one prompt to its end. A second one waits for the first. */
@@ -141,25 +191,18 @@ export class AcpSession {
     signal: AbortSignal,
   ): Promise<StopReason> {
     if (this.closing !== undefined) throw failure('the session is closing');
-    const text = promptText(blocks, this.options.cwd);
-    const capped = this.capped ?? this.options.spend?.blocked();
+    const request = readPrompt(blocks, this.deps.cwd);
+    const capped = this.capped ?? this.deps.spend?.blocked();
     if (capped !== undefined) throw failure(capped);
     const prompt: Prompt = { cancelled: false };
     this.prompts.add(prompt);
     const withdraw = (): void => void this.cancel();
     signal.addEventListener('abort', withdraw);
-    if (this.title === undefined) {
-      this.title = this.redacted(sessionTitle(text));
-      this.send({
-        sessionUpdate: 'session_info_update',
-        title: this.title ?? null,
-        updatedAt: new Date().toISOString(),
-      });
-    }
-    for (const line of this.lines.splice(0)) this.feed.notice(line);
     try {
-      const turn = await this.turns.run(text, { whenBusy: 'followUp' });
-      return this.stopReason(prompt, turn);
+      const { turn } = await this.steps.run(() => this.start(prompt, request));
+      const settled = await turn;
+      await this.tellMoved();
+      return this.stopReason(prompt, settled);
     } catch (error) {
       // An aborted operation may throw on its way out. The editor asked for
       // the stop, so it reads a stop.
@@ -170,7 +213,7 @@ export class AcpSession {
       this.prompts.delete(prompt);
       this.journal.settled(this.turns.isRunning());
       if (this.prompts.size === 0) {
-        this.options.live.endApprovalTurn?.();
+        this.deps.live.endApprovalTurn?.();
         this.feed.closeCalls();
       }
     }
@@ -202,7 +245,7 @@ export class AcpSession {
     ]);
     const options = permissionOptions(request);
     try {
-      const answer = await this.options.client.ask(
+      const answer = await this.deps.client.ask(
         this.redacted({
           sessionId: this.id,
           toolCall: this.questionCall(toolCallId, request, args),
@@ -215,7 +258,7 @@ export class AcpSession {
       // Withdrawn, or the editor could not ask: the call is denied, and
       // nothing is remembered.
       if (!withdrawn.aborted) {
-        this.options.log(`warning: the approval question failed: ${error}`);
+        this.deps.log(`warning: the approval question failed: ${error}`);
       }
       return undefined;
     }
@@ -236,17 +279,112 @@ export class AcpSession {
       release = () => clearTimeout(timer);
     });
     try {
-      await this.turns.drainForQuit(bound);
+      await Promise.all([
+        this.compaction?.drainForQuit(bound),
+        this.turns.drainForQuit(bound),
+      ]);
     } catch (error) {
-      this.options.log(`warning: session ${this.id}: ${error}`);
+      this.deps.log(`warning: session ${this.id}: ${error}`);
     }
     release();
     this.journal.closing();
     try {
-      await within(Promise.resolve(this.options.live.close?.()), boundMs);
+      await within(Promise.resolve(this.deps.live.close?.()), boundMs);
     } catch (error) {
-      this.options.log(`warning: session ${this.id} close: ${error}`);
+      this.deps.log(`warning: session ${this.id} close: ${error}`);
     }
+  }
+
+  // Starts what a prompt asks for. The turn comes back unawaited, so the next
+  // step does not wait for its end.
+  private async start(
+    prompt: Prompt,
+    request: EditorPrompt,
+  ): Promise<{ readonly turn: Promise<SettledTurn> }> {
+    // Cancelled before it began: nothing of it reaches the session.
+    if (prompt.cancelled) return { turn: CANCELLED };
+    const command = commandOf(request.text);
+    if (command?.kind === 'compact') {
+      return { turn: this.compact(command.focus) };
+    }
+    let text = withAttached(request.text, request.attached);
+    if (command !== undefined) {
+      const { skill } = command;
+      if (skill.kind === 'invalid') throw invalidParams(skill.message);
+      try {
+        text =
+          this.deps.live.skillInvocation?.invoke(
+            skill.name,
+            withAttached(skill.instructions, request.attached),
+          ) ?? text;
+      } catch (error) {
+        throw invalidParams(
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
+    const { images } = request;
+    if (images.length > 0) await this.checkImages();
+    if (prompt.cancelled) return { turn: CANCELLED };
+    this.began(request.text);
+    return { turn: this.turns.run(text, { whenBusy: 'followUp', images }) };
+  }
+
+  private async compact(focus: string | undefined): Promise<SettledTurn> {
+    if (this.compaction !== undefined || this.turns.isRunning()) {
+      throw failure('finish the current turn before compacting');
+    }
+    this.openingLines();
+    this.feed.lastStop = undefined;
+    const compaction = new CompactionTurn(this.lane, focus);
+    this.compaction = compaction;
+    try {
+      const settled = await compaction.run();
+      const outcome = compaction.settlementFooter();
+      if (settled.status === 'completed' && outcome !== undefined) {
+        this.feed.reply(outcome);
+      }
+      await this.usage.request();
+      return settled;
+    } finally {
+      this.compaction = undefined;
+    }
+  }
+
+  private async checkImages(): Promise<void> {
+    const { lane } = this;
+    if ((await lane.supportsImages?.(lane.context)) === true) return;
+    const model = (await lane.model?.(lane.context)) ?? 'this model';
+    throw invalidParams(
+      `${model} does not take images. Pick another model, or send the prompt without them`,
+    );
+  }
+
+  private began(words: string): void {
+    if (!this.used) {
+      this.used = true;
+      this.title = this.redacted(sessionTitle(words));
+      if (this.title !== undefined) {
+        this.send({
+          sessionUpdate: 'session_info_update',
+          title: this.title,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    }
+    this.openingLines();
+  }
+
+  private openingLines(): void {
+    for (const line of this.lines.splice(0)) this.feed.notice(line);
+  }
+
+  // A turn can change the model by itself: a fallback, a climb.
+  private async tellMoved(): Promise<void> {
+    const configOptions = await this.steps.run(() => this.controls.moved());
+    if (configOptions === undefined) return;
+    this.send({ sessionUpdate: 'config_option_update', configOptions });
+    await this.usage.request();
   }
 
   private event(event: KubicLaneEvent): void {
@@ -254,7 +392,7 @@ export class AcpSession {
     if (event.type === 'usage') this.spendOn(event.row.usage.cost?.total);
     if (event.type === 'fault') {
       // A turn it ends answers with it; one it does not end goes on.
-      this.options.log(
+      this.deps.log(
         `warning: session ${this.id}: ${event.code}: ${event.message}`,
       );
     }
@@ -263,6 +401,7 @@ export class AcpSession {
       for (const input of event.inputs) this.runs.set(String(input), () => {});
     }
     this.feed.apply(event);
+    if (CONTEXT_COMMITS.has(event.type)) void this.usage.request();
     if (event.type === 'run-end') {
       for (const input of event.inputs) {
         const id = String(input);
@@ -286,6 +425,7 @@ export class AcpSession {
     // The next prompt is already running: its own end reads the rest.
     if (this.runs.size > 0) return;
     this.feed.catchUp(await this.lane.entries(this.lane.context));
+    await within(this.usage.request(), EVENTS_BOUND_MS);
   }
 
   private stopReason(prompt: Prompt, turn: SettledTurn): StopReason {
@@ -302,7 +442,7 @@ export class AcpSession {
 
   // The first `[policy]` cap this session reaches stops its work for good.
   private spendOn(costUsd: number | undefined): void {
-    const stop = this.options.spend?.add(costUsd ?? 0);
+    const stop = this.deps.spend?.add(costUsd ?? 0);
     if (stop === undefined || this.capped !== undefined) return;
     this.capped = stop;
     this.withdrawAsks();
@@ -311,9 +451,9 @@ export class AcpSession {
 
   private async stopTurns(): Promise<void> {
     try {
-      await this.turns.cancel();
+      await Promise.all([this.compaction?.cancel(), this.turns.cancel()]);
     } catch (error) {
-      this.options.log(`warning: session ${this.id}: cancel: ${error}`);
+      this.deps.log(`warning: session ${this.id}: cancel: ${error}`);
     }
   }
 
@@ -328,7 +468,7 @@ export class AcpSession {
     request: ApprovalRequest,
     args: CallArgs,
   ): RequestPermissionRequest['toolCall'] {
-    const { cwd, readFile } = this.options;
+    const { cwd, readFile } = this.deps;
     const { toolName, command } = request;
     const face = callFace(toolName, args, cwd);
     return {
@@ -362,13 +502,10 @@ export class AcpSession {
   }
 
   private send(update: SessionUpdate): void {
-    this.options.client.update(this.id, this.redacted(update));
+    this.deps.client.update(this.id, this.redacted(update));
   }
 
   private redacted<T>(value: T): T {
-    return redactSecretValues(
-      value,
-      this.options.live.liveSecrets?.() ?? [],
-    ) as T;
+    return redactSecretValues(value, this.deps.live.liveSecrets?.() ?? []) as T;
   }
 }

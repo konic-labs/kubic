@@ -20,7 +20,7 @@ import type { LiveSession } from '../../src/session/live-types.js';
 import {
   parseSkillInvokeCommand,
   SKILL_COMMAND_USAGE,
-} from '../../src/tui/commands/parse.js';
+} from '../../src/session/skill-command.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 import { waitFor } from '../fixtures/wait.js';
 
@@ -178,7 +178,10 @@ describe('kubic tui /skill: over a stub lane', () => {
             model: 'faux/test',
             loop,
             skillInvocation: {
-              names: ['hidden', 'slashy'],
+              skills: [
+                { name: 'hidden', description: 'Hidden helper' },
+                { name: 'slashy', description: 'Opens like a command' },
+              ],
               invoke: (name: string, instructions?: string) => {
                 // A skill whose body opens like a command.
                 if (name === 'slashy') return '/escalate faux/other because';
@@ -375,7 +378,9 @@ describe('withheld skills are not invocable or completed', () => {
       roles: { cwd: workspace, trusted: true },
     });
     try {
-      expect(boot.skillInvocation?.names).toEqual(['open']);
+      expect(boot.skillInvocation?.skills).toEqual([
+        { name: 'open', description: 'Visible helper' },
+      ]);
       expect(() => boot.skillInvocation?.invoke('secret', 'do x')).toThrow(
         "unknown skill 'secret'",
       );

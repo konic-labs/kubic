@@ -37,6 +37,7 @@ import {
   type SessionSummary,
   type SessionUsageRow,
   summarizeProjectSessions,
+  totalSessionUsage,
 } from '@kubic/host/sessions';
 import { describeSkillSkips, offeredSkillNames } from '@kubic/host/skills';
 import type { StatusUsageRow } from '@kubic/tui/status-bar';
@@ -296,6 +297,11 @@ async function describeBoot(
       readSessionEntries((boot.session as SessionHandle).storage, context, {
         history: 'all',
       }),
+    costUsd: async () => {
+      const { storage } = boot.session as SessionHandle;
+      return totalSessionUsage(await readSessionUsage(storage, context))
+        .costUsd;
+    },
     keySourceOf: (provider: string) =>
       boot.assembled?.providers.get(provider)?.authSource,
     ...sessionReaders(store, boot.root, env.cwd, id, context),
@@ -322,7 +328,7 @@ async function describeBoot(
     // set — hidden skills included, withheld skills excluded (their
     // names resolve unknown, and completion never lists them).
     skillInvocation: {
-      names: invocable.map((skill) => skill.name),
+      skills: invocable.map(({ name, description }) => ({ name, description })),
       invoke: (name: string, instructions?: string) =>
         expandSkillInvocation(invocable, name, instructions),
     },

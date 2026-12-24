@@ -13,8 +13,8 @@ import {
 import { describe, expect, it } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
+import { CompactionTurn } from '../../src/session/compaction-turn.js';
 import type { LiveLane } from '../../src/session/live-types.js';
-import { TuiCompactionTurn } from '../../src/tui/compaction-turn.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 import { fauxLaneBoot, fauxModels } from '../fixtures/faux-lane.js';
 
@@ -379,8 +379,8 @@ describe('kubic tui prompt loop', () => {
       },
       context: {},
     } as unknown as LiveLane;
-    const turn = new TuiCompactionTurn(loop, 'focus');
-    const running = turn.run('/compact focus');
+    const turn = new CompactionTurn(loop, 'focus');
+    const running = turn.run();
     // The key lands while the task is still being admitted.
     await turn.cancel();
     expect(aborts).toBe(1);
@@ -392,7 +392,7 @@ describe('kubic tui prompt loop', () => {
   });
 
   it('names the reason when /compact cut nothing for want of a cut point', async () => {
-    const turn = new TuiCompactionTurn(
+    const turn = new CompactionTurn(
       compactSettling({
         status: 'nothing',
         tokensBefore: 1234,
@@ -400,14 +400,14 @@ describe('kubic tui prompt loop', () => {
       }),
       undefined,
     );
-    await turn.run('/compact');
+    await turn.run();
     expect(turn.settlementFooter()).toBe(
       'nothing to compact: no cut point before the most recent turn (1234 tokens)',
     );
   });
 
   it('names the most recent turn when there is no older history to compact', async () => {
-    const turn = new TuiCompactionTurn(
+    const turn = new CompactionTurn(
       compactSettling({
         status: 'nothing',
         tokensBefore: 56,
@@ -415,7 +415,7 @@ describe('kubic tui prompt loop', () => {
       }),
       undefined,
     );
-    await turn.run('/compact');
+    await turn.run();
     expect(turn.settlementFooter()).toBe(
       'nothing to compact: no history older than the most recent turn (56 tokens of context)',
     );

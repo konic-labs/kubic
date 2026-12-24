@@ -67,7 +67,7 @@ export function createLoopApp(
     // editor's popup.
     ...(boot.skillInvocation === undefined
       ? {}
-      : { skillNames: boot.skillInvocation.names }),
+      : { skillNames: boot.skillInvocation.skills.map(({ name }) => name) }),
     // The posture comes from the installed policy.
     approvalsSkipped: boot.approvalsSkipped?.() ?? boot.fullAccess === true,
     ...(boot.contextLimits?.contextWindow === undefined

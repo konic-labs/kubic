@@ -27,6 +27,7 @@ import {
   type EscalationLadder,
   ModelSelectError,
   supportedThinking,
+  validateEscalation,
 } from '@kubic/agent/model-select';
 import {
   BACKGROUND_CONTEXT,
@@ -260,7 +261,8 @@ export function liveLane(inputs: LiveLaneInputs): LiveLane {
         | undefined;
       return model === undefined ? ['off'] : supportedThinking(models, model);
     },
-    listModels: (loopContext) => listLaneModels(inputs, loopContext),
+    listModels: (loopContext) =>
+      listLaneModels(inputs, escalation, loopContext),
     listProviders: () => listLaneProviders(inputs),
     recordTurn: (turn) => recordLiveTurn(inputs, escalation, turn),
     // The transcript rows for recorded climbs.
@@ -271,6 +273,61 @@ export function liveLane(inputs: LiveLaneInputs): LiveLane {
     // warnings and the settled turn's trajectory warnings.
     drainNotices: () => inputs.transcriptNotices.splice(0),
   };
+}
+
+// The model a switch names, past the gates every switch has. Throws the
+// refusal by name; nothing is touched.
+function switchTarget(
+  inputs: LiveLaneInputs,
+  selection: { provider: string; modelId: string },
+): AnyModel {
+  const { boot, models, options } = inputs;
+  // `/model` is the session override, and a
+  // frozen enterprise `[model]` cannot be overridden by it — refused
+  // by name before the catalog or the conversation is touched. Naming
+  // the pin itself changes nothing and passes.
+  if (options.modelPinFrozen === true && options.model !== undefined) {
+    const pinned = `${options.model.provider}/${options.model.id}`;
+    const requested = `${selection.provider}/${selection.modelId}`;
+    if (requested !== pinned) {
+      throw new ModelSelectError(
+        `model '${requested}' refused: the model is pinned by enterprise policy (${pinned}); /model cannot change it`,
+      );
+    }
+  }
+  return selectModelUnderPolicy(
+    models,
+    { provider: selection.provider, id: selection.modelId },
+    undefined,
+    undefined,
+    options.modelPolicy,
+    // Escalation outside the role's set is refused: the live model
+    // stays put, like the enterprise gate.
+    roleModelScope(boot.role?.resolved),
+    // So is a switch outside `[policy] allowed_regions`.
+    boot.regionGate,
+  );
+}
+
+// Why a switch to `selection` would be refused right now, for a menu that
+// offers only what works. The live model itself is never refused.
+function switchRefusal(
+  inputs: LiveLaneInputs,
+  escalation: LaneEscalation,
+  selection: { provider: string; modelId: string },
+): string | undefined {
+  const from = inputs.boot.liveModelRef;
+  const to = `${selection.provider}/${selection.modelId}`;
+  if (to === from) return undefined;
+  try {
+    switchTarget(inputs, selection);
+    if (escalation.ladder !== undefined) {
+      validateEscalation(escalation.ladder, from, to);
+    }
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 // `/model` and `/escalate`. The id is resolved against the live catalog
@@ -287,32 +344,8 @@ async function switchLaneModel(
   loopContext: Context,
   reason: string | undefined,
 ): Promise<string> {
-  const { boot, lane, models, options } = inputs;
-  // `/model` is the session override, and a
-  // frozen enterprise `[model]` cannot be overridden by it — refused
-  // by name before the catalog or the conversation is touched. Naming
-  // the pin itself changes nothing and passes.
-  if (options.modelPinFrozen === true && options.model !== undefined) {
-    const pinned = `${options.model.provider}/${options.model.id}`;
-    const requested = `${selection.provider}/${selection.modelId}`;
-    if (requested !== pinned) {
-      throw new ModelSelectError(
-        `model '${requested}' refused: the model is pinned by enterprise policy (${pinned}); /model cannot change it`,
-      );
-    }
-  }
-  const resolved = selectModelUnderPolicy(
-    models,
-    { provider: selection.provider, id: selection.modelId },
-    undefined,
-    undefined,
-    options.modelPolicy,
-    // Escalation outside the role's set is refused: the live model
-    // stays put, like the enterprise gate.
-    roleModelScope(boot.role?.resolved),
-    // So is a switch outside `[policy] allowed_regions`.
-    boot.regionGate,
-  );
+  const { boot, lane, models } = inputs;
+  const resolved = switchTarget(inputs, selection);
   // With a ladder configured the switch climbs
   // it through escalateLaneModel — one-way, budget-bounded,
   // recorded — so an off-ladder target, a down-step, or an
@@ -392,6 +425,7 @@ async function switchLaneThinking(
 // receipt, so every registered provider counts as usable there.
 async function listLaneModels(
   inputs: LiveLaneInputs,
+  escalation: LaneEscalation,
   loopContext: Context,
 ): Promise<readonly ModelChoice[]> {
   const { lane, models } = inputs;
@@ -408,6 +442,10 @@ async function listLaneModels(
         ? undefined
         : assembled.providers.get(provider.id)?.origin;
     for (const model of models.getModels(provider.id)) {
+      const refused = switchRefusal(inputs, escalation, {
+        provider: provider.id,
+        modelId: model.id,
+      });
       rows.push({
         provider: provider.id,
         id: model.id,
@@ -416,6 +454,7 @@ async function listLaneModels(
         contextWindow: model.contextWindow,
         reasoning: model.reasoning,
         thinking: supportedThinking(models, model as AnyModel),
+        ...(refused === undefined ? {} : { refused }),
       });
     }
   }

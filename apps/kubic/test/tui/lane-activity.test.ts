@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { runHeadlessPrompt } from '../../src/run/command.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -50,7 +50,7 @@ describe('retry activity on the kubic tui footer', () => {
     const fake = terminalRig(120, 30);
     const printed: string[] = [];
     const bootLane: TuiRunDeps['bootLane'] = async (sid, answer) =>
-      bootTuiLane(sid, {
+      bootLiveSession(sid, {
         sessionsRoot,
         models,
         env: new NodeExecutionEnv(workspace),

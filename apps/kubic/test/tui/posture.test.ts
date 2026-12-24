@@ -3,7 +3,7 @@
 // a full-access session can never render 'approvals on' (the header's
 // posture).
 //
-// Real code end to end: the prod bootTuiLane (re-rooted onto temp state), a
+// Real code end to end: the prod bootLiveSession (re-rooted onto temp state), a
 // recording fake Terminal under the real alt-screen, and the real policy.
 // Faux provider only: zero network, zero paid tokens.
 import { join } from 'node:path';
@@ -17,7 +17,7 @@ import { enableFullAccess, FileApprovalStore } from '@kubic/host/approvals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -45,7 +45,7 @@ function prodBoot(
     faux.setResponses([fauxAssistantMessage('done')]);
     const models = createModels();
     models.setProvider(faux.provider);
-    return bootTuiLane(sessionId, {
+    return bootLiveSession(sessionId, {
       sessionsRoot,
       models,
       env: new FakeExecutionEnv({}),

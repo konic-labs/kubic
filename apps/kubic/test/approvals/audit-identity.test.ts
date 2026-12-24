@@ -28,7 +28,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { runHeadlessPrompt } from '../../src/run/command.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -199,7 +199,7 @@ describe('kubic tui: the audit row names the model the lane runs', () => {
     models.setProvider(alt.provider);
     const fake = fakeTerminal(120);
     const bootLane: TuiRunDeps['bootLane'] = async (sid, answer) =>
-      bootTuiLane(sid, {
+      bootLiveSession(sid, {
         sessionsRoot,
         models,
         ...hermeticBoot(workspace),
@@ -244,7 +244,7 @@ describe('kubic tui: the audit row names the model the lane runs', () => {
         createTerminal: () => fake.terminal,
         approvalArmingMs: 0,
         bootLane: async (sid, answer) =>
-          bootTuiLane(sid, {
+          bootLiveSession(sid, {
             sessionsRoot,
             models,
             ...hermeticBoot(workspace),

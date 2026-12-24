@@ -1,5 +1,5 @@
 // The in-session full-access toggle on the real `kubic tui` loop. The prod boot
-// (`bootTuiLane`) is driven through the real alt-screen key path: Alt+A asks,
+// (`bootLiveSession`) is driven through the real alt-screen key path: Alt+A asks,
 // Ctrl-S confirms, and the posture file, the Ledger, the installed policy and
 // the status-bar indicator all move. Zero network, zero paid tokens; every temp
 // dir is removed in afterEach.
@@ -18,7 +18,7 @@ import { auditLedgerDir, readAuditLedger } from '@kubic/host/audit';
 import { describe, expect, it } from 'vitest';
 import { fakeTerminal } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -57,7 +57,7 @@ describe('the TUI full-access toggle', () => {
     const fake = fakeTerminal(120, 30);
     let sessionId = '';
     const bootLane: TuiRunDeps['bootLane'] = async (sid, answer) => {
-      const boot = await bootTuiLane(sid, {
+      const boot = await bootLiveSession(sid, {
         sessionsRoot,
         models: models(),
         env: new NodeExecutionEnv(workspace),
@@ -148,7 +148,7 @@ describe('the TUI full-access toggle', () => {
         out: () => undefined,
         createTerminal: () => fake,
         bootLane: async (sid, answer) => {
-          const boot = await bootTuiLane(sid, {
+          const boot = await bootLiveSession(sid, {
             sessionsRoot,
             models: models(),
             env: new NodeExecutionEnv(workspace),
@@ -200,7 +200,7 @@ describe('the TUI full-access toggle', () => {
         out: () => undefined,
         createTerminal: () => fake,
         bootLane: async (sid, answer) => {
-          const boot = await bootTuiLane(sid, {
+          const boot = await bootLiveSession(sid, {
             sessionsRoot,
             models: models(),
             env: new NodeExecutionEnv(workspace),
@@ -311,7 +311,7 @@ describe('the TUI full-access toggle', () => {
         createTerminal: () => fake,
         approvalArmingMs: 0,
         bootLane: async (sid, answer) =>
-          bootTuiLane(sid, {
+          bootLiveSession(sid, {
             sessionsRoot,
             models,
             env: new NodeExecutionEnv(workspace),

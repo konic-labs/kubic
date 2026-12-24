@@ -23,13 +23,13 @@ import { createTuiApp } from '@kubic/tui/tui-app';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
+import { contextLimitsOf } from '../../src/session/live-lane.js';
+import type { LiveLane, LiveSession } from '../../src/session/live-types.js';
 import { ContextMeter } from '../../src/tui/context-meter.js';
-import { contextLimitsOf } from '../../src/tui/lane-loop.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 import { TuiTurnRunner } from '../../src/tui/turn-runner.js';
-import type { TuiLaneBoot, TuiLaneLoop } from '../../src/tui/types.js';
 
 beforeEach(() => {
   vi.stubEnv('KUBIC_PROVIDER', undefined);
@@ -63,7 +63,7 @@ describe('context gauge wiring', () => {
 
   it('hands the running model limits to the boot', async () => {
     const root = tempDir('kubic-tui-context-');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: root,
       models: fauxModels(),
       env: new FakeExecutionEnv({}),
@@ -96,7 +96,7 @@ describe('context gauge wiring', () => {
         contextWindow: 8000,
         compactionThreshold: 7000,
       }),
-    } as unknown as TuiLaneLoop;
+    } as unknown as LiveLane;
     const runner = new TuiTurnRunner(app, loop, 'a/small');
     expect(await runner.switchModel({ provider: 'b', id: 'big' })).toBe(
       'b/big',
@@ -116,7 +116,7 @@ describe('context gauge wiring', () => {
     const loop = {
       context: undefined,
       switchModel: async (): Promise<string> => 'b/big',
-    } as unknown as TuiLaneLoop;
+    } as unknown as LiveLane;
     const runner = new TuiTurnRunner(app, loop, 'a/small');
     await runner.switchModel({ provider: 'b', id: 'big' });
     expect(app.status.getState().contextWindow).toBe(1000);
@@ -206,9 +206,9 @@ describe('the live context reading', () => {
       },
     ]);
     models.setProvider(faux.provider);
-    let booted: TuiLaneBoot | undefined;
+    let booted: LiveSession | undefined;
     const bootLane: TuiRunDeps['bootLane'] = async (sid, answer) => {
-      booted = await bootTuiLane(sid, {
+      booted = await bootLiveSession(sid, {
         sessionsRoot,
         models,
         env: new NodeExecutionEnv(workspace),

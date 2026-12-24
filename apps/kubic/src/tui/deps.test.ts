@@ -1,6 +1,6 @@
 // The deps→boot-options projection of `kubic tui`. The prod
 // runner hands `tuiDepsWithDefaults` the config projections and commander's
-// parity flags; this pins what reaches `bootTuiLane` — including the model
+// parity flags; this pins what reaches `bootLiveSession` — including the model
 // pin — without opening a terminal.
 
 import { resolveEffectivePolicy } from '@kubic/host/policy';

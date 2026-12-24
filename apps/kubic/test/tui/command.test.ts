@@ -10,7 +10,7 @@ import { tuiTheme } from '@kubic/tui/theme';
 import type { Terminal } from '@kubic/tui/tui-boundary';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeTerminal as sharedFakeTerminal } from '../../../../test/fake-terminal.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -151,8 +151,10 @@ describe('kubic tui', () => {
     expect(terminal.started).toBe(0);
   });
 
-  it('rejects path-unsafe ids inside bootTuiLane too (direct callers)', async () => {
-    await expect(bootTuiLane('../evil')).rejects.toThrow('invalid --session');
+  it('rejects path-unsafe ids inside bootLiveSession too (direct callers)', async () => {
+    await expect(bootLiveSession('../evil')).rejects.toThrow(
+      'invalid --session',
+    );
   });
 
   it('reports lane boot failure without opening the screen', async () => {

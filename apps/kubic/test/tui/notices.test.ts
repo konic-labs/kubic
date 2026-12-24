@@ -18,7 +18,7 @@ import { createTuiApp } from '@kubic/tui/tui-app';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeTerminal, terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 import { TuiTurnRunner } from '../../src/tui/turn-runner.js';
 
@@ -82,7 +82,7 @@ describe('TUI warnings reach the transcript, not stderr', () => {
     const ws = tempDir('tui-notice-ws-');
     olderLedger(ws);
     const stderr = captureStderr();
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('tui-notice-root-'),
       models: fauxModels(['answer']),
       env: new NodeExecutionEnv(ws),
@@ -123,7 +123,7 @@ describe('TUI warnings reach the transcript, not stderr', () => {
         createTerminal: () => fake.terminal,
         colorLevel: 'none',
         bootLane: (sessionId, seat, flags) =>
-          bootTuiLane(sessionId, {
+          bootLiveSession(sessionId, {
             sessionsRoot: root,
             models: fauxModels(['ok']),
             env: new NodeExecutionEnv(ws),
@@ -169,7 +169,7 @@ describe('TUI warnings reach the transcript, not stderr', () => {
         colorLevel: 'none',
         bootLane: (sessionId, seat) => {
           boots += 1;
-          return bootTuiLane(sessionId, {
+          return bootLiveSession(sessionId, {
             sessionsRoot: root,
             models: fauxModels(['ok']),
             env: new NodeExecutionEnv(ws),
@@ -215,7 +215,7 @@ describe('TUI warnings reach the transcript, not stderr', () => {
         createTerminal: () => fake.terminal,
         colorLevel: 'none',
         bootLane: (sessionId, seat, flags) =>
-          bootTuiLane(sessionId, {
+          bootLiveSession(sessionId, {
             sessionsRoot: root,
             models: fauxModels(['ok']),
             env: new NodeExecutionEnv(ws),

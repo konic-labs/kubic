@@ -34,7 +34,7 @@ import {
   runtimeRunDeps,
 } from '../../src/config/projections.js';
 import { runHeadlessPrompt } from '../../src/run/command.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import { modelsWith } from '../fixtures/models.js';
 
 function tmpRoot(prefix: string): string {
@@ -119,7 +119,7 @@ describe('config route=deny reaches kubic tui', () => {
   it('never asks the seat', async () => {
     const loaded = loadedWith('route = "deny"');
     let asks = 0;
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tmpRoot('sessions-'),
       env: new NodeExecutionEnv(tmpRoot('ws-')),
       models: destructiveThenDone(),

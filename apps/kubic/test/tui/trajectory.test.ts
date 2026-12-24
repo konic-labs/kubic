@@ -17,7 +17,7 @@ import {
 } from '@kubic/trajectory/schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import { TuiTurnRunner } from '../../src/tui/turn-runner.js';
 
 function fauxModels(texts: string[]): MutableModels {
@@ -56,7 +56,7 @@ describe('kubic tui writes a trajectory per settled turn', () => {
   it('each settled turn writes <root>/<id>/trajectory.json for that turn', async () => {
     const root = tempDir('tui-traj-root-');
     const ws = tempDir('tui-traj-ws-');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: root,
       models: fauxModels(['first answer', 'second answer']),
       env: new NodeExecutionEnv(ws),

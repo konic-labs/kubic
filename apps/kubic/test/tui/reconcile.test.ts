@@ -1,5 +1,5 @@
 // End-of-run reconciliation on the real TUI composition path:
-// `bootTuiLane` captures the baseline at lane boot and sweeps when the
+// `bootLiveSession` captures the baseline at lane boot and sweeps when the
 // session closes (the TUI's run end), so a file mutated outside Kubic's ops
 // during an interactive session is journaled as unattributed too.
 //
@@ -18,7 +18,7 @@ import { FileJournalStore } from '@kubic/exec/journal';
 import { runJournalCommand } from '@kubic/host/journal';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 
 function fauxModels(): MutableModels {
   const faux = fauxProvider();
@@ -33,7 +33,7 @@ describe('end-of-run reconciliation, tui path', () => {
     const sessionsRoot = tempDir('reconcile-tui-');
     const workspace = tempDir('ws-tui-');
     writeFileSync(join(workspace, 'stable.txt'), 'stable\n');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot,
       env: new NodeExecutionEnv(workspace),
       models: fauxModels(),
@@ -82,7 +82,7 @@ describe('end-of-run reconciliation, tui path', () => {
     const sessionsRoot = tempDir('reconcile-tui-once-');
     const workspace = tempDir('ws-tui-once-');
     writeFileSync(join(workspace, 'file.txt'), 'v1\n');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot,
       env: new NodeExecutionEnv(workspace),
       models: fauxModels(),
@@ -100,7 +100,7 @@ describe('end-of-run reconciliation, tui path', () => {
     const sessionsRoot = tempDir('reconcile-tui-clean-');
     const workspace = tempDir('ws-tui-clean-');
     writeFileSync(join(workspace, 'file.txt'), 'v1\n');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot,
       env: new NodeExecutionEnv(workspace),
       models: fauxModels(),
@@ -116,7 +116,7 @@ describe('end-of-run reconciliation, tui path', () => {
 
   it('excludes a configured out-of-scope directory from boot and sweep', async () => {
     // On the interactive path: `[journal] outOfScope` reaches
-    // bootTuiLane through the same runtimeRunDeps projection `kubic run`
+    // bootLiveSession through the same runtimeRunDeps projection `kubic run`
     // uses, so a declared directory is never baselined and never swept here
     // either.
     const sessionsRoot = tempDir('reconcile-tui-oos-');
@@ -124,7 +124,7 @@ describe('end-of-run reconciliation, tui path', () => {
     mkdirSync(join(workspace, 'vendor'));
     writeFileSync(join(workspace, 'vendor', 'out.js'), 'gen\n');
     writeFileSync(join(workspace, 'in-scope.txt'), 'v1\n');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot,
       env: new NodeExecutionEnv(workspace),
       models: fauxModels(),

@@ -12,12 +12,12 @@ import {
 import { NodeExecutionEnv } from '@kubic/exec/env';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../tui/boot.js';
 import {
   SessionBoot,
   type SessionBootConfig,
   type SessionBootRequest,
 } from './bootstrap.js';
+import { bootLiveSession } from './live.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -219,7 +219,7 @@ describe('kubic tui on the shared bootstrap', () => {
     vi.stubEnv('KUBIC_PROVIDER', 'bogus');
     const workspace = tempDir('bootstrap-tui-ws-');
     await expect(
-      bootTuiLane(undefined, {
+      bootLiveSession(undefined, {
         sessionsRoot: tempDir('bootstrap-tui-sessions-'),
         models: catalog(),
         env: new NodeExecutionEnv(workspace),

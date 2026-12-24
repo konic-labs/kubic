@@ -15,13 +15,13 @@ import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
+import type { LiveSession } from '../../src/session/live-types.js';
 import {
   parseSkillInvokeCommand,
   SKILL_COMMAND_USAGE,
 } from '../../src/tui/commands/parse.js';
 import { runTuiCommand } from '../../src/tui/run.js';
-import type { TuiLaneBoot } from '../../src/tui/types.js';
 import { waitFor } from '../fixtures/wait.js';
 
 beforeEach(() => {
@@ -190,7 +190,7 @@ describe('kubic tui /skill: over a stub lane', () => {
                   : `Hidden content.\n\n${extra}`;
               },
             },
-          }) as unknown as TuiLaneBoot,
+          }) as unknown as LiveSession,
       },
     );
     return { fake, exit, admitted };
@@ -299,7 +299,7 @@ describe('kubic tui /skill: over the real lane', () => {
         createTerminal: () => fake.terminal,
         colorLevel: 'none',
         bootLane: async (sessionId) =>
-          bootTuiLane(sessionId, {
+          bootLiveSession(sessionId, {
             sessionsRoot: root,
             models: textModels(capture.respond),
             env: new FakeExecutionEnv({}),
@@ -361,7 +361,7 @@ describe('withheld skills are not invocable or completed', () => {
       join(workspace, '.kubic', 'roles', 'narrow.md'),
       '---\nrole: narrow\ntools: [read, ls]\nfilesystem: read\nshell: false\nnetwork: none\ngit: false\ncredentials: none\nskills: [open]\n---\n# Narrow\n\n## Prompt\n\nBe narrow.\n',
     );
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir(),
       models: textModels(() => fauxAssistantMessage('seen')),
       env: new FakeExecutionEnv({}),

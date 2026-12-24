@@ -1,7 +1,7 @@
 // Config → live TUI path: `kubic tui` spreads the SAME
 // runtimeLaneDeps projection `kubic run` consumes into tuiDepsWithDefaults,
 // which keeps the `[agent].name` and `[roles.<name>]` layers, not only the
-// policy/journal keys, so they reach bootTuiLane. These drive the
+// policy/journal keys, so they reach bootLiveSession. These drive the
 // production deps builder (tuiDepsWithDefaults) with the same fixtures as the
 // Run tests (config/run-path.test.ts).
 //
@@ -32,7 +32,7 @@ import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { runtimeModelPin } from '../../src/config/model-selection.js';
 import { runtimeLaneDeps } from '../../src/config/projections.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import { tuiDepsWithDefaults } from '../../src/tui/deps.js';
 import type { TuiRunOptions } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
@@ -105,14 +105,14 @@ function systemTextOf(context: unknown): string {
 }
 
 // The prod boot, re-rooted onto temp state: whatever the deps builder
-// forwards reaches the real bootTuiLane unchanged.
+// forwards reaches the real bootLiveSession unchanged.
 function rerooted(
   workspace: string,
   sessionsRoot: string,
   models: MutableModels,
-): typeof bootTuiLane {
+): typeof bootLiveSession {
   return (sessionId?: string, options: TuiRunOptions = {}) =>
-    bootTuiLane(sessionId, {
+    bootLiveSession(sessionId, {
       ...options,
       sessionsRoot,
       models,

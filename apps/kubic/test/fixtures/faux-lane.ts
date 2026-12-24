@@ -17,7 +17,7 @@ import { fauxToolUse } from '@kubic/agent/test-support/lane-harness';
 import { createNodeFileBridge } from '@kubic/exec/file-bridge';
 import { FileJournalStore } from '@kubic/exec/journal';
 import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
-import { tuiLoop } from '../../src/tui/lane-loop.js';
+import { laneLoop } from '../../src/session/live-lane.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 
 export type FauxContent = Parameters<typeof fauxAssistantMessage>[0];
@@ -62,7 +62,7 @@ export function fauxModels(steps: FauxStep[]): {
 }
 
 // A real lane boot against a temp sessions root with the faux provider —
-// the prod boot shape (bootTuiLane) with the sessions root and models
+// the prod boot shape (bootLiveSession) with the sessions root and models
 // injected, exactly like `runHeadlessPrompt` accepts its deps.
 export function fauxLaneBoot(
   root: string,
@@ -111,7 +111,7 @@ export function fauxLaneBoot(
       sessionId: id,
       model: `${provider.id}/${model.id}`,
       ...(options.exposeJournal === true ? { journal } : {}),
-      loop: tuiLoop(lane),
+      loop: laneLoop(lane),
       close: async () => {
         await lane.close(context);
         await session.release(context);

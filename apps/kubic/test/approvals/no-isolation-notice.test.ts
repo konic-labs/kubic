@@ -34,7 +34,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { runHeadlessPrompt } from '../../src/run/command.js';
-import { tuiLoop } from '../../src/tui/lane-loop.js';
+import { laneLoop } from '../../src/session/live-lane.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -249,7 +249,7 @@ function fauxLaneBoot(
     return {
       sessionId: id,
       model: `${provider.id}/${model.id}`,
-      loop: tuiLoop(lane),
+      loop: laneLoop(lane),
       close: async () => {
         await lane.close(context);
         await session.release(context);

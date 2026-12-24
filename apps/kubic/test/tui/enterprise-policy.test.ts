@@ -4,7 +4,7 @@
 // table, and a test that hand-spreads the deps cannot catch a dropped production
 // spread. These tests build
 // the deps with `prodTuiDeps(io, cliConfig)` (the function the runner calls)
-// and boot the real `bootTuiLane`.
+// and boot the real `bootLiveSession`.
 //
 // Faux provider only: zero network, zero paid tokens.
 
@@ -29,7 +29,7 @@ import type { CliConfigResult } from '../../src/config/load.js';
 import { runtimeModelPin } from '../../src/config/model-selection.js';
 import { runtimeApprovalDeps } from '../../src/config/projections.js';
 import { prodTuiDeps } from '../../src/runners/session.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import { tuiBootOptions, tuiDepsWithDefaults } from '../../src/tui/deps.js';
 import type { TuiBootFlags, TuiRunOptions } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
@@ -103,14 +103,14 @@ function providers(
 }
 
 // The prod boot, re-rooted onto temp state: whatever the production deps
-// builder forwards reaches the real bootTuiLane unchanged.
+// builder forwards reaches the real bootLiveSession unchanged.
 function rerooted(
   workspace: string,
   sessionsRoot: string,
   models: MutableModels,
-): typeof bootTuiLane {
+): typeof bootLiveSession {
   return (sessionId?: string, options: TuiRunOptions = {}) =>
-    bootTuiLane(sessionId, {
+    bootLiveSession(sessionId, {
       ...options,
       sessionsRoot,
       models,
@@ -165,7 +165,7 @@ function advertisedTools(prompt: string): string[] {
     .filter((name) => name !== '');
 }
 
-describe('prodTuiDeps hands bootTuiLane every config seam', () => {
+describe('prodTuiDeps hands bootLiveSession every config seam', () => {
   it('forwards the enterprise policy, the model pin, the approvals and the journal projections', async () => {
     const cfg = cliConfig({
       [ENTERPRISE]:
@@ -569,7 +569,7 @@ describe('advertised skills outside the workspace stay readable on the tui lane'
     ]);
     const models = createModels();
     models.setProvider(faux.provider);
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir(),
       models,
       env: new NodeExecutionEnv(workspace),

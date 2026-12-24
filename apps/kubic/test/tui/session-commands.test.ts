@@ -1,5 +1,5 @@
 // `/new`, `/resume` and `/undo` on the real `kubic tui` loop.
-// The prod boot (`bootTuiLane`) is driven through the real alt-screen key
+// The prod boot (`bootLiveSession`) is driven through the real alt-screen key
 // path with a temp sessions root and a temp workspace, so `/new` really
 // boots a second session, `/resume` really lists the store, and `/undo`
 // really restores a journaled file. Zero network, zero paid tokens.
@@ -16,7 +16,7 @@ import { NodeExecutionEnv } from '@kubic/exec/env';
 import { describe, expect, it } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -81,7 +81,7 @@ function heldSwitch(prefix: string) {
       began();
       await held;
     }
-    return bootTuiLane(id, {
+    return bootLiveSession(id, {
       sessionsRoot,
       models,
       env: new NodeExecutionEnv(workspace),
@@ -129,7 +129,7 @@ describe('/new, /resume and /undo on the kubic tui path', () => {
       fauxAssistantMessage('from the new session'),
     ]);
     const bootLane: TuiRunDeps['bootLane'] = async (sid, answer) =>
-      bootTuiLane(sid, {
+      bootLiveSession(sid, {
         sessionsRoot,
         models,
         env: new NodeExecutionEnv(workspace),
@@ -192,7 +192,7 @@ describe('/new, /resume and /undo on the kubic tui path', () => {
         beginSwitch();
         await nextReady;
       }
-      return bootTuiLane(id, {
+      return bootLiveSession(id, {
         sessionsRoot,
         models,
         env: new NodeExecutionEnv(workspace),
@@ -303,7 +303,7 @@ describe('/new, /resume and /undo on the kubic tui path', () => {
       fauxAssistantMessage('second answer'),
     ]);
     const bootLane: TuiRunDeps['bootLane'] = async (sid, answer) =>
-      bootTuiLane(sid, {
+      bootLiveSession(sid, {
         sessionsRoot,
         models,
         env: new NodeExecutionEnv(workspace),
@@ -356,7 +356,7 @@ describe('/new, /resume and /undo on the kubic tui path', () => {
     const fake = fakeTerminal(120);
     writeFileSync(join(workspace, 'a.txt'), 'before\n');
     const bootLane: TuiRunDeps['bootLane'] = async (sid, answer) =>
-      bootTuiLane(sid, {
+      bootLiveSession(sid, {
         sessionsRoot,
         models: providers([
           fauxAssistantMessage(

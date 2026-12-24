@@ -55,30 +55,30 @@ import {
   selectModelUnderPolicy,
 } from '../config/model-selection.js';
 import { persistRunTrajectory } from '../run/trajectory.js';
-import type { SessionBoot } from '../session/bootstrap.js';
-import type { TuiRunOptions } from './options.js';
-import { tuiTurnOutcome } from './outcome.js';
+import type { SessionBoot } from './bootstrap.js';
+import type { LiveSessionOptions } from './live-options.js';
 import type {
   ContextLimits,
-  TuiLaneLoop,
-  TuiModelChoice,
-  TuiProviderChoice,
-  TuiTurnRecord,
-} from './types.js';
+  LiveLane,
+  ModelChoice,
+  ProviderChoice,
+  TurnRecord,
+} from './live-types.js';
+import { recordedOutcome } from './turn-outcome.js';
 
 // The durable loop surface over one booted lane — exactly what
-// bootTuiLane installs. Exported so the prod boot, embedders and the tests
+// bootLiveSession installs. Exported so the prod boot, embedders and the tests
 // share ONE wiring: a lane member the loop needs cannot be forgotten in a
 // hand-spread fake (the failure mode that hides a dropped dep).
 /** @internal */
-export function tuiLoop(
+export function laneLoop(
   lane: Lane,
   context: Context = BACKGROUND_CONTEXT,
-): TuiLaneLoop {
+): LiveLane {
   return {
     runTurn: (prompt, opts) => runTurn(lane, prompt, opts),
     // The live model's own input modalities. The boot
-    // model is what this closure can see; `bootTuiLane` overrides it with
+    // model is what this closure can see; `bootLiveSession` overrides it with
     // the catalog read so a `/model` switch moves the verdict with it.
     supportsImages: async () => lane.model.input.includes('image'),
     subscribe: (sink, loopContext) =>
@@ -153,11 +153,11 @@ export function contextLimitsOf(
 }
 
 // What the prod loop surface reads from its boot.
-export interface BootedLoopInputs {
+export interface LiveLaneInputs {
   readonly boot: SessionBoot;
   readonly lane: Lane;
   readonly models: MutableModels;
-  readonly options: TuiRunOptions;
+  readonly options: LiveSessionOptions;
   readonly context: Context;
   // The sessions root and the session id the trajectory is written under,
   // and the workspace it names.
@@ -188,7 +188,7 @@ class LaneEscalation {
   // once, however many turns settle.
   private reported = 0;
 
-  constructor(inputs: BootedLoopInputs) {
+  constructor(inputs: LiveLaneInputs) {
     const steps = resolveLaneLadder(
       inputs.options.escalate,
       inputs.boot.role?.resolved.escalate,
@@ -218,11 +218,11 @@ class LaneEscalation {
 }
 
 // The prod loop surface over a booted lane.
-export function bootedLoop(inputs: BootedLoopInputs): TuiLaneLoop {
+export function liveLane(inputs: LiveLaneInputs): LiveLane {
   const { lane, models, context } = inputs;
   const escalation = new LaneEscalation(inputs);
   return {
-    ...tuiLoop(lane, context),
+    ...laneLoop(lane, context),
     // The LIVE model's modalities, resolved against the same
     // catalog `/model` switches through — a switch to a text-only model
     // refuses the next attachment (and clears the pending ones).
@@ -262,7 +262,7 @@ export function bootedLoop(inputs: BootedLoopInputs): TuiLaneLoop {
     },
     listModels: (loopContext) => listLaneModels(inputs, loopContext),
     listProviders: () => listLaneProviders(inputs),
-    recordTurn: (turn) => recordTuiTurn(inputs, escalation, turn),
+    recordTurn: (turn) => recordLiveTurn(inputs, escalation, turn),
     // The transcript rows for recorded climbs.
     // The runner drains this after every settled turn — each climb is
     // reported once, however many turns settle afterwards.
@@ -281,7 +281,7 @@ export function bootedLoop(inputs: BootedLoopInputs): TuiLaneLoop {
 // `allowed_models`/`allowed_providers` is refused with the same named error
 // before the lane is touched, so the live model stays put.
 async function switchLaneModel(
-  inputs: BootedLoopInputs,
+  inputs: LiveLaneInputs,
   escalation: LaneEscalation,
   selection: { provider: string; modelId: string },
   loopContext: Context,
@@ -369,7 +369,7 @@ async function switchLaneModel(
 // the live model does not support resolves to the nearest one, and the
 // caller reports the EFFECTIVE value, never the requested one.
 async function switchLaneThinking(
-  inputs: BootedLoopInputs,
+  inputs: LiveLaneInputs,
   level: ModelThinkingLevel,
   loopContext: Context,
 ): Promise<ModelThinkingLevel> {
@@ -391,13 +391,13 @@ async function switchLaneThinking(
 // request, not at the switch); an injected test catalog has no
 // receipt, so every registered provider counts as usable there.
 async function listLaneModels(
-  inputs: BootedLoopInputs,
+  inputs: LiveLaneInputs,
   loopContext: Context,
-): Promise<readonly TuiModelChoice[]> {
+): Promise<readonly ModelChoice[]> {
   const { lane, models } = inputs;
   const assembled = inputs.boot.assembled;
   const live = await liveModelOf(lane, loopContext);
-  const rows: TuiModelChoice[] = [];
+  const rows: ModelChoice[] = [];
   for (const provider of models.getProviders()) {
     if (assembled !== undefined) {
       const info = assembled.providers.get(provider.id);
@@ -426,8 +426,8 @@ async function listLaneModels(
 // listed with the variable Pi's auth check would read; an injected
 // test catalog has no receipt, so every provider counts as usable.
 async function listLaneProviders(
-  inputs: BootedLoopInputs,
-): Promise<readonly TuiProviderChoice[]> {
+  inputs: LiveLaneInputs,
+): Promise<readonly ProviderChoice[]> {
   const assembled = inputs.boot.assembled;
   const providers = inputs.models.getProviders().map((provider) => {
     const info = assembled?.providers.get(provider.id);
@@ -454,10 +454,10 @@ async function listLaneProviders(
 // `kubic run` writes, holding the session's latest settled turn.
 // The entries and the transcript come from the shared adapter —
 // never a second entry reader.
-async function recordTuiTurn(
-  inputs: BootedLoopInputs,
+async function recordLiveTurn(
+  inputs: LiveLaneInputs,
   escalation: LaneEscalation,
-  turn: TuiTurnRecord,
+  turn: TurnRecord,
 ): Promise<void> {
   const { lane, context, options } = inputs;
   const entries = await readConversationEntries(lane.conversation, context);
@@ -516,7 +516,7 @@ async function recordTuiTurn(
     skills: [...inputs.skillNames],
     startedAt: turn.startedAt,
     endedAt: Date.now(),
-    outcome: tuiTurnOutcome(turn, entriesToTranscript(entries)),
+    outcome: recordedOutcome(turn, entriesToTranscript(entries)),
     // Every climb this run recorded —
     // explicit and automatic — lands on the trajectory, oldest
     // first. The file is overwritten per settled turn, so the

@@ -18,11 +18,11 @@ import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
+import type { LiveSession } from '../../src/session/live-types.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 import { TuiTurnRunner } from '../../src/tui/turn-runner.js';
-import type { TuiLaneBoot } from '../../src/tui/types.js';
 
 // The model-visible system prompt of one request. The durable lane
 // materializes the assembled prompt at REQUEST time (a positional prompt
@@ -79,7 +79,7 @@ function fauxModels(texts: string[], captured: string[] = []): MutableModels {
 
 // One settled turn, then the prompt that request carried.
 async function promptOf(
-  boot: TuiLaneBoot,
+  boot: LiveSession,
   captured: string[],
 ): Promise<string> {
   const outcome = await boot.loop?.runTurn('hi', {
@@ -125,7 +125,7 @@ describe('skills reach the TUI lane', () => {
     const home = tempDir('tui-skills-home-');
     writeSkill(join(home, '.agents', 'skills'), 'deploy-widget', 'Ship it');
     const captured: string[] = [];
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('tui-skills-sessions-'),
       models: fauxModels(['done'], captured),
       env: new FakeExecutionEnv({}),
@@ -147,7 +147,7 @@ describe('skills reach the TUI lane', () => {
       'Ship it',
     );
     const suppressedCaptured: string[] = [];
-    const suppressed = await bootTuiLane(undefined, {
+    const suppressed = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('tui-skills-sessions-'),
       models: fauxModels(['done'], suppressedCaptured),
       env: new FakeExecutionEnv({}),
@@ -160,7 +160,7 @@ describe('skills reach the TUI lane', () => {
     await suppressed.close?.();
 
     const explicitCaptured: string[] = [];
-    const explicit = await bootTuiLane(undefined, {
+    const explicit = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('tui-skills-sessions-'),
       models: fauxModels(['done'], explicitCaptured),
       env: new FakeExecutionEnv({}),
@@ -186,7 +186,7 @@ describe('role documents drive the TUI lane', () => {
       'You are the reviewer. Report findings.',
     );
     const captured: string[] = [];
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('tui-roles-sessions-'),
       models: fauxModels(['done'], captured),
       env: new FakeExecutionEnv({}),
@@ -208,7 +208,7 @@ describe('role documents drive the TUI lane', () => {
   it('fails closed on an unknown role with the named refusal', async () => {
     const cwd = tempDir('tui-roles-cwd-');
     await expect(
-      bootTuiLane(undefined, {
+      bootLiveSession(undefined, {
         sessionsRoot: tempDir('tui-roles-sessions-'),
         models: fauxModels(['done']),
         env: new FakeExecutionEnv({}),
@@ -225,7 +225,7 @@ describe('lane projections reach the TUI lane', () => {
   // projection would have one consumer too many.
   it('names the lane from [agent].name in the assembled prompt metadata', async () => {
     const captured: string[] = [];
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('tui-agent-sessions-'),
       models: fauxModels(['done'], captured),
       env: new FakeExecutionEnv({}),
@@ -236,7 +236,7 @@ describe('lane projections reach the TUI lane', () => {
 
     // Unset: 'root' — the shipped attribution, unchanged.
     const bareCaptured: string[] = [];
-    const bare = await bootTuiLane(undefined, {
+    const bare = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('tui-agent-bare-'),
       models: fauxModels(['done'], bareCaptured),
       env: new FakeExecutionEnv({}),
@@ -263,7 +263,7 @@ describe('lane projections reach the TUI lane', () => {
     });
     alt.setResponses([fauxAssistantMessage('from alt')]);
     models.setProvider(alt.provider);
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('tui-role-model-sessions-'),
       models,
       env: new FakeExecutionEnv({}),
@@ -294,7 +294,7 @@ describe('lane projections reach the TUI lane', () => {
       'You are the reviewer. Report findings.',
     );
     const captured: string[] = [];
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('tui-layers-sessions-'),
       models: fauxModels(['done'], captured),
       env: new FakeExecutionEnv({}),
@@ -321,7 +321,7 @@ describe('lane projections reach the TUI lane', () => {
 describe('journal retention reaches the TUI store', () => {
   it('constructs the session journal with the configured retention', async () => {
     const sessionsRoot = tempDir('tui-retention-');
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot,
       models: fauxModels(['done']),
       env: new FakeExecutionEnv({}),
@@ -395,7 +395,7 @@ describe('kubic tui parses the parity flags', () => {
         colorLevel: 'none',
         // The real lane boot, as the prod deps run it, on the faux model.
         bootLane: (sessionId, _answer, options) =>
-          bootTuiLane(sessionId, {
+          bootLiveSession(sessionId, {
             sessionsRoot,
             models,
             env: new FakeExecutionEnv({}),

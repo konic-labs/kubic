@@ -1,7 +1,7 @@
 // The TUI's one-time skill warning notice: loader lines the
 // TUI does not drop (a skipped skill) ride the boot notices once — stderr
 // `warning: …` before the alt-screen opens — instead of vanishing. A clean
-// boot stays silent. Real `bootTuiLane` over tmp dirs, faux models only:
+// boot stays silent. Real `bootLiveSession` over tmp dirs, faux models only:
 // zero network, zero paid tokens; temp dirs removed in `afterEach`.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +13,7 @@ import {
 import { NodeExecutionEnv } from '@kubic/exec/env';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 
 function fauxModels(): MutableModels {
   const faux = fauxProvider();
@@ -23,7 +23,7 @@ function fauxModels(): MutableModels {
 }
 
 async function bootNotices(cwd: string, home: string): Promise<string[]> {
-  const booted = await bootTuiLane(undefined, {
+  const booted = await bootLiveSession(undefined, {
     sessionsRoot: tempDir('kubic-tui-skills-sessions-'),
     models: fauxModels(),
     env: new NodeExecutionEnv(cwd),

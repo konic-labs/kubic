@@ -12,6 +12,8 @@ import type { Screen } from '@kubic/tui/screen';
 import type { TuiTheme } from '@kubic/tui/theme';
 import type { TuiApp } from '@kubic/tui/tui-app';
 import type { Terminal } from '@kubic/tui/tui-boundary';
+import type { LiveSession } from '../session/live-types.js';
+import { TurnJournal } from '../session/turn-journal.js';
 import type { TuiChrome } from './chrome.js';
 import { isAutoTheme } from './commands/appearance.js';
 import type { JournalPanelFeed } from './commands/journal.js';
@@ -19,7 +21,7 @@ import type { ContextMeter } from './context-meter.js';
 import type { TuiLifecycle } from './lifecycle.js';
 import type { TuiBootFlags, TuiRunDeps } from './options.js';
 import type { TuiTurnRunner } from './turn-runner.js';
-import type { TuiLaneBoot, TuiTurnDriver } from './types.js';
+import type { TuiTurnDriver } from './types.js';
 
 /** A prompt sent while a turn ran, until the harness places or withdraws it. */
 export interface WaitingDraft {
@@ -42,7 +44,7 @@ export class TuiContext {
   // on screen is the verdict the lane receives.
   readonly surface: ApprovalSurface;
   // The current boot: replaced by a session switch or a fork.
-  boot: TuiLaneBoot;
+  boot: LiveSession;
   // A boot or branch change is in progress. Prompts must wait for its lane.
   switchingSession = false;
   // Set once, right after construction: the app's callbacks read this
@@ -63,21 +65,8 @@ export class TuiContext {
   journalFeed: JournalPanelFeed | undefined;
   // The context gauge's reading over the current boot's lane.
   contextMeter: ContextMeter | undefined;
-  // Set when a shell tool ended in the turn in flight — the only
-  // builtin whose writes bypass the journal, so the only reason a settlement
-  // needs the reconcile sweep (which walks and hashes the whole workspace:
-  // not free, so file-tool and read-only turns skip it).
-  shellRanThisTurn = false;
-  // The reconciliation turn — one per placed run in this
-  // process. A run start re-baselines (sweeping a shell turn first if its
-  // settlement has not yet), a settlement with no other run in flight
-  // re-baselines again, and so does an idle quit: the sweep only ever
-  // journals what changed while a turn was running.
-  reconcileTurn = 0;
-  // Open from a run start until that turn's settlement re-baselines: a quit
-  // while a turn is open (even one already drained) leaves the baseline
-  // alone so the close's sweep journals that turn's late writes.
-  reconcileTurnOpen = false;
+  // The reconciliation turns of the current boot.
+  turnJournal: TurnJournal;
   // The conversation's inbox as the lane reports it (`pi.inbox`
   // via `inbox_update`), plus the prompt text of every submission the loop
   // queued — the inbox carries ids, not content. The `queued: …` rows are
@@ -132,7 +121,7 @@ export class TuiContext {
     theme: TuiTheme;
     keys: KeyRegistry;
     surface: ApprovalSurface;
-    boot: TuiLaneBoot;
+    boot: LiveSession;
   }) {
     this.deps = init.deps;
     this.flags = init.flags;
@@ -141,6 +130,7 @@ export class TuiContext {
     this.keys = init.keys;
     this.surface = init.surface;
     this.boot = init.boot;
+    this.turnJournal = new TurnJournal(init.boot);
     const configured = init.deps.theme;
     this.followsTerminal = isAutoTheme(configured);
     this.activeTheme =
@@ -174,23 +164,5 @@ export class TuiContext {
 
   busy(): boolean {
     return this.activeTurn?.isRunning() === true;
-  }
-
-  sweepPendingShell(): void {
-    if (!this.shellRanThisTurn) return;
-    this.shellRanThisTurn = false;
-    try {
-      this.boot.reconcile?.();
-    } catch {
-      // Reconciliation observes, it never gates the loop.
-    }
-  }
-
-  rebaseline(): void {
-    try {
-      this.boot.rebaseline?.(this.reconcileTurn);
-    } catch {
-      // A failed capture leaves the previous baseline; the loop stands.
-    }
   }
 }

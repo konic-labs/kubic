@@ -13,10 +13,10 @@ import { NodeExecutionEnv } from '@kubic/exec/env';
 import { describe, expect, it } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
 import {
-  bootTuiLane,
+  bootLiveSession,
   FILE_LIST_TTL_MS,
   workspaceFileLister,
-} from '../../src/tui/boot.js';
+} from '../../src/session/live.js';
 
 function workspace(): string {
   const root = tempDir('tui-file-mentions-ws-');
@@ -36,7 +36,7 @@ describe('@ mention file source', () => {
     const faux = fauxProvider();
     faux.setResponses([fauxAssistantMessage('hi')]);
     models.setProvider(faux.provider);
-    const boot = await bootTuiLane(undefined, {
+    const boot = await bootLiveSession(undefined, {
       sessionsRoot: tempDir('tui-file-mentions-sessions-'),
       models,
       env: new NodeExecutionEnv(root),

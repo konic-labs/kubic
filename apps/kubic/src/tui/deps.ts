@@ -11,10 +11,10 @@ import type { EffectivePolicy } from '@kubic/host/policy';
 import type { TelemetryTarget } from '@kubic/host/telemetry';
 import { ProcessTerminal } from '@kubic/tui/tui-boundary';
 import type { runtimeLaneDeps } from '../config/projections.js';
+import { bootLiveSession } from '../session/live.js';
+import type { ApprovalSeat } from '../session/live-types.js';
 import { readTuiWorkspace } from '../tui-workspace.js';
-import { bootTuiLane } from './boot.js';
 import type { TuiBootFlags, TuiRunDeps, TuiRunOptions } from './options.js';
-import type { TuiApprovalSeat } from './types.js';
 
 // The channels `tuiDepsWithDefaults` adds to, plus every config projection;
 // `tuiBootOptions` projects the pair into the boot options.
@@ -108,7 +108,7 @@ function definedOnly<T extends object>(
   return out;
 }
 
-// The boot options `tuiDepsWithDefaults` hands `bootTuiLane`, projected from
+// The boot options `tuiDepsWithDefaults` hands `bootLiveSession`, projected from
 // the config deps plus the parsed parity flags. Pure and exported so the prod
 // wiring — including the model pin — is testable without opening a terminal.
 // The forwarding table lives here: every TuiConfigProjection key must appear
@@ -117,7 +117,7 @@ function definedOnly<T extends object>(
 export function tuiBootOptions(
   provided: TuiDepsInput,
   flags: TuiBootFlags | undefined,
-  answer: TuiApprovalSeat | undefined,
+  answer: ApprovalSeat | undefined,
 ): TuiRunOptions {
   const forwarded = {
     classes: provided.classes,
@@ -195,9 +195,9 @@ export function tuiBootOptions(
 
 export function tuiDepsWithDefaults(
   provided: TuiDepsInput,
-  // The boot the deps drive. Absent means the prod bootTuiLane; tests pass a
+  // The boot the deps drive. Absent means the prod bootLiveSession; tests pass a
   // wrapper to observe (or re-root) exactly what the projection forwards.
-  boot: typeof bootTuiLane = bootTuiLane,
+  boot: typeof bootLiveSession = bootLiveSession,
 ): TuiRunDeps {
   return {
     out: provided.out,
@@ -225,7 +225,7 @@ export function tuiDepsWithDefaults(
     // The seat arrives as an argument from runTuiCommand — see TuiRunDeps.
     bootLane: (
       sessionId?: string,
-      answer?: TuiApprovalSeat,
+      answer?: ApprovalSeat,
       flags?: TuiBootFlags,
     ) => boot(sessionId, tuiBootOptions(provided, flags, answer)),
   };

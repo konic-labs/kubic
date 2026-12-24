@@ -1,14 +1,11 @@
 // The turns of the interactive loop: the prompt turn driver over the current
 // boot, the busy latch, and one accepted prompt run to its settlement.
 import type { KubicLaneEvent } from '@kubic/agent/lane/events';
+import type { TurnOptions } from '../session/live-types.js';
+import { outcomeLine } from '../session/turn-outcome.js';
 import type { TuiContext, WaitingDraft } from './context.js';
-import { footerForOutcome } from './outcome.js';
 import { TuiTurnRunner } from './turn-runner.js';
-import type { TuiTurnDriver, TuiTurnOptions } from './types.js';
-
-// The one builtin whose writes bypass the journal's own recording: a turn that
-// ran it needs the reconcile sweep at settlement.
-const SHELL_TOOL_NAME = 'bash';
+import type { TuiTurnDriver } from './types.js';
 
 // The lane events that commit something the next request carries (a
 // response, a tool result, a prompt, a compaction summary), so the context
@@ -37,7 +34,7 @@ export function buildTurn(ctx: TuiContext): TuiTurnRunner | undefined {
     },
     (event) => {
       if (event.type === 'tool-end') {
-        if (event.toolName === SHELL_TOOL_NAME) ctx.shellRanThisTurn = true;
+        ctx.turnJournal.toolEnded(event.toolName);
         ctx.journalFeed?.request();
       }
       if (COMMITS.has(event.type)) void ctx.contextMeter?.request();
@@ -53,10 +50,7 @@ export function buildTurn(ctx: TuiContext): TuiTurnRunner | undefined {
         ctx.queuedInbox = event.items;
       }
       if (event.type === 'run-start') {
-        ctx.sweepPendingShell();
-        ctx.reconcileTurn += 1;
-        ctx.reconcileTurnOpen = true;
-        ctx.rebaseline();
+        ctx.turnJournal.started();
         const [lead] = event.inputs;
         if (lead !== undefined) ctx.runLeads.add(String(lead));
         for (const input of event.inputs) {
@@ -116,7 +110,7 @@ export function startTurn(
   ctx: TuiContext,
   driver: TuiTurnDriver,
   prompt: string,
-  options?: TuiTurnOptions,
+  options?: TurnOptions,
 ): void {
   if (ctx.inFlightTurns === 0) forgetPlaced(ctx);
   ctx.activeTurn = driver;
@@ -149,16 +143,7 @@ export function startTurn(
       // on screen at settlement, not just at quit. A quit in progress
       // owns its own final sweep (close), and a failed sweep leaves
       // the panels on the rows they have.
-      if (!ctx.stopped) {
-        ctx.sweepPendingShell();
-        // Between turns the workspace is the operator's —
-        // unless a queued follow-up is already running, whose changes
-        // the next sweep still owes.
-        if (ctx.turn?.isRunning() !== true) {
-          ctx.reconcileTurnOpen = false;
-          ctx.rebaseline();
-        }
-      }
+      if (!ctx.stopped) ctx.turnJournal.settled(ctx.turn?.isRunning() === true);
       ctx.journalFeed?.now();
       // The state word follows the outcome; a completed
       // turn clears the notice row (the trust statement lives in the
@@ -177,7 +162,7 @@ export function startTurn(
       }
       // A driver with its own settlement line (the compaction's
       // `compacted: …`) reports it instead of a turn outcome.
-      footer = driver.settlementFooter?.() ?? footerForOutcome(outcome);
+      footer = driver.settlementFooter?.() ?? outcomeLine(outcome);
       if (outcome.status === 'cancelled') footer += returnedNote(ctx);
     })
     .catch((error: unknown) => {

@@ -10,9 +10,9 @@ import {
   exportRunTelemetry,
   type TelemetryTarget,
 } from '@kubic/host/telemetry';
-import type { SessionBoot } from '../session/bootstrap.js';
-import type { TuiRunOptions } from './options.js';
-import type { TuiLaneBoot } from './types.js';
+import type { SessionBoot } from './bootstrap.js';
+import type { LiveSessionOptions } from './live-options.js';
+import type { LiveSession } from './live-types.js';
 
 // Where a turn's warnings land: the transcript notices.
 interface TurnNotices {
@@ -25,9 +25,9 @@ interface TurnNotices {
 export function turnSpans(
   boot: SessionBoot,
   id: string,
-  options: Pick<TuiRunOptions, 'telemetry' | 'hooks'>,
+  options: Pick<LiveSessionOptions, 'telemetry' | 'hooks'>,
   notices: TurnNotices,
-): TuiLaneBoot['turnSpans'] {
+): LiveSession['turnSpans'] {
   const { telemetry, hooks } = options;
   return {
     turns: new TurnSpans(id),

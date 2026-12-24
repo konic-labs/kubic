@@ -25,9 +25,7 @@ import {
   EXIT_WORKSPACE,
 } from '@kubic/core/cli/exit-codes';
 import { createNodeFileBridge, type FileBridge } from '@kubic/exec/file-bridge';
-import { SpendWatch, spentToday } from '@kubic/host/cost';
 import { mapCaughtErrorToTerminus } from '@kubic/host/run';
-import { defaultSessionsRoot } from '@kubic/host/sessions';
 import {
   type ApprovalSurface,
   createApprovalSurface,
@@ -46,7 +44,9 @@ import {
 } from '@kubic/tui/theme';
 import type { Terminal } from '@kubic/tui/tui-boundary';
 import { loadHighlighter } from '@kubic/tui/ui/highlight';
-import { ToolSelectionError } from './boot.js';
+import { ToolSelectionError } from '../session/live.js';
+import type { LiveSession } from '../session/live-types.js';
+import { openSpendWatch } from '../session/spend.js';
 import { createLoopApp, TuiChrome } from './chrome.js';
 import {
   followTerminal,
@@ -63,7 +63,6 @@ import type { TuiBootFlags, TuiCommandOptions, TuiRunDeps } from './options.js';
 import { tildePath } from './paths.js';
 import { submitPrompt } from './submit.js';
 import { buildTurn } from './turns.js';
-import type { TuiLaneBoot } from './types.js';
 
 export async function runTuiCommand(
   options: TuiCommandOptions,
@@ -116,7 +115,7 @@ export async function runTuiCommand(
     surface,
     boot: booted.boot,
   });
-  ctx.spend = await tuiSpendWatch(deps);
+  ctx.spend = await openSpendWatch(deps.spend?.caps, deps.spend?.sessionsRoot);
   return runLoop(ctx, options);
 }
 
@@ -187,7 +186,7 @@ async function bootFirstLane(
   surface: ApprovalSurface,
   sessionId: string | undefined,
   flags: TuiBootFlags,
-): Promise<{ boot: TuiLaneBoot } | { refused: CommandResult }> {
+): Promise<{ boot: LiveSession } | { refused: CommandResult }> {
   const report = deps.err ?? deps.out;
   try {
     return {
@@ -249,10 +248,6 @@ async function runLoop(
   options: TuiCommandOptions,
 ): Promise<CommandResult> {
   const { deps } = ctx;
-  // Tool-journaled entries share the sweep numbering — the
-  // supplier reads the loop's live counter (it is only ever invoked during
-  // turns).
-  ctx.boot.setCurrentTurnSupplier?.(() => ctx.reconcileTurn);
   // Colour only for a real terminal; NO_COLOR / FORCE_COLOR honoured.
   // The level is injectable (tests pass 'none', so the suite
   // never depends on the shell's colour variables) and the theme this run
@@ -370,23 +365,4 @@ async function openScreen(ctx: TuiContext, terminal: Terminal): Promise<void> {
     app.appendNotice([line]);
   }
   ctx.render();
-}
-
-// The process's spend against the `[policy]` caps; undefined when none is set.
-// The day's spend is read only when a daily cap needs it.
-async function tuiSpendWatch(
-  deps: TuiRunDeps,
-): Promise<SpendWatch | undefined> {
-  const caps = deps.spend?.caps;
-  if (
-    caps === undefined ||
-    (caps.run === undefined && caps.daily === undefined)
-  ) {
-    return undefined;
-  }
-  const today =
-    caps.daily === undefined
-      ? 0
-      : await spentToday(deps.spend?.sessionsRoot ?? defaultSessionsRoot());
-  return new SpendWatch(caps, today);
 }

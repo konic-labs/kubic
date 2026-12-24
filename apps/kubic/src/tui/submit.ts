@@ -3,6 +3,7 @@
 // registered handler and never reaches the model, and anything else is a turn.
 import { parseSlashCommand } from '@kubic/tui/slash-commands';
 import type { TuiSubmitOutcome } from '@kubic/tui/tui-app';
+import type { TurnOptions } from '../session/live-types.js';
 import {
   parseSkillInvokeCommand,
   SKILL_COMMAND_USAGE,
@@ -12,7 +13,7 @@ import { TUI_COMMANDS } from './commands/registry.js';
 import type { TuiContext } from './context.js';
 import { refuseSessionSwitch } from './session-switch.js';
 import { startTurn } from './turns.js';
-import type { TuiTurnDriver, TuiTurnOptions } from './types.js';
+import type { TuiTurnDriver } from './types.js';
 
 // The commands a session switch lets through.
 const DURING_SWITCH: ReadonlySet<string> = new Set(['help', 'quit']);
@@ -115,7 +116,7 @@ function submitTurn(
     return 'refused';
   }
   const sentImages = ctx.pendingImages;
-  const imageOptions: TuiTurnOptions =
+  const imageOptions: TurnOptions =
     sentImages.length === 0 ? {} : { images: sentImages };
   const imagesSent = (): void => {
     ctx.pendingImages = [];

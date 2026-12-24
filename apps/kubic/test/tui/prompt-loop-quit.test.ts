@@ -15,8 +15,8 @@ import { bootFauxLane } from '@kubic/agent/test-support/lane-harness';
 import { describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
+import { laneLoop } from '../../src/session/live-lane.js';
 import { TUI_CLOCK_TICK_MS } from '../../src/tui/chrome.js';
-import { tuiLoop } from '../../src/tui/lane-loop.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 import { TuiTurnRunner } from '../../src/tui/turn-runner.js';
 import { fauxLaneBoot, fauxModels } from '../fixtures/faux-lane.js';
@@ -166,7 +166,7 @@ describe('kubic tui prompt loop', () => {
           approvalsSkipped: false,
         }),
       } as unknown as ConstructorParameters<typeof TuiTurnRunner>[0];
-      const runner = new TuiTurnRunner(app, tuiLoop(lane.lane), 'faux/faux-1');
+      const runner = new TuiTurnRunner(app, laneLoop(lane.lane), 'faux/faux-1');
       const first = lane.run('first prompt');
       // The run is live: its model request has started.
       await waitFor(() => lane.faux.state.callCount === 1);

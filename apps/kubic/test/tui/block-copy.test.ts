@@ -21,7 +21,7 @@ import { FileJournalStore } from '@kubic/exec/journal';
 import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
-import { tuiLoop } from '../../src/tui/lane-loop.js';
+import { laneLoop } from '../../src/session/live-lane.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -72,7 +72,7 @@ function boot(answer: string): TuiRunDeps['bootLane'] {
     return {
       sessionId: session.id,
       model: `${provider.id}/${model.id}`,
-      loop: tuiLoop(lane),
+      loop: laneLoop(lane),
       close: async () => {
         await lane.close(BACKGROUND_CONTEXT);
         await session.release(BACKGROUND_CONTEXT);

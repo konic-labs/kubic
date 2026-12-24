@@ -10,8 +10,8 @@ import { createNodeFileBridge } from '@kubic/exec/file-bridge';
 import { TurnSpans, type TurnSpansSink } from '@kubic/host/run';
 import { createTuiApp } from '@kubic/tui/tui-app';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { LiveLane } from '../../src/session/live-types.js';
 import { TuiTurnRunner } from '../../src/tui/turn-runner.js';
-import type { TuiLaneLoop } from '../../src/tui/types.js';
 
 const made: string[] = [];
 
@@ -29,7 +29,7 @@ function app() {
 }
 
 // A lane whose one turn emits `events` through the subscription's sink.
-function stubLoop(events: readonly KubicLaneEvent[]): TuiLaneLoop {
+function stubLoop(events: readonly KubicLaneEvent[]): LiveLane {
   return {
     context: BACKGROUND_CONTEXT,
     subscribe: async (sink: LaneEventSink) => {
@@ -46,7 +46,7 @@ function stubLoop(events: readonly KubicLaneEvent[]): TuiLaneLoop {
     runTurn: async () => ({ kind: 'completed' }),
     entries: async () => [],
     forgetKills: () => {},
-  } as unknown as TuiLaneLoop;
+  } as unknown as LiveLane;
 }
 
 // The prod sink shape: a per-turn tracker plus a writer appending to the

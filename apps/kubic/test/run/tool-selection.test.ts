@@ -16,7 +16,7 @@ import { mapTerminusToExitCode } from '@kubic/host/run';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { runHeadlessPrompt } from '../../src/run/command.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -99,7 +99,7 @@ describe('kubic tui tool selection', () => {
   it('refuses a class-contradicting selection before any session exists', async () => {
     const root = tempDir('run-tools-');
     await expect(
-      bootTuiLane(undefined, {
+      bootLiveSession(undefined, {
         sessionsRoot: root,
         classes: READ_ONLY,
         toolSelection: ['write'],
@@ -112,7 +112,7 @@ describe('kubic tui tool selection', () => {
 
   it('refuses an unknown tool by name', async () => {
     await expect(
-      bootTuiLane(undefined, {
+      bootLiveSession(undefined, {
         sessionsRoot: tempDir('run-tools-'),
         toolSelection: ['nope'],
       }),

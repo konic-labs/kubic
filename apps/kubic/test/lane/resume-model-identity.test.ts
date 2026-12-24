@@ -26,7 +26,7 @@ import { buildRunEnvelope, mapTerminusToExitCode } from '@kubic/host/run';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../../../test/temp-dir.js';
 import { runHeadlessPrompt } from '../../src/run/command.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 
 beforeEach(() => {
   vi.stubEnv('KUBIC_NO_NOTICE', '1');
@@ -191,7 +191,7 @@ describe('kubic tui --session model identity', () => {
   it('boots on the session model and reports it to the status bar', async () => {
     const root = tempDir('kubic-model-resume-');
     const id = await sessionOnSmall(root);
-    const boot = await bootTuiLane(id, {
+    const boot = await bootLiveSession(id, {
       sessionsRoot: root,
       models: catalog(['two']),
       env: new FakeExecutionEnv({}),

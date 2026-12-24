@@ -4,7 +4,7 @@
 // run the sweep and close the session — mirroring `kubic run`'s
 // drain-before-sweep contract.
 //
-// Real code end to end: the prod bootTuiLane re-rooted onto temp state, a
+// Real code end to end: the prod bootLiveSession re-rooted onto temp state, a
 // real NodeExecutionEnv (a real slow bash) inside a temp workspace, and a
 // recording fake Terminal under the real alt-screen. Faux provider only.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -29,10 +29,10 @@ import { FileJournalStore } from '@kubic/exec/journal';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
+import type { LiveSession } from '../../src/session/live-types.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
-import type { TuiLaneBoot } from '../../src/tui/types.js';
 
 const pids: number[] = [];
 
@@ -99,7 +99,7 @@ interface Harness {
   workspace: string;
   events: string[];
   admitted: string[];
-  boots: TuiLaneBoot[];
+  boots: LiveSession[];
   bootLane: TuiRunDeps['bootLane'];
 }
 
@@ -110,7 +110,7 @@ function harness(steps: Step[]): Harness {
   const workspace = tempDir('tui-quit-drain-');
   const events: string[] = [];
   const admitted: string[] = [];
-  const boots: TuiLaneBoot[] = [];
+  const boots: LiveSession[] = [];
   const bootLane: TuiRunDeps['bootLane'] = async (sessionId, answer) => {
     const faux = fauxProvider();
     faux.setResponses(
@@ -130,7 +130,7 @@ function harness(steps: Step[]): Harness {
     );
     const models = createModels();
     models.setProvider(faux.provider);
-    const boot = await bootTuiLane(sessionId, {
+    const boot = await bootLiveSession(sessionId, {
       sessionsRoot,
       models,
       env: new NodeExecutionEnv(workspace),

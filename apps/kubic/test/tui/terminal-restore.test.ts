@@ -18,7 +18,7 @@ import { NodeExecutionEnv } from '@kubic/exec/env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
 import type { TuiProcessEvents, TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
@@ -154,7 +154,7 @@ describe('terminal restore on every exit path', () => {
       ]);
       const models = createModels();
       models.setProvider(faux.provider);
-      const boot = await bootTuiLane(sessionId, {
+      const boot = await bootLiveSession(sessionId, {
         sessionsRoot,
         models,
         env: new NodeExecutionEnv(workspace),
@@ -315,7 +315,7 @@ describe('the final document reaches the main screen', () => {
       faux.setResponses([fauxAssistantMessage('the final answer is 42')]);
       const models = createModels();
       models.setProvider(faux.provider);
-      const boot = await bootTuiLane(sessionId, {
+      const boot = await bootLiveSession(sessionId, {
         sessionsRoot,
         models,
         env: new NodeExecutionEnv(workspace),

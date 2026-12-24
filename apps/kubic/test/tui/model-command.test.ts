@@ -6,13 +6,13 @@
 import { BACKGROUND_CONTEXT } from '@kubic/agent/pi-boundary';
 import type { TuiApp } from '@kubic/tui/tui-app';
 import { describe, expect, it } from 'vitest';
+import type { LiveLane } from '../../src/session/live-types.js';
 import {
   parseEscalateCommand,
   parseModelCommand,
   parseThinkingCommand,
 } from '../../src/tui/commands/parse.js';
 import { TuiTurnRunner } from '../../src/tui/turn-runner.js';
-import type { TuiLaneLoop } from '../../src/tui/types.js';
 
 describe('parseModelCommand', () => {
   it('reads the report and switch forms', () => {
@@ -56,7 +56,7 @@ describe('TuiTurnRunner model switch', () => {
   it('refuses a switch when the boot has no live lane', async () => {
     const loop = {
       context: BACKGROUND_CONTEXT,
-    } as unknown as TuiLaneLoop;
+    } as unknown as LiveLane;
     const runner = new TuiTurnRunner(
       {
         setModel: () => {},

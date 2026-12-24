@@ -11,9 +11,9 @@ import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { bootTuiLane } from '../../src/tui/boot.js';
+import { bootLiveSession } from '../../src/session/live.js';
+import type { LiveSession } from '../../src/session/live-types.js';
 import { runTuiCommand } from '../../src/tui/run.js';
-import type { TuiLaneBoot } from '../../src/tui/types.js';
 import { waitFor } from '../fixtures/wait.js';
 
 beforeEach(() => {
@@ -51,7 +51,7 @@ function recordingTerminal() {
 describe('kubic tui seeds the thinking indicator from the boot', () => {
   it('exposes the committed level on the boot', async () => {
     const root = tempDir('kubic-tui-thinking-');
-    const boot = await bootTuiLane(undefined, bootOptions(root));
+    const boot = await bootLiveSession(undefined, bootOptions(root));
     try {
       // The lane resolved the cli request against the reasoning model and
       // committed it; the boot carries exactly that level.
@@ -64,13 +64,13 @@ describe('kubic tui seeds the thinking indicator from the boot', () => {
 
   it('shows the booted level on the first frame', async () => {
     const root = tempDir('kubic-tui-thinking-');
-    const first = await bootTuiLane(undefined, bootOptions(root));
+    const first = await bootLiveSession(undefined, bootOptions(root));
     // Release the session lock: the headless drive below attaches as the
     // second process, exactly like a reattached `kubic tui --session`.
     const id = first.sessionId;
     await first.close?.();
     const fake = recordingTerminal();
-    const boots: TuiLaneBoot[] = [];
+    const boots: LiveSession[] = [];
     const exit = runTuiCommand(
       { session: id },
       {
@@ -78,7 +78,7 @@ describe('kubic tui seeds the thinking indicator from the boot', () => {
         createTerminal: () => fake.terminal,
         colorLevel: 'none',
         bootLane: async (sessionId) => {
-          const boot = await bootTuiLane(sessionId, bootOptions(root));
+          const boot = await bootLiveSession(sessionId, bootOptions(root));
           boots.push(boot);
           return boot;
         },

@@ -1,7 +1,7 @@
 // One read of the session summaries serves the palette and
 // `/resume` for a short while — a summary parses a whole session file.
 import { describe, expect, it } from 'vitest';
-import { cachedSummaries, SESSION_SUMMARY_TTL_MS } from './boot.js';
+import { cachedSummaries, SESSION_SUMMARY_TTL_MS } from './live.js';
 
 describe('cached session summaries', () => {
   it('shares one read within the window, per asking session', async () => {

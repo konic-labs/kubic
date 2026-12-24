@@ -1,6 +1,6 @@
 // The approval card on the real `kubic tui` path: a challenged call shows the
 // card, and the operator's answer reaches the lane. Real code end to end: the
-// prod boot (bootTuiLane) on a faux lane, a ProcessTerminal-shaped fake
+// prod boot (bootLiveSession) on a faux lane, a ProcessTerminal-shaped fake
 // terminal driving the real alt-screen, and the real key path; a clean quit
 // still restores the main screen and exits 0. Faux provider only: zero
 // network, zero paid tokens.
@@ -25,10 +25,10 @@ import { FakeExecutionEnv } from '@kubic/exec/test-support/fake-env';
 import { describe, expect, it } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
-import { tuiLoop } from '../../src/tui/lane-loop.js';
+import { laneLoop } from '../../src/session/live-lane.js';
+import type { ApprovalSeat } from '../../src/session/live-types.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
-import type { TuiApprovalSeat } from '../../src/tui/types.js';
 
 type FauxMessage = ReturnType<typeof fauxAssistantMessage>;
 
@@ -57,7 +57,7 @@ function fauxLaneBoot(
   root: string,
   models: MutableModels,
 ): TuiRunDeps['bootLane'] {
-  return async (sessionId?: string, answer?: TuiApprovalSeat) => {
+  return async (sessionId?: string, answer?: ApprovalSeat) => {
     const bridge = createNodeFileBridge(root);
     const store = openSessionStore(root, bridge);
     const context = BACKGROUND_CONTEXT;
@@ -93,7 +93,7 @@ function fauxLaneBoot(
     return {
       sessionId: id,
       model: `${provider.id}/${model.id}`,
-      loop: tuiLoop(lane),
+      loop: laneLoop(lane),
       close: async () => {
         await lane.close(context);
         await session.release(context);

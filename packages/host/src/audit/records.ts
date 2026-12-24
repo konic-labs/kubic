@@ -32,8 +32,7 @@ function parseModel(model: string | undefined): {
 }
 
 type Verdict =
-  | { approved: true; by: string }
-  | { approved: false; reason: string };
+  { approved: true; by: string } | { approved: false; reason: string };
 
 function verdictFields(verdict: Verdict): {
   approval: string;

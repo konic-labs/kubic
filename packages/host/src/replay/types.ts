@@ -14,17 +14,10 @@ import type { RoleLayerInput } from '../roles/index.js';
 export type ReplayTier = 'recorded' | 'deterministic' | 'live';
 
 export type ReplayInvocation =
-  | 'exact'
-  | 'live-exact'
-  | 'different-model'
-  | 'different-worktree'
-  | 'compare';
+  'exact' | 'live-exact' | 'different-model' | 'different-worktree' | 'compare';
 
 export type ReplayRunTerminus =
-  | 'completed'
-  | 'failed'
-  | 'workspace_unavailable'
-  | 'provider_probe_failed';
+  'completed' | 'failed' | 'workspace_unavailable' | 'provider_probe_failed';
 
 export interface ReplayRunRequest {
   tier: 'deterministic' | 'live';

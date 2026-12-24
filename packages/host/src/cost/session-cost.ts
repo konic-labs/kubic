@@ -37,13 +37,7 @@ export interface SessionCostInput {
 // The level `kubic cost --by` aggregates at. The default is the session: one
 // row per session and model it ran.
 export type CostGroupBy =
-  | 'request'
-  | 'session'
-  | 'project'
-  | 'user'
-  | 'team'
-  | 'model'
-  | 'day';
+  'request' | 'session' | 'project' | 'user' | 'team' | 'model' | 'day';
 
 const COST_GROUP_BYS: readonly CostGroupBy[] = [
   'request',

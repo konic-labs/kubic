@@ -80,8 +80,7 @@ afterEach(() => {
 
 type FauxMessage = ReturnType<typeof fauxAssistantMessage>;
 type Step =
-  | Parameters<typeof fauxAssistantMessage>[0]
-  | (() => Promise<FauxMessage>);
+  Parameters<typeof fauxAssistantMessage>[0] | (() => Promise<FauxMessage>);
 
 function recordingTerminal() {
   return terminalRig(120, 30);

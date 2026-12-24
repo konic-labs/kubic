@@ -86,11 +86,7 @@ export function formatStatusCost(total: number): string {
 
 // The word at the right end of the status line.
 export type StatusTurnState =
-  | 'ready'
-  | 'working'
-  | 'approval'
-  | 'cancelling'
-  | 'error';
+  'ready' | 'working' | 'approval' | 'cancelling' | 'error';
 
 export interface StatusBarState {
   readonly model: string;

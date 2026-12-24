@@ -22,13 +22,7 @@ export type TranscriptEntryKind =
 // answer, thinking, tool card, compaction and receipt, and one per finished
 // turn's folded calls, as last drawn.
 export type TranscriptBlockKind =
-  | 'prompt'
-  | 'prose'
-  | 'thinking'
-  | 'tool'
-  | 'compaction'
-  | 'receipt'
-  | 'fold';
+  'prompt' | 'prose' | 'thinking' | 'tool' | 'compaction' | 'receipt' | 'fold';
 
 export interface TranscriptBlock {
   readonly id: string;

@@ -20,12 +20,7 @@ export const SCHEMA_VERSION = '1.0';
 export const SCHEMA_MAJOR = 1;
 
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 // Failure taxonomy — snapshot of FAILURE_CODES owned by
 // packages/agent/src/lane/failures.ts. The agent owns the spelling;

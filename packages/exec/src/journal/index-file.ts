@@ -42,9 +42,7 @@ interface IndexTail {
 // What a rewrite did: it replaced the index, or it left it alone because the
 // index changed under the pass, or because the rewrite itself failed.
 export type IndexRewrite =
-  | { outcome: 'written' }
-  | { outcome: 'changed' }
-  | { outcome: 'failed' };
+  { outcome: 'written' } | { outcome: 'changed' } | { outcome: 'failed' };
 
 // `index.jsonl`: one JSON entry per line, appended durably and rewritten
 // whole only by a retention pass.

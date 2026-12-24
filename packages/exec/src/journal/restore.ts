@@ -13,8 +13,7 @@ import type { FileJournalStore } from './store.js';
 import type { JournalEntry } from './types.js';
 
 export type RestoreResult =
-  | { restored: true }
-  | { restored: false; reason: string };
+  { restored: true } | { restored: false; reason: string };
 
 // True when any existing component of target's parent chain (up to but
 // excluding root) is a symlink. Missing components cannot be symlinks.

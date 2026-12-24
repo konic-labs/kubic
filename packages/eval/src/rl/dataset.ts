@@ -32,12 +32,7 @@ import { referenceVerifier } from './verifier.js';
 const DATASET_SCHEMA = 'dataset/1';
 
 export type ExportDatasetType =
-  | 'sft'
-  | 'dpo'
-  | 'grpo'
-  | 'preference'
-  | 'tooluse'
-  | 'coding';
+  'sft' | 'dpo' | 'grpo' | 'preference' | 'tooluse' | 'coding';
 
 export const DATASET_TYPES: readonly ExportDatasetType[] = [
   'sft',
@@ -71,9 +66,7 @@ export interface DatasetFs {
 }
 
 export type DatasetErrorCode =
-  | 'dataset-empty'
-  | 'dataset-unsupported'
-  | 'dataset-invalid';
+  'dataset-empty' | 'dataset-unsupported' | 'dataset-invalid';
 
 export class DatasetError extends Error {
   readonly code: DatasetErrorCode;

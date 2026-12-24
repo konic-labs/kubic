@@ -60,8 +60,7 @@ type BranchLane = {
 /** Where the lane goes: after entry `at` (seen from branch `from`), or to
  * an empty branch before the first entry (`at: null`). */
 export type LaneTarget =
-  | { readonly at: number; readonly from: number }
-  | { readonly at: null };
+  { readonly at: number; readonly from: number } | { readonly at: null };
 
 type Tx = Parameters<Parameters<Conversation['commit']>[0]>[0];
 type ConversationRecord = Awaited<

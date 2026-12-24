@@ -12,12 +12,7 @@ import type { FileJournalStore } from '@kubic/exec/journal';
 import type { SpillSink } from '../spill.js';
 
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 export interface MemoStore {
   get(invocationId: string, name: string): Promise<JsonValue | undefined>;

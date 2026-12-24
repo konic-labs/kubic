@@ -15,11 +15,7 @@ import type { JournalRun, JournalUndoOptions } from './journal-run.js';
 import { lockHolderOf, sessionHolderOf } from './journal-run.js';
 
 type SkipKind =
-  | 'stale'
-  | 'already-undone'
-  | 'non-reversible'
-  | 'head-moved'
-  | 'contested';
+  'stale' | 'already-undone' | 'non-reversible' | 'head-moved' | 'contested';
 
 function skipKindOf(reason: string): SkipKind {
   if (reason.startsWith('stale:')) return 'stale';

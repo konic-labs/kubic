@@ -16,7 +16,7 @@ export interface CommandGroup {
 export const COMMAND_GROUPS: readonly CommandGroup[] = [
   {
     label: 'session',
-    commands: ['run', 'tui', 'resume', 'attach', 'sessions'],
+    commands: ['run', 'tui', 'resume', 'attach', 'sessions', 'acp'],
     summary: 'work with the agent',
   },
   {

@@ -16,8 +16,10 @@ import { TurnTally } from './turn-tally.js';
 export interface TurnView {
   /** Every committed lane event, before the driver's own bookkeeping. */
   event(event: KubicLaneEvent): void;
-  /** The turn settled on the lane; its outcome waits for this. */
-  settled?(): Promise<void>;
+  /**
+   * The turn of a submission settled on the lane; its outcome waits for this.
+   */
+  settled?(submissionId?: string): Promise<void>;
   /** A line the turn left behind: a trajectory warning, a recorded climb. */
   notice(line: string): void;
 }
@@ -334,7 +336,7 @@ export class SessionTurns {
       ) {
         this.loop.forgetKills();
       }
-      await this.view.settled?.();
+      await this.view.settled?.(state.submissionId);
       return settledOutcome(turn);
     } catch (error) {
       // Defensive: lane/turn.ts maps a rejected submit to a busy failure, so a

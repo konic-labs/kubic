@@ -45,6 +45,7 @@ import type { PipedInput } from './cli/piped-input.js';
 import { createKubicProgram, runKubicProgram } from './cli/program.js';
 import { isQuotedCommand } from './cli/quoted-command.js';
 import { COMMAND_GROUPS, ROOT_HELP, renderRootHelp } from './cli/root-help.js';
+import { registerAcpCommand } from './commands/acp.js';
 import { registerAnalysisCommands } from './commands/analysis.js';
 import { registerJournalCommands } from './commands/journal.js';
 import { registerSessionCommands } from './commands/session.js';
@@ -205,6 +206,7 @@ export function cliModelFromArgs(
 // command migrations never edit the same file.
 const REGISTRARS: readonly CommandRegistrar[] = [
   registerSessionCommands,
+  registerAcpCommand,
   registerSetupCommands,
   registerJournalCommands,
   registerAnalysisCommands,

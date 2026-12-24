@@ -9,7 +9,6 @@
 // runners receive typed options and never see argv.
 
 import type { Command } from '@commander-js/extra-typings';
-import { InvalidArgumentError } from '@commander-js/extra-typings';
 import { parseModelFlag, parseThinkingFlag } from '@kubic/agent/model-select';
 import { CliUsageError } from '@kubic/core/cli/exit-codes';
 import {
@@ -22,15 +21,14 @@ import { parseSessionExportFormat } from '@kubic/host/sessions';
 import { collect, examples, isSafeDecimalInteger, rule } from '../cli/argv.js';
 import type { CommandContext, CommandRegistrar } from '../cli/context.js';
 import { PIPED_INPUT_WAIT_MS } from '../cli/piped-input.js';
-
-// The `--model` help: one sentence per behaviour the
-// flag actually has, no promise the cli layer does not keep.
-const MODEL_FLAG_HELP =
-  'override the model for this invocation (provider/id; beats env and file, never a frozen enterprise key)';
-// The `--thinking` help: one sentence per behaviour the
-// flag actually has, no promise the cli layer does not keep.
-const THINKING_FLAG_HELP =
-  'override the thinking level for this invocation (beats env and file, never a frozen enterprise key)';
+import {
+  collectTools,
+  liveCommandOptions,
+  MODEL_FLAG_HELP,
+  THINKING_FLAG_HELP,
+  toolSelectionOf,
+  withLiveFlags,
+} from './live-flags.js';
 
 function nonNegativeInt(what: string): (value: string) => number {
   return rule((value) => {
@@ -38,57 +36,6 @@ function nonNegativeInt(what: string): (value: string) => number {
       throw new Error(`need a non-negative ${what}`);
     return Number(value);
   });
-}
-
-// `--tools read,ls` — one comma-separated
-// value, repeatable. An empty list is a usage error (use `--no-tools` for
-// the empty set); unknown names and class conflicts are refused by the
-// runner/boot with the reason.
-function toolList(value: string): string[] {
-  const names = value
-    .split(',')
-    .map((name) => name.trim())
-    .filter((name) => name !== '');
-  if (names.length === 0) {
-    throw new InvalidArgumentError('needs at least one tool name');
-  }
-  return names;
-}
-
-// commander's negated `--no-tools` can leave `false` as the previous value
-// (the order `--no-tools --tools x`), which the shared collector would try
-// to spread. Tolerating it lets the parse finish so the action's raw-argv
-// mutual-exclusion check can refuse both forms cleanly.
-function collectTools(): (value: string, previous: string[][]) => string[][] {
-  const one = rule(toolList);
-  return (value, previous) => [
-    ...(Array.isArray(previous) ? previous : []),
-    one(value),
-  ];
-}
-
-// commander's `--no-tools` negates the `tools` option (its value becomes
-// false), so both selection forms arrive on one key. Normalize to
-// (names, noTools) and refuse both-given from the raw argv — order decides
-// which value commander keeps, and a silent last-wins would be the
-// dishonest half.
-function toolSelectionOf(
-  parsed: false | string[][] | undefined,
-  rest: readonly string[],
-): { tools: string[]; noTools: boolean } {
-  const rawTools = rest.some(
-    (token) => token === '--tools' || token.startsWith('--tools='),
-  );
-  const rawNoTools = rest.includes('--no-tools');
-  if (rawTools && rawNoTools) {
-    throw new CliUsageError(
-      '--tools and --no-tools are mutually exclusive — pass one',
-    );
-  }
-  return {
-    tools: Array.isArray(parsed) ? parsed.flat() : [],
-    noTools: parsed === false,
-  };
 }
 
 // `-p <text>` vs `--prompt=<text>` / `-p<text>`: only the attached forms
@@ -274,35 +221,16 @@ function registerRun(program: Command, ctx: CommandContext): void {
 }
 
 function registerTui(program: Command, ctx: CommandContext): void {
-  program
-    .command('tui')
-    .description('open the interactive terminal UI (Kubic has no isolation)')
-    .option(
-      '--session <id>',
-      'resume into an existing session ([A-Za-z0-9_-])',
-      rule(parseSessionIdArg),
-    )
-    .option('--model <provider/id>', MODEL_FLAG_HELP, rule(parseModelFlag))
-    .option('--thinking <level>', THINKING_FLAG_HELP, rule(parseThinkingFlag))
-    .option('--role <name>', 'boot as the role in .kubic/roles/<name>.md')
-    .option(
-      '--skill <path>',
-      'add one skill explicitly (repeatable)',
-      collect((value: string) => value),
-      [] as string[],
-    )
-    .option('--no-skills', 'disable layered skill discovery')
-    .option(
-      '--dangerously-skip-approvals',
-      'enable full access (no approval asks) for THIS session only — recorded in posture.json and the audit ledger, never in config',
-    )
-    .option(
-      '--tools <a,b,...>',
-      'narrow the tool set to these tools (comma-separated, repeatable; intersected with the permission classes and any --role set)',
-      collectTools(),
-      [] as string[][],
-    )
-    .option('--no-tools', 'run with no tools at all (chat only)')
+  withLiveFlags(
+    program
+      .command('tui')
+      .description('open the interactive terminal UI (Kubic has no isolation)')
+      .option(
+        '--session <id>',
+        'resume into an existing session ([A-Za-z0-9_-])',
+        rule(parseSessionIdArg),
+      ),
+  )
     .addHelpText(
       'after',
       examples([
@@ -312,22 +240,11 @@ function registerTui(program: Command, ctx: CommandContext): void {
       ]),
     )
     .action(async (opts) => {
-      // Both selection forms at once is a
-      // usage error naming both (the boot re-validates names/agreement).
-      const selection = toolSelectionOf(opts.tools, ctx.rest);
       ctx.finish(
         await ctx.runners.tui(
           {
             ...(opts.session === undefined ? {} : { session: opts.session }),
-            ...(opts.role === undefined ? {} : { role: opts.role }),
-            ...(opts.skill.length === 0 ? {} : { skills: opts.skill }),
-            ...(opts.skills === false ? { noSkills: true } : {}),
-            ...(opts.model === undefined ? {} : { model: opts.model }),
-            ...(opts.dangerouslySkipApprovals === true
-              ? { dangerouslySkipApprovals: true }
-              : {}),
-            ...(selection.tools.length === 0 ? {} : { tools: selection.tools }),
-            ...(selection.noTools ? { noTools: true } : {}),
+            ...liveCommandOptions(opts, ctx.rest),
           },
           ctx.config,
         ),

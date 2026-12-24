@@ -101,8 +101,9 @@ export class TuiTranscriptFeed {
     if (event.type === 'message-delta') {
       // The in-flight generation's text, rendered as a draft
       // while it streams. The committed entry replaces it at
-      // `message_end`, so this only ever appends to the draft.
-      this.streamText += event.text;
+      // `message_end`; an answer the provider starts again replaces it too.
+      this.streamText =
+        event.restarts === true ? event.text : this.streamText + event.text;
       this.app.setStream(this.streamText);
       this.onUpdate?.();
       return;

@@ -4,9 +4,13 @@ import type { SpendCaps } from '@kubic/host/config';
 import { ProcessTerminal } from '@kubic/tui/tui-boundary';
 import type { LiveConfigOptions } from '../config/live-config.js';
 import { bootLiveSession } from '../session/live.js';
+import {
+  type LiveBootFlags,
+  liveBootOptions,
+} from '../session/live-options.js';
 import type { ApprovalSeat } from '../session/live-types.js';
 import { readTuiWorkspace } from '../tui-workspace.js';
-import type { TuiBootFlags, TuiRunDeps, TuiRunOptions } from './options.js';
+import type { TuiRunDeps, TuiRunOptions } from './options.js';
 
 // The channels `tuiDepsWithDefaults` adds to, plus every config projection;
 // `tuiBootOptions` projects the pair into the boot options.
@@ -22,17 +26,6 @@ export type TuiDepsInput = {
 } & LiveConfigOptions &
   Pick<TuiRunOptions, 'theme' | 'foldTurns' | 'rail'>;
 
-function definedOnly<T extends object>(
-  table: T,
-): { [K in keyof T]?: Exclude<T[K], undefined> } {
-  const out: { [K in keyof T]?: Exclude<T[K], undefined> } = {};
-  for (const key of Object.keys(table) as Array<keyof T>) {
-    const value = table[key];
-    if (value !== undefined) out[key] = value as Exclude<T[keyof T], undefined>;
-  }
-  return out;
-}
-
 // The boot options `tuiDepsWithDefaults` hands `bootLiveSession`: the config
 // deps whole, so a projection can never be dropped on the way, plus the parsed
 // parity flags. Pure and exported so the prod wiring — including the model pin
@@ -40,29 +33,11 @@ function definedOnly<T extends object>(
 /** @internal */
 export function tuiBootOptions(
   provided: TuiDepsInput,
-  flags: TuiBootFlags | undefined,
+  flags: LiveBootFlags | undefined,
   answer: ApprovalSeat | undefined,
 ): TuiRunOptions {
   const { out, err, version, projectTrust, spend, ...config } = provided;
-  return {
-    ...definedOnly(config),
-    ...(answer === undefined ? {} : { answer }),
-    ...(flags?.role === undefined ? {} : { role: flags.role }),
-    ...(flags?.noSkills === undefined ? {} : { noSkills: flags.noSkills }),
-    ...(flags?.skillsList === undefined || flags.skillsList.length === 0
-      ? {}
-      : { skillsList: flags.skillsList }),
-    ...(flags?.dangerouslySkipApprovals === true
-      ? { dangerouslySkipApprovals: true }
-      : {}),
-    ...(flags?.tools === undefined || flags.tools.length === 0
-      ? {}
-      : { toolSelection: flags.tools }),
-    ...(flags?.noTools === true ? { noTools: true } : {}),
-    ...(flags?.onSlowStart === undefined
-      ? {}
-      : { onSlowStart: flags.onSlowStart }),
-  };
+  return liveBootOptions<TuiRunOptions>(config, flags, answer);
 }
 
 export function tuiDepsWithDefaults(
@@ -98,7 +73,7 @@ export function tuiDepsWithDefaults(
     bootLane: (
       sessionId?: string,
       answer?: ApprovalSeat,
-      flags?: TuiBootFlags,
+      flags?: LiveBootFlags,
     ) => boot(sessionId, tuiBootOptions(provided, flags, answer)),
   };
 }

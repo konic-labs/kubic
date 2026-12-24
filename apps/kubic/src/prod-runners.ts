@@ -3,6 +3,7 @@
 // stays a pure seam, so routing is testable with fakes; the runners live in
 // ./runners/, one module per command group.
 
+import { acpRunner } from './runners/acp.js';
 import {
   auditRunner,
   benchmarkRunner,
@@ -39,6 +40,7 @@ export function createProdRunners(io: ProdRunnerIo): ProdRunners {
     update: updateRunner(io),
     run: runRunner(io),
     tui: tuiRunner(io),
+    acp: acpRunner(io),
     doctor: doctorRunner(io),
     cost: costRunner(io),
     policy: policyRunner(io),

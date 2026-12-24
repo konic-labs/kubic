@@ -34,6 +34,16 @@ Their transitive dependencies are MIT as well; `scripts/license.test.mjs`
 fails CI if any shipped (non-dev) package in `package-lock.json` carries a
 non-permissive licence.
 
+## Agent Client Protocol (runtime dependencies)
+
+`kubic acp` speaks the protocol through its official TypeScript SDK, loaded
+only by that command:
+
+- `@agentclientprotocol/sdk` (Apache-2.0, by Zed Industries)
+- `zod` (MIT), which the SDK checks messages with
+
+Both ship their licence texts under `node_modules/`.
+
 ## TUI code highlighting (runtime dependency)
 
 Fenced code in `kubic tui` answers is highlighted with:

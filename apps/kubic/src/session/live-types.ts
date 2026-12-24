@@ -256,6 +256,9 @@ export interface LiveSession {
   // tests) can observe the retention policy the boot installed. The loop
   // itself uses the lane's own recording; this is the same store.
   journal?: FileJournalStore;
+  // Every provider key handed out so far, for a front end that writes the
+  // session's text somewhere else than the screen.
+  liveSecrets?: () => string[];
   // The mid-session reconcile sweep. A `bash` write is not
   // intercepted by the file tools, so it reaches the journal only through the
   // sweep; the root runs it when a turn that used the shell settles, so the

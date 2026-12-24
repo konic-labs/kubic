@@ -69,6 +69,21 @@ function isSecondArgvParser(spec, statement, file, root) {
   );
 }
 
+// The Agent Client Protocol stays in one folder: only apps/kubic/src/acp/
+// (and the scripted editor of its tests) imports the SDK, and no other front
+// end imports that folder. The command runner is the one way in.
+const ACP_SDK_SPEC = /^@agentclientprotocol\/sdk(\/|$)/;
+const ACP_DIR = join('apps', 'kubic', 'src', 'acp') + sep;
+const ACP_ENTRANCE = join('apps', 'kubic', 'src', 'runners', 'acp.ts');
+
+function breaksAcpBoundary(spec, file, root) {
+  const rel = relative(root, file);
+  if (rel.startsWith(ACP_DIR) || isTestScaffold(rel)) return false;
+  if (ACP_SDK_SPEC.test(spec)) return true;
+  if (!spec.startsWith('.') || rel === ACP_ENTRANCE) return false;
+  return relative(root, resolve(dirname(file), spec)).startsWith(ACP_DIR);
+}
+
 // Packages organised into concern folders, each with an index.ts entry: a
 // module in one folder reaches another folder only through that entry, never
 // into its internal modules. test-support/ holds shared test fixtures, not a
@@ -205,6 +220,16 @@ export function checkTree(root) {
           });
           continue;
         }
+        if (breaksAcpBoundary(spec, file, root)) {
+          violations.push({
+            kind: 'acp',
+            from: owner,
+            to: spec,
+            file: relative(root, file),
+            line,
+          });
+          continue;
+        }
         if (
           (spec === 'node:fs' ||
             spec.startsWith('node:fs/') ||
@@ -326,11 +351,13 @@ if (isMain) {
     const what =
       v.kind === 'relative'
         ? `relative import into package ${v.to} from ${v.from} (import it by name: @kubic/<pkg>/<subpath>)`
-        : v.kind === 'folder'
-          ? `deep import into ${v.to}/ from ${v.from}/ (import its entry: ../${v.to.split('/')[1]}/index.js)`
-          : v.kind === 'argv'
-            ? `second argv parser ${v.to} in ${v.from} (commander through @commander-js/extra-typings in apps/kubic/src is the only one)`
-            : `forbidden import ${v.from} -> ${v.to}`;
+        : v.kind === 'acp'
+          ? `Agent Client Protocol outside its folder: ${v.to} in ${v.from} (only apps/kubic/src/acp/ imports the SDK, only apps/kubic/src/runners/acp.ts that folder)`
+          : v.kind === 'folder'
+            ? `deep import into ${v.to}/ from ${v.from}/ (import its entry: ../${v.to.split('/')[1]}/index.js)`
+            : v.kind === 'argv'
+              ? `second argv parser ${v.to} in ${v.from} (commander through @commander-js/extra-typings in apps/kubic/src is the only one)`
+              : `forbidden import ${v.from} -> ${v.to}`;
     console.log(`${v.file}:${v.line}: ${what}`);
   }
   if (violations.length > 0) {

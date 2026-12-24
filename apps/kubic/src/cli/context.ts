@@ -20,8 +20,15 @@ import type { SkillsCommandOptions } from '@kubic/host/skills';
 import type { UpdateCommandOptions } from '@kubic/host/update';
 import type { AnalysisRunners } from '../commands/analysis.js';
 import type { CliConfigResult } from '../config/load.js';
+import type { LiveCommandOptions } from '../session/live-options.js';
 import type { TuiCommandOptions } from '../tui/options.js';
 import type { PipedInput } from './piped-input.js';
+
+// `kubic acp`: the flags every session it opens boots with. `--model` and
+// `--thinking` are the `cli` layer of each session's own config load.
+export interface AcpCommandOptions extends LiveCommandOptions {
+  readonly thinking?: string;
+}
 
 // A command's runner takes the options commander parsed (the `Input`
 // parameter). `config` is the one process-wide config load, so every runner
@@ -41,6 +48,7 @@ export interface DispatchRunners extends AnalysisRunners {
   readonly models: CommandRunner<ModelsCommandOptions>;
   readonly run: CommandRunner<RunCommandOptions>;
   readonly tui: CommandRunner<TuiCommandOptions>;
+  readonly acp: CommandRunner<AcpCommandOptions>;
   readonly doctor: CommandRunner<DoctorCommandOptions>;
   readonly skills: CommandRunner<SkillsCommandOptions>;
   readonly config: CommandRunner<ConfigCommandOptions>;

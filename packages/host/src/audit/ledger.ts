@@ -213,9 +213,32 @@ export interface ConfiguredAuditSink {
 // repo ledger only (current behavior). The composition root sets them once
 // per process from the loaded config; tests reset with `setAuditSinks([])`.
 let configuredAuditSinks: ConfiguredAuditSink[] = [];
+// The sinks of one ledger, for a process that works in several projects at
+// once (`kubic acp`): each project's rows go to that project's sinks only.
+const ledgerAuditSinks = new Map<string, ConfiguredAuditSink[]>();
 
-export function setAuditSinks(sinks: ConfiguredAuditSink[]): void {
+/**
+ * Sets the sinks of the ledger in `ledgerDir`; without it, the sinks of every
+ * ledger that has none of its own, and forgets those that had.
+ */
+export function setAuditSinks(
+  sinks: ConfiguredAuditSink[],
+  ledgerDir?: string,
+): void {
+  if (ledgerDir !== undefined) {
+    ledgerAuditSinks.set(ledgerDir, [...sinks]);
+    return;
+  }
   configuredAuditSinks = [...sinks];
+  ledgerAuditSinks.clear();
+}
+
+function auditSinksOf(ledgerDir: string): readonly ConfiguredAuditSink[] {
+  return ledgerAuditSinks.get(ledgerDir) ?? configuredAuditSinks;
+}
+
+function everyAuditSink(): ConfiguredAuditSink[] {
+  return [...configuredAuditSinks, ...[...ledgerAuditSinks.values()].flat()];
 }
 
 // A read-only snapshot for the doctor probe: the configured sources and
@@ -229,7 +252,7 @@ export function auditSinkSnapshot(): ReadonlyArray<{
   // The records a collector sink still holds in its spool.
   pending?: number;
 }> {
-  return configuredAuditSinks.map((entry) => {
+  return everyAuditSink().map((entry) => {
     const spool = spooledOf(entry.sink);
     return {
       source: entry.source,
@@ -265,7 +288,7 @@ export async function flushAuditSinks(
   timeoutMs: number,
 ): Promise<AuditSinkFlush[]> {
   return Promise.all(
-    configuredAuditSinks.flatMap((entry) => {
+    everyAuditSink().flatMap((entry) => {
       const spool = spooledOf(entry.sink);
       if (spool === undefined) return [];
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -339,7 +362,7 @@ export function appendToLedger(
     // reaches `onError` every time.
     const privileged = isPrivilegedAuditWhat(input.what);
     const sinks: AuditSink[] = [createLedgerSink(dir)];
-    for (const entry of configuredAuditSinks) {
+    for (const entry of auditSinksOf(dir)) {
       if (entry.level === 'privileged' && !privileged) continue;
       const configured = entry.sink;
       sinks.push({

@@ -41,7 +41,7 @@
     "kubic": "node ./bin/kubic.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:binary": "node scripts/binary-contract.mjs && node scripts/faux-smoke.mjs",
+    "test:binary": "node scripts/binary-contract.mjs && node scripts/faux-smoke.mjs && node scripts/acp-smoke.mjs",
     "kshot": "npm run build && python3 scripts/kshot/kshot.py",
     "kshot:check": "npm run build && python3 scripts/kshot/check.py",
     "release:stage": "node scripts/release-stage.mjs",
@@ -69,6 +69,7 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
     "@clack/prompts": "1.9.0",
     "@commander-js/extra-typings": "15.1.0",
     "@earendil-works/chord": "1.11.0",
@@ -79,6 +80,7 @@
     "@earendil-works/pi-tui": "1.11.0",
     "commander": "15.1.0",
     "consola": "3.4.2",
-    "lowlight": "3.3.0"
+    "lowlight": "3.3.0",
+    "zod": "4.6.7"
   }
 }

@@ -29,6 +29,9 @@ import type { TelemetryTarget } from '@kubic/host/telemetry';
 export interface LiveSessionOptions {
   sessionsRoot?: string;
   env?: NodeExecutionEnv;
+  // Where the project's models.json is looked for. Absent means the process's
+  // own folder.
+  modelsCwd?: string;
   // Config-sourced permission classes: the TUI is a
   // config-consuming command, so it takes the same projection `kubic run`
   // does. Absent means the documented DEFAULT_PERMISSIONS.
@@ -37,7 +40,7 @@ export interface LiveSessionOptions {
   // intersected with the classes/role/enterprise sets, never widening.
   toolSelection?: string[];
   noTools?: boolean;
-  // Where a slow first walk of the workspace is reported (TuiBootFlags).
+  // Where a slow first walk of the workspace is reported (LiveBootFlags).
   onSlowStart?: (line: string) => void;
   // The config layer's own record of where the classes came from
   // ('default' when nothing configured them). Absent means 'default'.
@@ -168,4 +171,99 @@ export interface LiveSessionOptions {
   // projection. The boot climbs the role's own rungs first
   // (`resolveLaneLadder`); absent means escalation is unconfigured.
   escalate?: RuntimeEscalation;
+}
+
+// The flags `kubic tui` and `kubic acp` boot a session with: same names and
+// semantics as the `kubic run` counterparts.
+export interface LiveBootFlags {
+  role?: string;
+  noSkills?: boolean;
+  skillsList?: string[];
+  // `--dangerously-skip-approvals` for the booted session.
+  dangerouslySkipApprovals?: boolean;
+  // `--tools <a,b>` / `--no-tools`.
+  tools?: string[];
+  noTools?: boolean;
+  // Where a slow first walk of the workspace is reported: the main screen, so
+  // only the boot before the TUI's own screen opens has it.
+  onSlowStart?: (line: string) => void;
+  // `--model` is deliberately NOT a boot flag: dispatch
+  // pre-scans it from the raw argv into the ONE config load as the `cli`
+  // layer, so the projected `model` already carries cli > env > file
+  // precedence and the enterprise freeze. A flag patched over that
+  // projection afterwards would bypass the freeze `kubic run` honours.
+}
+
+// The parsed argv behind those flags.
+export interface LiveCommandOptions {
+  readonly role?: string;
+  readonly skills?: readonly string[];
+  readonly noSkills?: boolean;
+  // Session-scoped full access.
+  readonly dangerouslySkipApprovals?: boolean;
+  // `--model <provider/id>`, parsed by the registrar. It reaches a session
+  // through the config load as the `cli` layer, never as a boot flag.
+  readonly model?: ModelSelection;
+  // `--tools <a,b>` narrows the booted lane's tool set; `--no-tools` is the
+  // empty set. Mutually exclusive.
+  readonly tools?: readonly string[];
+  readonly noTools?: boolean;
+}
+
+export function liveBootFlags(options: LiveCommandOptions): LiveBootFlags {
+  const flags: LiveBootFlags = {};
+  if (options.role !== undefined) flags.role = options.role;
+  if (options.noSkills === true) flags.noSkills = true;
+  const skillsList = options.skills ?? [];
+  if (skillsList.length > 0) flags.skillsList = [...skillsList];
+  if (options.dangerouslySkipApprovals === true) {
+    flags.dangerouslySkipApprovals = true;
+  }
+  if (options.tools !== undefined && options.tools.length > 0) {
+    flags.tools = [...options.tools];
+  }
+  if (options.noTools === true) flags.noTools = true;
+  return flags;
+}
+
+function definedOnly<T extends object>(
+  table: T,
+): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  const out: { [K in keyof T]?: Exclude<T[K], undefined> } = {};
+  for (const key of Object.keys(table) as Array<keyof T>) {
+    const value = table[key];
+    if (value !== undefined) out[key] = value as Exclude<T[keyof T], undefined>;
+  }
+  return out;
+}
+
+/**
+ * The boot options of one session: the front end's options whole, so a config
+ * projection can never be dropped on the way, plus the parsed flags and the
+ * approval seat.
+ */
+export function liveBootOptions<T extends LiveSessionOptions>(
+  options: { [K in keyof T]?: T[K] | undefined },
+  flags: LiveBootFlags | undefined,
+  answer: LiveSessionOptions['answer'],
+): { [K in keyof T]?: Exclude<T[K], undefined> } & LiveSessionOptions {
+  return {
+    ...definedOnly(options),
+    ...(answer === undefined ? {} : { answer }),
+    ...(flags?.role === undefined ? {} : { role: flags.role }),
+    ...(flags?.noSkills === undefined ? {} : { noSkills: flags.noSkills }),
+    ...(flags?.skillsList === undefined || flags.skillsList.length === 0
+      ? {}
+      : { skillsList: flags.skillsList }),
+    ...(flags?.dangerouslySkipApprovals === true
+      ? { dangerouslySkipApprovals: true }
+      : {}),
+    ...(flags?.tools === undefined || flags.tools.length === 0
+      ? {}
+      : { toolSelection: flags.tools }),
+    ...(flags?.noTools === true ? { noTools: true } : {}),
+    ...(flags?.onSlowStart === undefined
+      ? {}
+      : { onSlowStart: flags.onSlowStart }),
+  } as { [K in keyof T]?: Exclude<T[K], undefined> } & LiveSessionOptions;
 }

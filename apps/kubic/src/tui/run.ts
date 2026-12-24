@@ -45,6 +45,7 @@ import {
 import type { Terminal } from '@kubic/tui/tui-boundary';
 import { loadHighlighter } from '@kubic/tui/ui/highlight';
 import { ToolSelectionError } from '../session/live.js';
+import { type LiveBootFlags, liveBootFlags } from '../session/live-options.js';
 import type { LiveSession } from '../session/live-types.js';
 import { openSpendWatch } from '../session/spend.js';
 import { createLoopApp, TuiChrome } from './chrome.js';
@@ -59,7 +60,7 @@ import { contextMeter } from './context-meter.js';
 import { laneEntryFor } from './entries.js';
 import { TuiInput } from './input.js';
 import { TuiLifecycle } from './lifecycle.js';
-import type { TuiBootFlags, TuiCommandOptions, TuiRunDeps } from './options.js';
+import type { TuiCommandOptions, TuiRunDeps } from './options.js';
 import { tildePath } from './paths.js';
 import { submitPrompt } from './submit.js';
 import { buildTurn } from './turns.js';
@@ -85,7 +86,7 @@ export async function runTuiCommand(
     );
     return { exitCode: EXIT_USAGE };
   }
-  const flags = bootFlags(options);
+  const flags = liveBootFlags(options);
   // The theme and the keybindings are read through the exec file bridge,
   // the same seam `/image` uses.
   const files = createNodeFileBridge(process.cwd());
@@ -117,23 +118,6 @@ export async function runTuiCommand(
   });
   ctx.spend = await openSpendWatch(deps.spend?.caps, deps.spend?.sessionsRoot);
   return runLoop(ctx, options);
-}
-
-// The `kubic tui` parity flags the boot receives.
-function bootFlags(options: TuiCommandOptions): TuiBootFlags {
-  const flags: TuiBootFlags = {};
-  if (options.role !== undefined) flags.role = options.role;
-  if (options.noSkills === true) flags.noSkills = true;
-  const skillsList = options.skills ?? [];
-  if (skillsList.length > 0) flags.skillsList = [...skillsList];
-  if (options.dangerouslySkipApprovals === true) {
-    flags.dangerouslySkipApprovals = true;
-  }
-  if (options.tools !== undefined && options.tools.length > 0) {
-    flags.tools = [...options.tools];
-  }
-  if (options.noTools === true) flags.noTools = true;
-  return flags;
 }
 
 // The `[ui] theme` reference and the keybinding registry, resolved and
@@ -185,7 +169,7 @@ async function bootFirstLane(
   theme: TuiTheme,
   surface: ApprovalSurface,
   sessionId: string | undefined,
-  flags: TuiBootFlags,
+  flags: LiveBootFlags,
 ): Promise<{ boot: LiveSession } | { refused: CommandResult }> {
   const report = deps.err ?? deps.out;
   try {

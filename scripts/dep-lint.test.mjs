@@ -238,6 +238,41 @@ describe('dep-lint', () => {
     );
   });
 
+  it('keeps the Agent Client Protocol in its folder', () => {
+    const sdk = `import { agent } from '@agentclientprotocol/sdk';\n`;
+    const dir = fixtureTree({
+      'apps/kubic/src/acp/agent.ts': sdk,
+      'apps/kubic/src/acp/session.ts': `import { a } from './agent.js';\n`,
+      'apps/kubic/src/runners/acp.ts': `import { run } from '../acp/command.js';\n`,
+      'apps/kubic/test/acp/session.test.ts': `${sdk}import { a } from '../../src/acp/agent.js';\n`,
+      'apps/kubic/src/tui/run.ts': `import { a } from '../acp/agent.js';\n`,
+      'apps/kubic/src/session/live.ts': `const sdk = await import('@agentclientprotocol/sdk');\n`,
+      'packages/core/src/acp.ts': sdk,
+    });
+    assert.deepEqual(
+      checkTree(dir)
+        .map((v) => [v.kind, v.file, v.to])
+        .sort(),
+      [
+        [
+          'acp',
+          join('apps', 'kubic', 'src', 'session', 'live.ts'),
+          '@agentclientprotocol/sdk',
+        ],
+        [
+          'acp',
+          join('apps', 'kubic', 'src', 'tui', 'run.ts'),
+          '../acp/agent.js',
+        ],
+        [
+          'acp',
+          join('packages', 'core', 'src', 'acp.ts'),
+          '@agentclientprotocol/sdk',
+        ],
+      ],
+    );
+  });
+
   it('allows test files and test-support modules to import test-support', () => {
     const dir = fixtureTree({
       'packages/host/src/feature.test.ts': `import { fake } from './test-support/fake.js';\n`,

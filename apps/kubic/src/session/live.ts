@@ -170,6 +170,7 @@ function liveSessionBoot(
     {
       sessionsRoot: options.sessionsRoot,
       env: options.env,
+      modelsCwd: options.modelsCwd,
       classes: options.classes,
       policySource: options.policySource,
       approvals: options.approvals,
@@ -289,6 +290,7 @@ async function describeBoot(
     contextLimits: contextLimitsOf(models, running.provider, running.id),
     responseState: () => responseState(models),
     journal: boot.journal as FileJournalStore,
+    liveSecrets: () => boot.liveSecrets(),
     keySourceOf: (provider: string) =>
       boot.assembled?.providers.get(provider)?.authSource,
     ...sessionReaders(store, boot.root, env.cwd, id, context),

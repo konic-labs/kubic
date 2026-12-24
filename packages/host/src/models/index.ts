@@ -28,6 +28,10 @@ export {
   formatContext,
   /** @internal */ renderModelsCatalog,
 } from './models-render.js';
-export { providerKeyHints } from './provider-key-hints.js';
+export {
+  type MissingCredentials,
+  missingCredentials,
+  providerKeyHints,
+} from './provider-key-hints.js';
 export { type RefreshedList, refreshModelLists } from './refresh-lists.js';
 export { regionRefusal } from './regions.js';

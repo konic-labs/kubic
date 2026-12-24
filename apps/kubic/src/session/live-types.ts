@@ -23,6 +23,7 @@ import type {
   SessionFullAccessGrant,
 } from '@kubic/host/approvals';
 import type { RoleModelEntry } from '@kubic/host/config';
+import type { MissingCredentials } from '@kubic/host/models';
 import type { DebugSink, TurnSpansSink } from '@kubic/host/run';
 import type { SessionSummary } from '@kubic/host/sessions';
 import type { StatusUsageRow } from '@kubic/tui/status-bar';
@@ -177,11 +178,10 @@ export interface LiveLane {
    */
   listModels?: (context: Context) => Promise<readonly ModelChoice[]>;
   /**
-   * Why the live model's provider cannot answer, and what to do about it
-   * (`anthropic has no key: …`); undefined when it can, or when the boot
-   * cannot say.
+   * What the live model's provider lacks to answer; undefined when it lacks
+   * nothing, or when the boot cannot say.
    */
-  keyless?: (context: Context) => Promise<string | undefined>;
+  missing?: (context: Context) => Promise<MissingCredentials | undefined>;
   /** Every provider, usable or not, for the picker's headers. */
   listProviders?: (context: Context) => Promise<readonly ProviderChoice[]>;
   // Trajectory per settled turn: the prod boot persists

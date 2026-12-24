@@ -98,4 +98,28 @@ describe('without the key of the configured model', () => {
     }
     expect((await editor.list()).sessions).toEqual([]);
   });
+
+  it('a cloud account is asked for its variables, where the editor keeps them', async () => {
+    pin('amazon-bedrock', 'anthropic.claude-sonnet-4-5-20250929-v1:0');
+    const where = "go in `env`, in the editor's settings";
+    start({ capabilities: TERMINAL });
+    // The setup could not give it what it needs, so it is not offered.
+    const nothing = await errorOf(editor.open(folder('cloud')));
+    expect(nothing.code).toBe(-31000);
+    expect(nothing.message).toContain(
+      'amazon-bedrock has no credentials: set AWS_PROFILE and AWS_REGION',
+    );
+    expect(nothing.message).toContain(where);
+
+    vi.stubEnv('AWS_PROFILE', 'work');
+    const half = await errorOf(editor.open(folder('cloud')));
+    expect(half.message).toContain('no AWS region: set AWS_REGION');
+    expect(half.message).toContain(where);
+
+    vi.stubEnv('GROQ_API_KEY', 'not-a-real-key');
+    const id = await editor.open(folder('cloud'));
+    const refused = await errorOf(editor.prompt(id, 'hi'));
+    expect(refused.message).toContain(where);
+    expect(refused.message).toContain('Or pick another model');
+  });
 });

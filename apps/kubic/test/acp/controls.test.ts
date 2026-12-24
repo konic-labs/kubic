@@ -169,6 +169,33 @@ describe('the menus', () => {
     expect(editor.menu(id, 'model').value).toBe('faux/big');
   });
 
+  it('are kept too where the config or a flag names a model', async () => {
+    const model = { provider: 'faux', id: 'small' };
+    for (const [cwd, flags] of [
+      [
+        project('[model]\nprovider = "faux"\nid = "small"\nthinking = "off"\n'),
+        {},
+      ],
+      [folder('flag'), { model, thinking: 'off' }],
+    ] as const) {
+      start({ steps: ['ok'], flags });
+      const id = await editor.open(cwd);
+      expect(editor.menu(id, 'model').value).toBe('faux/small');
+      await editor.pick(id, 'model', 'faux/big');
+      await editor.pick(id, 'thinking', 'high');
+      await editor.prompt(id, 'hi');
+      await editor.close();
+      start({ flags, sessionsRoot: editor.sessionsRoot, steps: ['yes'] });
+      await editor.resume(id, cwd);
+      expect(editor.menu(id, 'model').value).toBe('faux/big');
+      expect(editor.menu(id, 'thinking').value).toBe('high');
+      // The menu says it, so the chat does not.
+      await editor.prompt(id, 'again');
+      expect(editor.text(id)).not.toContain('model:');
+      await editor.close();
+    }
+  });
+
   it('refuse a value they do not have and keep the one they had', async () => {
     start();
     const id = await editor.open(folder('refuse'));

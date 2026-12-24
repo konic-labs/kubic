@@ -11,7 +11,11 @@ import {
 } from '@kubic/core/cli/exit-codes';
 import type { Keychain } from '@kubic/exec/keychain';
 import { type CliIo, diagnosticsOf } from '../cli/index.js';
-import { readKeychainIndex, writeKeychainIndex } from './keychain-keys.js';
+import {
+  readKeychainIndex,
+  storeKeychainKey,
+  writeKeychainIndex,
+} from './keychain-keys.js';
 
 export interface KeysCommandOptions {
   readonly action: 'set' | 'list' | 'remove';
@@ -100,12 +104,11 @@ export async function runKeysCommand(
     return { exitCode: EXIT_USAGE };
   }
   try {
-    deps.keychain.set(variable, key);
+    storeKeychainKey(deps.home, deps.keychain, variable, key);
   } catch (error) {
     log.error(error instanceof Error ? error.message : String(error));
     return { exitCode: EXIT_FAILED };
   }
-  writeKeychainIndex(deps.home, [...stored, variable]);
   deps.out(
     `stored ${variable} in ${deps.keychain.name}: Kubic uses it whenever ${variable} is not set`,
   );

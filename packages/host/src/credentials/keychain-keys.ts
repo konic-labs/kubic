@@ -50,6 +50,17 @@ export function writeKeychainIndex(
   );
 }
 
+/** Keeps a key under its variable name; throws the keychain's reason. */
+export function storeKeychainKey(
+  home: string,
+  keychain: Pick<Keychain, 'set'>,
+  variable: string,
+  key: string,
+): void {
+  keychain.set(variable, key);
+  writeKeychainIndex(home, [...readKeychainIndex(home), variable]);
+}
+
 /**
  * The stored keys whose variables `env` leaves unset, by variable name;
  * nothing when no key was stored or the keychain cannot be used.

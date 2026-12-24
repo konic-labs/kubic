@@ -4,15 +4,26 @@
 import type {
   AgentApp,
   AgentContext,
+  AuthMethod,
   ClientCapabilities,
   SessionConfigOption,
 } from '@agentclientprotocol/sdk';
-import { AcpRefusal } from './refusal.js';
+import { AcpRefusal, NoKeyRefusal } from './refusal.js';
 import type { AcpClient, AcpSession } from './session.js';
 import type { AcpSessions } from './sessions.js';
 
 /** The SDK, loaded by the command so that no other command pays for it. */
 export type AcpSdk = typeof import('@agentclientprotocol/sdk');
+
+// The editor runs its own `kubic acp` command with these arguments added, in a
+// terminal, and connects again when it exits with 0.
+const SETUP: AuthMethod = {
+  type: 'terminal',
+  id: 'setup',
+  name: 'Set up Kubic',
+  description: 'Give a provider key and choose the default model',
+  args: ['--setup'],
+};
 
 export function createAcpAgent(
   sdk: AcpSdk,
@@ -21,6 +32,7 @@ export function createAcpAgent(
 ): AgentApp {
   const { methods } = sdk;
   let capabilities: ClientCapabilities = {};
+  const offersSetup = () => capabilities.auth?.terminal === true;
   const clientOf = (context: AgentContext): AcpClient => ({
     notices: (capabilities.session?.notices ?? null) !== null,
     update: (sessionId, update) => {
@@ -41,7 +53,11 @@ export function createAcpAgent(
       return await work();
     } catch (error) {
       if (!(error instanceof AcpRefusal)) throw error;
-      throw new sdk.RequestError(error.code, error.message, error.data);
+      const code =
+        error instanceof NoKeyRefusal
+          ? error.codeFor(offersSetup())
+          : error.code;
+      throw new sdk.RequestError(code, error.message, error.data);
     }
   };
   // What every way of opening a session answers. The commands and the usage
@@ -65,7 +81,7 @@ export function createAcpAgent(
           promptCapabilities: { image: true, embeddedContext: true },
           sessionCapabilities: { list: {}, resume: {}, close: {} },
         },
-        authMethods: [],
+        authMethods: offersSetup() ? [SETUP] : [],
       };
     })
     .onRequest(methods.agent.session.new, ({ params, client }) =>

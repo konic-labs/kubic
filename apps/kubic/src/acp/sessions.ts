@@ -22,9 +22,10 @@ import {
 } from '@kubic/host/sessions';
 import type { ApprovalSeat, LiveSession } from '../session/live-types.js';
 import {
-  type AcpRefusal,
+  AcpRefusal,
   failure,
   invalidParams,
+  NoKeyRefusal,
   unknownSession,
 } from './refusal.js';
 import { type AcpClient, AcpSession } from './session.js';
@@ -47,9 +48,6 @@ export interface AcpSessionsDeps {
   readonly stored: Pick<StoredSessions, 'page' | 'folderOf'>;
   readonly log: (line: string) => void;
 }
-
-const NO_KEY =
-  'no model provider has a key. Run `kubic setup` in a terminal, then start a new thread';
 
 // The largest file a card shows whole.
 const FILE_MAX_BYTES = 400_000;
@@ -228,13 +226,12 @@ export class AcpSessions {
       readFile: (path) => readWhole(folder.files, path),
       log: this.deps.log,
     });
-    if (stored !== undefined) {
-      try {
-        await session.takeUp(stored.replay);
-      } catch (error) {
-        await session.close(0);
-        throw this.refusalOf(error);
-      }
+    try {
+      if (await session.stuck()) throw new NoKeyRefusal();
+      if (stored !== undefined) await session.takeUp(stored.replay);
+    } catch (error) {
+      await session.close(0);
+      throw this.refusalOf(error);
     }
     this.open.set(session.id, session);
     // The editor left while the session was opening.
@@ -258,7 +255,8 @@ export class AcpSessions {
 
   // A folder or a boot that is refused, as the error the editor shows.
   private refusalOf(error: unknown): AcpRefusal {
-    if (error instanceof NoModelAvailableError) return failure(NO_KEY);
+    if (error instanceof AcpRefusal) return error;
+    if (error instanceof NoModelAvailableError) return new NoKeyRefusal();
     const reason = error instanceof Error ? error.message : String(error);
     if (error instanceof SessionLockError) {
       this.deps.log(`warning: ${reason}`);

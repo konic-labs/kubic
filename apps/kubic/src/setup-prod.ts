@@ -10,23 +10,32 @@ import { getSupportedThinkingLevels } from '@kubic/agent/pi-boundary';
 import {
   type CommandResult,
   EXIT_CANCELLED,
+  EXIT_OK,
   EXIT_PROVIDER,
 } from '@kubic/core/cli/exit-codes';
 import { createLineLogger } from '@kubic/core/cli/logger';
 import {
   promptConfirm,
   promptFrame,
+  promptSecret,
   promptSelect,
 } from '@kubic/core/cli/prompt';
 import type { CliTheme } from '@kubic/core/cli/theme';
 import { createNodeFileBridge } from '@kubic/exec/file-bridge';
+import { osKeychain } from '@kubic/exec/keychain';
 import {
   runSetupCommand,
   type SetupDeps,
+  type SetupKeys,
   type SetupProviderChoice,
   type SetupUi,
 } from '@kubic/host/config';
-import { assembleModels } from '@kubic/host/models';
+import { storeKeychainKey } from '@kubic/host/credentials';
+import {
+  type AssembledModels,
+  assembleModels,
+  providerKeyHints,
+} from '@kubic/host/models';
 import type { CliConfigResult } from './config/load.js';
 import {
   projectModelsDeps,
@@ -76,6 +85,8 @@ function clackUi(): () => Promise<SetupUi> {
           nonInteractive: initial,
           initial,
         }),
+      secret: (message) =>
+        promptSecret({ message, interactive: true, nonInteractive: null }),
     };
   };
 }
@@ -114,27 +125,13 @@ function implicitPick(
   }
 }
 
-export async function prodSetupDeps(
-  options: ProdSetupOptions,
-): Promise<SetupDeps> {
-  const env = options.env ?? process.env;
-  const cwd = options.cwd ?? process.cwd();
-  const home = options.cliConfig?.trust.home ?? options.home ?? homedir();
-  const assembled = await assembleModels(cwd, env, {
-    home,
-    ...(options.cliConfig === undefined
-      ? {}
-      : {
-          projectTrust: projectTrustFor(options.cliConfig),
-          ...projectModelsDeps(options.cliConfig),
-        }),
-  });
-  // The usable providers in the order the implicit pick tries them, each
-  // with its curated default preselected.
+// The usable providers in the order the implicit pick tries them, each with
+// its curated default preselected.
+function choicesOf(assembled: AssembledModels): SetupProviderChoice[] {
   const offered = assembled.fallbackProviders.filter(
     (id) => assembled.providers.get(id)?.origin !== 'testing',
   );
-  const providers: SetupProviderChoice[] = offered.map((id) => {
+  return offered.map((id) => {
     const info = assembled.providers.get(id);
     const suggested = defaultModelOf(assembled.models, id)?.id;
     return {
@@ -148,12 +145,76 @@ export async function prodSetupDeps(
       ...(suggested === undefined ? {} : { suggested }),
     };
   });
+}
+
+// The keychain, and the providers a typed key would make usable: the
+// assembly itself says so, asked with every key variable set. A provider that
+// needs more than its key (a resource, a region) is left out by it.
+function setupKeys(
+  home: string,
+  env: Env,
+  assembled: AssembledModels,
+  assembleWith: (env: Env) => Promise<AssembledModels>,
+): SetupKeys {
+  const keychain = osKeychain();
+  const unavailable = keychain.unavailable();
+  return {
+    place: keychain.name,
+    ...(unavailable === undefined ? {} : { unavailable }),
+    providers: async () => {
+      const hints = await providerKeyHints(
+        [...assembled.providers]
+          .filter(([, { origin }]) => origin === 'built-in')
+          .map(([id]) => id),
+      );
+      const variables = [...hints].filter(([, name]) =>
+        name.endsWith('_API_KEY'),
+      );
+      const claimed = Object.fromEntries(
+        variables.map(([, name]) => [name, 'asked']),
+      );
+      const own = new Map(variables);
+      return choicesOf(await assembleWith({ ...env, ...claimed })).flatMap(
+        (choice) => {
+          const auth = own.get(choice.id);
+          return auth === undefined ? [] : [{ ...choice, auth }];
+        },
+      );
+    },
+    store: (variable, key) => storeKeychainKey(home, keychain, variable, key),
+  };
+}
+
+export async function prodSetupDeps(
+  options: ProdSetupOptions,
+): Promise<SetupDeps> {
+  const env = options.env ?? process.env;
+  const cwd = options.cwd ?? process.cwd();
+  const home = options.cliConfig?.trust.home ?? options.home ?? homedir();
+  const { cliConfig } = options;
+  const assembleWith = (from: Env): Promise<AssembledModels> =>
+    assembleModels(cwd, from, {
+      home,
+      ...(cliConfig === undefined
+        ? {}
+        : {
+            projectTrust: projectTrustFor(cliConfig),
+            ...projectModelsDeps(cliConfig),
+          }),
+    });
+  const assembled = await assembleWith(env);
+  const providers = choicesOf(assembled);
   const pin =
     options.cliConfig === undefined
       ? undefined
       : runtimeModelPin(options.cliConfig);
   // With no pin, setup preselects the model a run would take now.
-  const current = pin ?? implicitPick(assembled.models, offered);
+  const current =
+    pin ??
+    implicitPick(
+      assembled.models,
+      providers.map((choice) => choice.id),
+    );
   const frozen =
     options.cliConfig !== undefined && runtimeModelFrozen(options.cliConfig);
   const configPath = globalConfigPath(home);
@@ -163,6 +224,7 @@ export async function prodSetupDeps(
     interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
     ui: clackUi(),
     providers,
+    keys: setupKeys(home, env, assembled, assembleWith),
     ...(current === undefined
       ? {}
       : { current: `${current.provider}/${current.id}` }),
@@ -187,7 +249,7 @@ const SKIPPED_NOTE =
 
 /**
  * The first-run setup of a bare `kubic` on a terminal. Returns an exit code
- * to stop with (no provider has a key), or undefined to open the TUI —
+ * to stop with (no provider has a key still), or undefined to open the TUI —
  * after a saved setup, or after a cancelled one (which leaves a comment-only
  * config so the question is not asked on every launch).
  */
@@ -200,7 +262,8 @@ export async function prodFirstRunSetup(
   const deps = await prodSetupDeps({ ...options, env, home });
   if (!deps.interactive) return undefined;
   const result = await runSetupCommand({}, deps);
-  if (result.exitCode === EXIT_PROVIDER) return result;
+  const keyless = deps.providers.length === 0 && result.exitCode !== EXIT_OK;
+  if (result.exitCode === EXIT_PROVIDER || keyless) return result;
   if (
     result.exitCode === EXIT_CANCELLED &&
     !createNodeFileBridge('/').exists(deps.configPath)

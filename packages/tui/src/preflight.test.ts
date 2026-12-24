@@ -163,6 +163,7 @@ describe('no key', () => {
       '  PREFLIGHT',
       '  ✕ provider     no model provider has a key',
       '                 set one, then start kubic again:',
+      '                 kubic setup                    asks for one and keeps it in your keychain',
       '                 export ANTHROPIC_API_KEY=…     anthropic',
       '                 export OPENAI_API_KEY=…        openai',
       '                 export OPENROUTER_API_KEY=…    many models through one key',

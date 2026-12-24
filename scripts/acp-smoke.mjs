@@ -12,6 +12,8 @@
 //   - SIGTERM in the middle of a command ends it too, with exit 143;
 //   - started inside a project whose config is refused, or not trusted yet, it
 //     says nothing about it on stdout and opens another project all the same;
+//   - without a provider key the editor is offered the setup, and the setup
+//     refuses to run without a terminal;
 //   - the bundle loads the protocol SDK only for this command.
 //
 // The protocol itself is tested in apps/kubic/test/acp/, in process.
@@ -47,7 +49,7 @@ function bounded(work, what) {
 
 // The editor's end of one agent process.
 class Editor {
-  constructor(root, { cwd, home, launch }) {
+  constructor(root, { cwd, home, launch, args = [], keyless = false }) {
     this.updates = [];
     // Updates for a session the editor was not told about yet.
     this.early = [];
@@ -58,14 +60,14 @@ class Editor {
     this.nextId = 0;
     this.child = spawn(
       process.execPath,
-      [join(root, 'bin', 'kubic.js'), 'acp'],
+      [join(root, 'bin', 'kubic.js'), 'acp', ...args],
       {
         cwd: launch,
         env: {
           PATH: process.env.PATH ?? '',
           HOME: home,
           TMPDIR: process.env.TMPDIR ?? '',
-          KUBIC_PROVIDER: 'faux',
+          ...(keyless ? {} : { KUBIC_PROVIDER: 'faux' }),
         },
         stdio: ['pipe', 'pipe', 'pipe'],
       },
@@ -137,15 +139,26 @@ class Editor {
     this.send({ id, method, params });
     return bounded(answer, method).then((message) => {
       if (message.error === undefined) return message.result;
-      throw new Error(`${method}: ${JSON.stringify(message.error)}`);
+      throw Object.assign(
+        new Error(`${method}: ${JSON.stringify(message.error)}`),
+        { code: message.error.code },
+      );
+    });
+  }
+
+  initialize(clientCapabilities = {}) {
+    return this.request('initialize', {
+      protocolVersion: 1,
+      clientCapabilities,
     });
   }
 
   async open() {
-    await this.request('initialize', {
-      protocolVersion: 1,
-      clientCapabilities: {},
-    });
+    await this.initialize();
+    return this.newSession();
+  }
+
+  newSession() {
     return this.request('session/new', {
       cwd: this.project,
       mcpServers: [],
@@ -241,17 +254,41 @@ const startedIn = (config) => ({
   },
 });
 
+async function withoutAKey(editor, problems) {
+  const { authMethods } = await editor.initialize({ auth: { terminal: true } });
+  const [{ type, args } = {}] = authMethods;
+  if (type !== 'terminal' || args?.join() !== '--setup') {
+    problems.push(`the ways to sign in were ${JSON.stringify(authMethods)}`);
+  }
+  const refused = await editor.newSession().catch((error) => error);
+  if (refused.code !== -32_000) {
+    problems.push(`a session without a key: ${refused.message ?? 'opened'}`);
+  }
+  editor.child.stdin.end();
+  return 0;
+}
+
+async function setupWithoutATerminal(editor, problems) {
+  await editor.exited;
+  if (!editor.stderr.includes('kubic setup is interactive')) {
+    problems.push('the setup did not say that it needs a terminal');
+  }
+  return 2;
+}
+
 const PROBES = [
   ['a whole turn', aWholeTurn],
   ['a broken project', startedIn('[policy]\nbogus_key = 1\n')],
   ['an untrusted project', startedIn('[model]\nprovider = "faux"\n')],
+  ['no key', { drive: withoutAKey, keyless: true }],
+  ['the setup', { drive: setupWithoutATerminal, args: ['--setup'] }],
   ['a lost editor', whileRunning(0, (child) => child.stdin.end())],
   ['SIGTERM', whileRunning(143, (child) => child.kill('SIGTERM'))],
 ];
 
 async function probe(root, scratch, index) {
   const [name, probed] = PROBES[index];
-  const { drive, config } =
+  const { drive, config, ...start } =
     typeof probed === 'function' ? { drive: probed } : probed;
   const cwd = join(scratch, `project-${index}`);
   const home = join(scratch, `home-${index}`);
@@ -265,7 +302,7 @@ async function probe(root, scratch, index) {
     writeFileSync(join(launch, '.kubic', 'config.toml'), config);
   }
   const problems = [];
-  const editor = new Editor(root, { cwd, home, launch });
+  const editor = new Editor(root, { cwd, home, launch, ...start });
   try {
     const want = await drive(editor, problems);
     const left = Date.now();

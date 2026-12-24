@@ -102,7 +102,7 @@ export type BootRefusal =
   // skill invocation.
   | { kind: 'failed'; message: string; cause?: unknown }
   // No usable model: a refused selection or provider override (exit 6).
-  | { kind: 'provider'; message: string };
+  | { kind: 'provider'; message: string; cause?: Error };
 
 // The configuration projections a boot consumes — the same for both front
 // ends, since both read the one config load.
@@ -123,6 +123,7 @@ export interface SessionBootConfig {
   modelsCwd?: string;
   // The runtime model pin (cli `--model` > `KUBIC_MODEL` > `[model]`).
   model?: ModelSelection;
+  keepsModel?: boolean;
   streamTuning?: StreamTuningTables;
   thinking?: RuntimeThinking;
   compaction?: LaneCompactionOptions;

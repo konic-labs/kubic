@@ -49,6 +49,7 @@ export { CONFIG_SECTIONS } from './schema.js';
 export type {
   SetupCommandOptions,
   SetupDeps,
+  SetupKeys,
   SetupProviderChoice,
   SetupUi,
 } from './setup-cli.js';

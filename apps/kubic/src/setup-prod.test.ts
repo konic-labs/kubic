@@ -2,8 +2,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createCliTheme } from '@kubic/core/cli/theme';
 import { afterEach, describe, expect, it } from 'vitest';
-import { globalConfigPath, needsFirstRunSetup } from './setup-prod.js';
+import {
+  globalConfigPath,
+  needsFirstRunSetup,
+  prodSetupDeps,
+} from './setup-prod.js';
 
 describe('needsFirstRunSetup', () => {
   const made: string[] = [];
@@ -31,5 +36,38 @@ describe('needsFirstRunSetup', () => {
     expect(needsFirstRunSetup({ KUBIC_SKIP_SETUP: '1' }, home(false))).toBe(
       false,
     );
+  });
+});
+
+describe('the providers a typed key is enough for', () => {
+  it('are the ones it makes usable, by the variable it is kept under', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'setup-keys-'));
+    try {
+      const deps = await prodSetupDeps({
+        out: () => {},
+        err: () => {},
+        errTheme: createCliTheme('none'),
+        env: {},
+        cwd: home,
+        home,
+      });
+      expect(deps.providers).toEqual([]);
+      const offered = new Map(
+        (await deps.keys.providers()).map((choice) => [choice.id, choice]),
+      );
+      expect([...offered.keys()].slice(0, 4)).toEqual([
+        'anthropic',
+        'openai',
+        'google',
+        'openrouter',
+      ]);
+      expect(offered.get('google')?.auth).toBe('GEMINI_API_KEY');
+      expect(offered.get('openai')?.models.length).toBeGreaterThan(0);
+      // A resource or an account is needed too.
+      expect(offered.has('azure')).toBe(false);
+      expect(offered.has('amazon-bedrock')).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

@@ -136,7 +136,11 @@ describe('the boot options of an editor session', () => {
     const cwd = project('options', config, true);
     const loaded = loadCliConfig({ cwd });
     expect(loaded.error).toBeUndefined();
-    return { cwd, options: acpBootOptions(loaded, flags, cwd, undefined) };
+    return {
+      cwd,
+      loaded,
+      options: acpBootOptions(loaded, flags, cwd, undefined),
+    };
   };
 
   it('wait ten minutes for an answer unless the config says otherwise', () => {
@@ -158,5 +162,23 @@ describe('the boot options of an editor session', () => {
       roles: { cwd },
       role: 'reviewer',
     });
+  });
+
+  it('leave a stored session its model, but not where one is fixed', () => {
+    editor = new Editor();
+    const { cwd, loaded } = optionsFor(
+      '[model]\nprovider = "faux"\nid = "small"\n',
+    );
+    const { runtime } = loaded;
+    if (runtime === undefined) throw new Error('the config was refused');
+    const fixed = {
+      ...loaded,
+      runtime: { ...runtime, modelSource: 'enterprise' as const },
+    };
+    const kept = (config: typeof loaded, sessionId?: string) =>
+      acpBootOptions(config, {}, cwd, undefined, sessionId).keepsModel === true;
+    expect(kept(loaded)).toBe(false);
+    expect(kept(loaded, 'stored')).toBe(true);
+    expect(kept(fixed, 'stored')).toBe(false);
   });
 });

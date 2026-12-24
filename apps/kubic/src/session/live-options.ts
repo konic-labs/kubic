@@ -61,6 +61,8 @@ export interface LiveSessionOptions {
   // destructive/network/confine guards + the approval ask); tests inject a
   // variant. `kubic tui` drives the same lane, so it takes the same policy.
   policy?: InstalledPolicy;
+  // A reopened session goes on with its own model, whatever `model` names.
+  keepsModel?: boolean;
   // Model registry injection: the same seam `runHeadlessPrompt`
   // takes as `models`, so the reconciliation tests can boot the REAL path
   // hermetically with faux models. Absent means the assembled prod catalog.

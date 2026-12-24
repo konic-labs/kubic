@@ -175,6 +175,13 @@ export class AcpSession {
     return options;
   }
 
+  /** Whether no model can answer: its own has no key, and no other one has. */
+  async stuck(): Promise<boolean> {
+    const { lane } = this;
+    if ((await lane.keyless?.(lane.context)) === undefined) return false;
+    return ((await lane.listModels?.(lane.context)) ?? []).length === 0;
+  }
+
   /** What the editor can show of a session it has just opened. */
   introduce(): void {
     if (this.closing !== undefined) return;
@@ -303,6 +310,7 @@ export class AcpSession {
   ): Promise<{ readonly turn: Promise<SettledTurn> }> {
     // Cancelled before it began: nothing of it reaches the session.
     if (prompt.cancelled) return { turn: CANCELLED };
+    await this.checkKey();
     const command = commandOf(request.text);
     if (command?.kind === 'compact') {
       return { turn: this.compact(command.focus) };
@@ -349,6 +357,14 @@ export class AcpSession {
     } finally {
       this.compaction = undefined;
     }
+  }
+
+  private async checkKey(): Promise<void> {
+    const reason = await this.lane.keyless?.(this.lane.context);
+    if (reason === undefined) return;
+    throw failure(
+      `${reason}, then open the session again. Or pick another model`,
+    );
   }
 
   private async checkImages(): Promise<void> {

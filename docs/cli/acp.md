@@ -9,19 +9,62 @@ answers, tool calls, changes and approval questions show up there. The agent is
 the same one as in `kubic tui`: same models, tools, approvals, journal and
 sessions, and no isolation.
 
-```sh
-kubic acp
-kubic acp --model anthropic/claude-sonnet-4-5
-```
+## Set it up in Zed
+
+1. Install Kubic and give it a model once, in a terminal:
+
+   ```sh
+   npm install -g kubic
+   kubic setup
+   ```
+
+2. In Zed, open the Agent Settings, go to **External Agents**, click `Add Agent`
+   and choose `Add Custom Agent`. Zed opens your settings file. Make the entry
+   this one:
+
+   ```json
+   {
+     "agent_servers": {
+       "Kubic": {
+         "type": "custom",
+         "command": "kubic",
+         "args": ["acp"],
+         "env": {}
+       }
+     }
+   }
+   ```
+
+3. Open the agent panel and start a new Kubic thread.
+
+If Zed does not find `kubic`, give its full path as `command`; `which kubic`
+prints it. Any other editor that speaks the protocol works the same way: its
+agent command is `kubic acp`.
+
+**Keys.** An editor started from the dock or a menu may not have the variables
+your shell exports. A key that `kubic setup` or
+[`kubic keys set`](models.md#kubic-keys-setlistremove) put in the system
+keychain works either way. Without the keychain, add the variable to `env` in
+the settings above.
+
+**No key yet.** An editor that can open a terminal for its agent offers `Set up
+Kubic`: it runs `kubic acp --setup`, which is [`kubic setup`](models.md#kubic-setup),
+and connects again. Any other editor shows what to run. A key you add is used by
+the next session you open.
+
+## Flags
+
+Put these after `acp` in the editor's `args`:
 
 | Flag | What it does |
 | --- | --- |
-| `--model <provider/id>` | The model of every session it opens |
-| `--thinking <level>` | The thinking level of every session it opens |
+| `--model <provider/id>` | The model of every new session |
+| `--thinking <level>` | The thinking level of every new session |
 | `--role <name>` | Run the sessions as this role |
 | `--skill <path>`, `--no-skills` | Load a skill folder or file; load no skills at all |
 | `--tools <names>`, `--no-tools` | Only these tools; no tools |
 | `--dangerously-skip-approvals` | Run without approval questions |
+| `--setup` | Run `kubic setup` in this terminal and exit, for the editor's sign-in |
 
 ## Projects
 
@@ -35,10 +78,10 @@ is refused, the editor shows the reason (for an untrusted project: run
 
 The editor shows a menu for the model and one for the thinking level. A new
 session starts with the ones in its project's config, or with the flags above.
-What you pick stays with the session, also when you open it again. A pick during
-an answer counts from the model's next request. The model menu lists the models
-whose provider has a key, without those your policy, role or escalation ladder
-rules out.
+What you pick stays with the session, also when you open it again; only a model
+your organization or a role fixes comes back. A pick during an answer counts
+from the model's next request. The model menu lists the models whose provider
+has a key, without those your policy, role or escalation ladder rules out.
 
 ## Commands
 

@@ -241,9 +241,10 @@ export function reconcileStoredModel(
   }
   return {
     model,
-    notice: differs
-      ? `model: session keeps its own model '${storedId}' (selected default '${selectedId}' not applied; pin a model to switch)`
-      : undefined,
+    notice:
+      differs && options.modelPolicy !== 'own'
+        ? `model: session keeps its own model '${storedId}' (selected default '${selectedId}' not applied; pin a model to switch)`
+        : undefined,
   };
 }
 

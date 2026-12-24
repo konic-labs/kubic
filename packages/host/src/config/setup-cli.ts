@@ -105,6 +105,15 @@ const NO_KEY_LINES = [
   '  or add a local model in ~/.kubic/models/models.json',
 ];
 
+// An editor's agent never sees what a terminal exports.
+function otherWays(fromEditor: boolean): string[] {
+  if (!fromEditor) return NO_KEY_LINES;
+  return [
+    "set one as `env` in the editor's settings for Kubic:",
+    ...NO_KEY_LINES.slice(1).map((line) => line.replace('export ', '')),
+  ];
+}
+
 function modelHint(model: SetupModelChoice): string {
   const thinks = model.thinking.some((level) => level !== 'off');
   return `${formatContext(model.contextWindow)} ctx · ${thinks ? 'thinking' : 'no thinking'}`;
@@ -154,10 +163,11 @@ async function askForKey(
   deps: SetupDeps,
   ui: SetupUi,
   pinned: string | undefined,
+  fromEditor: boolean,
 ): Promise<{ provider: SetupProviderChoice; typed: TypedKey }> {
   const { keys } = deps;
   const withoutKey = (reason: string): SetupEnd => {
-    ui.cancel([reason, ...NO_KEY_LINES].join('\n'));
+    ui.cancel([reason, ...otherWays(fromEditor)].join('\n'));
     return new SetupEnd(EXIT_PROVIDER);
   };
   const none = 'no model provider has a key';
@@ -333,13 +343,14 @@ export async function runSetupCommand(
   const ui = await deps.ui();
   ui.intro('kubic setup');
   const pinned = deps.enterpriseModel;
+  const fromEditor = options.fromEditor === true;
   try {
     if (pinned !== undefined) {
       ui.step(`Model  ${pinned} — pinned by enterprise policy`);
     }
     const asked =
       deps.providers.length === 0
-        ? await askForKey(deps, ui, pinned?.split('/')[0])
+        ? await askForKey(deps, ui, pinned?.split('/')[0], fromEditor)
         : undefined;
     const model =
       pinned === undefined
@@ -351,10 +362,7 @@ export async function runSetupCommand(
         : undefined;
     await askTrust(deps, ui);
     save(deps, ui, asked?.typed, model);
-    const next =
-      options.fromEditor === true
-        ? 'go back to the editor'
-        : 'run kubic to start';
+    const next = fromEditor ? 'go back to the editor' : 'run kubic to start';
     ui.outro(
       model === undefined
         ? `${asked === undefined ? 'nothing to save' : 'done'} — ${next}`

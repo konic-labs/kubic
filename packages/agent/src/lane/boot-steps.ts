@@ -223,6 +223,18 @@ export function reconcileStoredModel(
       ? stored
       : undefined;
   const differs = storedId !== undefined && storedId !== selectedId;
+  // Nothing pins a model to a session that runs its own, so one whose model
+  // left the catalog goes on with the selection.
+  if (
+    keep !== undefined &&
+    options.modelPolicy === 'own' &&
+    options.models.getModel(keep.provider, keep.modelId) === undefined
+  ) {
+    return {
+      model: options.model,
+      notice: `model: '${storedId}' is not available any more; this session goes on with '${selectedId}'`,
+    };
+  }
   const model =
     keep === undefined
       ? options.model

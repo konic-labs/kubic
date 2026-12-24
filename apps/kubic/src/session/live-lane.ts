@@ -37,7 +37,7 @@ import {
 } from '@kubic/agent/pi-boundary';
 import type { ModelEscalationEvent } from '@kubic/agent/prompts';
 import { DEFAULT_RUN_ROLE } from '@kubic/core/run-role';
-import { providerKeyHints } from '@kubic/host/models';
+import { missingCredentials, providerKeyHints } from '@kubic/host/models';
 import { dataProtectionOf } from '@kubic/host/policy';
 import {
   AUTO_ESCALATION_TOOL_FAILURES,
@@ -263,14 +263,12 @@ export function liveLane(inputs: LiveLaneInputs): LiveLane {
     },
     listModels: (loopContext) =>
       listLaneModels(inputs, escalation, loopContext),
-    keyless: async (loopContext) => {
+    missing: async (loopContext) => {
       const { provider } = await liveModelOf(lane, loopContext);
-      const info = inputs.boot.assembled?.providers.get(provider);
-      if (info === undefined || info.usable) return undefined;
-      const gap =
-        info.unusable ??
-        `no key: store one with \`kubic keys set ${provider}\``;
-      return `${provider} has ${gap}`;
+      return missingCredentials(
+        provider,
+        inputs.boot.assembled?.providers.get(provider),
+      );
     },
     listProviders: () => listLaneProviders(inputs),
     recordTurn: (turn) => recordLiveTurn(inputs, escalation, turn),

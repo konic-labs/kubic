@@ -227,7 +227,7 @@ export class AcpSessions {
       log: this.deps.log,
     });
     try {
-      if (await session.stuck()) throw new NoKeyRefusal();
+      await session.checkModels();
       if (stored !== undefined) await session.takeUp(stored.replay);
     } catch (error) {
       await session.close(0);

@@ -29,7 +29,7 @@ import { SessionControls } from './controls.js';
 import { InOrder } from './in-order.js';
 import { permissionOptions, verdictOf } from './permission.js';
 import { type EditorPrompt, readPrompt, withAttached } from './prompt.js';
-import { failure, invalidParams } from './refusal.js';
+import { failure, invalidParams, NoKeyRefusal } from './refusal.js';
 import {
   type CallArgs,
   callFace,
@@ -74,6 +74,10 @@ interface Prompt {
 // How long a settled turn waits for the last of its own events. They follow
 // the commit the turn settled on, so this is a backstop, not a delay.
 const EVENTS_BOUND_MS = 1_000;
+
+// An editor's agent does not get what a terminal exports.
+const VARIABLES =
+  "Variables for Kubic go in `env`, in the editor's settings for this agent";
 
 const CANCELLED: Promise<SettledTurn> = Promise.resolve({
   status: 'cancelled',
@@ -175,11 +179,15 @@ export class AcpSession {
     return options;
   }
 
-  /** Whether no model can answer: its own has no key, and no other one has. */
-  async stuck(): Promise<boolean> {
+  /** Refuses a session in which no model can answer, with what to do. */
+  async checkModels(): Promise<void> {
     const { lane } = this;
-    if ((await lane.keyless?.(lane.context)) === undefined) return false;
-    return ((await lane.listModels?.(lane.context)) ?? []).length === 0;
+    const missing = await lane.missing?.(lane.context);
+    if (missing === undefined) return;
+    if (((await lane.listModels?.(lane.context)) ?? []).length > 0) return;
+    throw missing.takesKey
+      ? new NoKeyRefusal()
+      : failure(`${missing.reason}. ${VARIABLES}`);
   }
 
   /** What the editor can show of a session it has just opened. */
@@ -360,10 +368,12 @@ export class AcpSession {
   }
 
   private async checkKey(): Promise<void> {
-    const reason = await this.lane.keyless?.(this.lane.context);
-    if (reason === undefined) return;
+    const missing = await this.lane.missing?.(this.lane.context);
+    if (missing === undefined) return;
     throw failure(
-      `${reason}, then open the session again. Or pick another model`,
+      missing.takesKey
+        ? `${missing.reason}, then open the session again. Or pick another model`
+        : `${missing.reason}. ${VARIABLES}. Or pick another model`,
     );
   }
 

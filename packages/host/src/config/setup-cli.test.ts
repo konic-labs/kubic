@@ -226,6 +226,14 @@ describe('kubic setup', () => {
     expect(nowhere.ended()).toContain('secret-tool is not installed');
   });
 
+  it('an editor is told where its variables go, not to export them', async () => {
+    const r = rig(['other'], { providers: [] });
+    await runSetupCommand({ fromEditor: true }, r.deps);
+    expect(r.ended()).toContain("`env` in the editor's settings for Kubic");
+    expect(r.ended()).toContain('  AWS_PROFILE=… AWS_REGION=…');
+    expect(r.ended()).not.toContain('export ');
+  });
+
   it('a keychain that refuses the key leaves the config alone (exit 1)', async () => {
     const r = rig(['openai', 'key', 'gpt-x', 'off'], {
       providers: [],

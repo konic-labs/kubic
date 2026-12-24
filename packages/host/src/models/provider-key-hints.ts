@@ -51,3 +51,38 @@ export async function providerKeyHints(
   const any = rest.length === 0 ? new Map() : await sources(rest, () => true);
   return new Map([...conventional, ...any]);
 }
+
+// What the providers of a cloud account read instead of one key.
+const CLOUD_VARIABLES: Readonly<Record<string, string>> = {
+  'amazon-bedrock': 'AWS_PROFILE and AWS_REGION',
+  'google-vertex': 'GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION',
+  azure: 'AZURE_OPENAI_API_KEY and AZURE_OPENAI_RESOURCE_NAME',
+};
+
+export interface MissingCredentials {
+  /** The provider, what it lacks and what to do (`groq has no key: …`). */
+  readonly reason: string;
+  /** Whether a stored key is all it needs; else it is variables. */
+  readonly takesKey: boolean;
+}
+
+/** Why `provider` cannot answer; undefined when it can. */
+export function missingCredentials(
+  provider: string,
+  info: { readonly usable: boolean; readonly unusable?: string } | undefined,
+): MissingCredentials | undefined {
+  if (info === undefined || info.usable) return undefined;
+  if (info.unusable !== undefined) {
+    return { reason: `${provider} has ${info.unusable}`, takesKey: false };
+  }
+  const variables = CLOUD_VARIABLES[provider];
+  return variables === undefined
+    ? {
+        reason: `${provider} has no key: store one with \`kubic keys set ${provider}\``,
+        takesKey: true,
+      }
+    : {
+        reason: `${provider} has no credentials: set ${variables}`,
+        takesKey: false,
+      };
+}

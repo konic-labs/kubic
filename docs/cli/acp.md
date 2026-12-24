@@ -44,8 +44,12 @@ agent command is `kubic acp`.
 **Keys.** An editor started from the dock or a menu may not have the variables
 your shell exports. A key that `kubic setup` or
 [`kubic keys set`](models.md#kubic-keys-setlistremove) put in the system
-keychain works either way. Without the keychain, add the variable to `env` in
-the settings above.
+keychain works either way. Without the keychain, or with a cloud account, put the
+variables in `env` in the settings above:
+
+```json
+"env": { "AWS_PROFILE": "work", "AWS_REGION": "eu-north-1" }
+```
 
 **No key yet.** An editor that can open a terminal for its agent offers `Set up
 Kubic`: it runs `kubic acp --setup`, which is [`kubic setup`](models.md#kubic-setup),
@@ -79,7 +83,8 @@ is refused, the editor shows the reason (for an untrusted project: run
 The editor shows a menu for the model and one for the thinking level. A new
 session starts with the ones in its project's config, or with the flags above.
 What you pick stays with the session, also when you open it again; only a model
-your organization or a role fixes comes back. A pick during an answer counts
+your organization or a role fixes comes back. A session whose model is gone from
+the catalog goes on with the configured one and says so. A pick during an answer counts
 from the model's next request. The model menu lists the models whose provider
 has a key, without those your policy, role or escalation ladder rules out.
 

@@ -196,6 +196,28 @@ describe('the menus', () => {
     }
   });
 
+  it('move to the configured model when their own is gone', async () => {
+    const [small, big] = MODELS;
+    const cwd = folder('gone');
+    start({ models: [...MODELS, { id: 'retired' }], steps: ['ok'] });
+    const id = await editor.open(cwd);
+    await editor.pick(id, 'model', 'faux/retired');
+    await editor.prompt(id, 'hi');
+    await editor.close();
+    start({
+      models: [small, big].flatMap((model) => model ?? []),
+      sessionsRoot: editor.sessionsRoot,
+      steps: [signed],
+    });
+    await editor.resume(id, cwd);
+    expect(editor.menu(id, 'model').value).toBe('faux/small');
+    await editor.prompt(id, 'who?');
+    expect(editor.text(id)).toContain(
+      "'faux/retired' is not available any more; this session goes on with 'faux/small'",
+    );
+    expect(editor.text(id)).toContain('from small');
+  });
+
   it('refuse a value they do not have and keep the one they had', async () => {
     start();
     const id = await editor.open(folder('refuse'));

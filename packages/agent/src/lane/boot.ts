@@ -201,7 +201,8 @@ export interface LaneBootOptions {
   // session's own model, which then drives the prompt metadata, the reserve
   // clamp and every report. A stored model that is not registered
   // fails the boot closed with a named ModelSelectError.
-  // 'own' keeps it too, without the notice: the caller shows the model.
+  // 'own' keeps it too, without the notice (the caller shows the model), and
+  // moves to `model` when the session's own is not registered any more.
   modelPolicy?: 'selected' | 'stored' | 'own';
   // The one-line notice for either reconciliation (stderr on `run`, the
   // debug channel elsewhere). Absent means silent.

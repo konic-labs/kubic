@@ -25,6 +25,7 @@ describe('initialize', () => {
       agentInfo: { name: 'kubic', title: 'Kubic', version: '0.0.0-test' },
       agentCapabilities: {
         loadSession: true,
+        promptCapabilities: { image: true, embeddedContext: true },
         sessionCapabilities: { list: {}, resume: {}, close: {} },
       },
       authMethods: [],
@@ -74,11 +75,13 @@ describe('session/new', () => {
     ]);
     await editor.prompt(id, 'hi');
     expect(editor.text(id)).toBe('hello');
-    expect(editor.updates[1]?.update).toMatchObject({
-      sessionUpdate: 'notice',
-      severity: 'warning',
-      title: expect.stringContaining('docs'),
-    });
+    expect(editor.kind(id, 'notice')).toEqual([
+      {
+        sessionUpdate: 'notice',
+        severity: 'warning',
+        title: expect.stringContaining('docs'),
+      },
+    ]);
   });
 });
 
@@ -242,7 +245,7 @@ describe('tool calls', () => {
       ],
     });
     const call = card?.toolCallId;
-    expect(editor.log).toEqual([
+    expect(editor.conversation).toEqual([
       'session_info_update',
       `tool_call ${call} pending`,
       `tool_call_update ${call} in_progress`,

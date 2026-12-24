@@ -23,10 +23,10 @@ import { createTuiApp } from '@kubic/tui/tui-app';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalRig } from '../../../../test/fake-terminal.js';
 import { tempDir } from '../../../../test/temp-dir.js';
+import { ContextMeter } from '../../src/session/context-meter.js';
 import { bootLiveSession } from '../../src/session/live.js';
 import { contextLimitsOf } from '../../src/session/live-lane.js';
 import type { LiveLane, LiveSession } from '../../src/session/live-types.js';
-import { ContextMeter } from '../../src/tui/context-meter.js';
 import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 import { TuiTurnRunner } from '../../src/tui/turn-runner.js';
@@ -131,7 +131,7 @@ describe('the context meter', () => {
     const pending: Array<(tokens: number) => void> = [];
     const applied: number[] = [];
     const meter = new ContextMeter({
-      read: () => new Promise((resolve) => pending.push(resolve)),
+      read: () => new Promise<number>((resolve) => pending.push(resolve)),
       apply: (tokens) => applied.push(tokens),
     });
     void meter.request();

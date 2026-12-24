@@ -145,7 +145,7 @@ describe('the queue of a cancelled turn', () => {
             model: 'faux/test',
             loop,
             skillInvocation: {
-              names: ['review'],
+              skills: [{ name: 'review', description: 'Reviews' }],
               invoke: (_name: string, extra?: string) => `Skill body. ${extra}`,
             },
           }) as unknown as LiveSession,

@@ -1,8 +1,7 @@
-// `/compact` as a turn driver: Pi's manual compaction under the same
-// busy/cancel/quit-drain contract a prompt turn has.
+// `/compact` run like a turn: Pi's manual compaction under the same
+// busy/cancel/quit-drain contract a prompt turn has, for every front end.
 import type { ManualCompactionOutcome } from '@kubic/agent/compaction';
-import type { LiveLane, SettledTurn } from '../session/live-types.js';
-import type { TuiTurnDriver } from './types.js';
+import type { LiveLane, SettledTurn } from './live-types.js';
 
 // `/compact [focus]` is a lane operation, not a prompt — Pi's
 // manual compaction task (lane/compaction.ts). It is driven through the same
@@ -10,7 +9,7 @@ import type { TuiTurnDriver } from './types.js';
 // conversation (Pi settles the task aborted/orphaned) and the quit drain
 // waits on it; its settlement line is the compaction's own, never a turn
 // outcome.
-export class TuiCompactionTurn implements TuiTurnDriver {
+export class CompactionTurn {
   private readonly loop: LiveLane;
   private readonly focus: string | undefined;
   private readonly onSettled: (() => Promise<void>) | undefined;
@@ -40,9 +39,9 @@ export class TuiCompactionTurn implements TuiTurnDriver {
     return true;
   }
 
-  // The prompt argument is the submitted draft; the focus it carries was
-  // parsed before construction, so the command text never reaches the model.
-  run(_prompt: string): Promise<SettledTurn> {
+  // The focus was parsed before construction, so the command text never
+  // reaches the model.
+  run(): Promise<SettledTurn> {
     this.aborted = false;
     const compact = this.loop.compact;
     if (compact === undefined) {
@@ -83,6 +82,7 @@ export class TuiCompactionTurn implements TuiTurnDriver {
     return running;
   }
 
+  /** What came of it, on one line; undefined until it has settled. */
   settlementFooter(): string | undefined {
     const outcome = this.outcome;
     if (outcome === undefined) return undefined;

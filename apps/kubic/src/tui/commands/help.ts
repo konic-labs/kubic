@@ -4,8 +4,8 @@ import {
   helpLines,
   SLASH_COMMANDS,
 } from '@kubic/tui/slash-commands';
+import { SKILL_COMMAND_USAGE } from '../../session/skill-command.js';
 import { refuse, type TuiCommandTable } from './handler.js';
-import { SKILL_COMMAND_USAGE } from './parse.js';
 
 export const helpCommands: TuiCommandTable = {
   help: {

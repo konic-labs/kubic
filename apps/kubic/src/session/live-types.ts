@@ -205,6 +205,8 @@ export interface ModelChoice {
   readonly reasoning?: boolean;
   /** The thinking levels the model supports. */
   readonly thinking?: readonly ModelThinkingLevel[];
+  /** Why a switch to it is refused now: a pin, a policy, the role, the ladder. */
+  readonly refused?: string;
 }
 
 // One provider of the model picker — keyless ones included, so
@@ -357,6 +359,9 @@ export interface LiveSession {
   // ledger before the first frame, so a resumed session never renders
   // $0.00. Absent for a fresh session and for injected viewer boots.
   usageRows?: StatusUsageRow[];
+  // What the session has cost so far, from the same ledger, for a front end
+  // that keeps no rows of its own.
+  costUsd?: () => Promise<number>;
   // The running model's context window and compaction threshold,
   // so the status bar's gauge can render from the first committed request.
   // Absent when the catalog does not know the window.
@@ -366,12 +371,12 @@ export interface LiveSession {
   responseState?: () => ResponseState;
   // Explicit skill invocation — the booted
   // (gated-visible, hidden included, withheld excluded) skill names for
-  // `/skill:` completion, with the expander that resolves a name plus the
+  // `/skill:` completion and an editor's menu, with the expander that resolves a name plus the
   // operator's instructions to turn-prompt text. The expander throws the
   // named unknown-skill error; absent (injected viewer boots) means
   // `/skill:` refuses by name.
   skillInvocation?: {
-    names: string[];
+    skills: readonly { readonly name: string; readonly description: string }[];
     invoke: (name: string, instructions?: string) => string;
   };
 }

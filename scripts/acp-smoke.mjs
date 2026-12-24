@@ -5,6 +5,7 @@
 //
 //   - initialize, a session and a turn with a real command in it end with
 //     `end_turn`, and every line on stdout is a JSON-RPC message;
+//   - the menus come with the session, the commands and the usage after it;
 //   - a risky command is asked about, and a denied one does not run;
 //   - an editor that goes away in the middle of a command leaves nothing
 //     running: the process ends by itself, with exit 0;
@@ -48,6 +49,8 @@ function bounded(work, what) {
 class Editor {
   constructor(root, { cwd, home, launch }) {
     this.updates = [];
+    // Updates for a session the editor was not told about yet.
+    this.early = [];
     this.stray = [];
     this.stderr = '';
     this.waiting = new Map();
@@ -99,7 +102,9 @@ class Editor {
       return;
     }
     if (message.method === 'session/update') {
-      this.updates.push(message.params.update);
+      const { sessionId, update } = message.params;
+      if (sessionId !== this.sessionId) this.early.push(update.sessionUpdate);
+      this.updates.push(update);
       for (const watcher of this.watchers) watcher();
     } else if (message.method === 'session/request_permission') {
       const deny = message.params.options.find((option) =>
@@ -111,6 +116,7 @@ class Editor {
         result: { outcome: { outcome: 'selected', optionId: deny.optionId } },
       });
     } else if (message.id !== undefined) {
+      this.sessionId ??= message.result?.sessionId;
       this.waiting.get(message.id)?.resolve(message);
       this.waiting.delete(message.id);
     }
@@ -140,11 +146,14 @@ class Editor {
       protocolVersion: 1,
       clientCapabilities: {},
     });
-    const { sessionId } = await this.request('session/new', {
+    return this.request('session/new', {
       cwd: this.project,
       mcpServers: [],
     });
-    this.sessionId = sessionId;
+  }
+
+  has(kind) {
+    return this.updates.some(({ sessionUpdate }) => sessionUpdate === kind);
   }
 
   prompt(text) {
@@ -173,7 +182,9 @@ class Editor {
 }
 
 async function aWholeTurn(editor, problems) {
-  await editor.open();
+  const { configOptions } = await editor.open();
+  const menus = configOptions?.map(({ id }) => id).join();
+  if (menus !== 'model,thinking') problems.push(`the menus were ${menus}`);
   const answer = await editor.prompt(
     bash('echo loud; echo louder >&2; echo made > made.txt'),
   );
@@ -182,6 +193,12 @@ async function aWholeTurn(editor, problems) {
   }
   if (!existsSync(join(editor.project, 'made.txt'))) {
     problems.push('the command of the turn did not run in the project folder');
+  }
+  for (const kind of ['available_commands_update', 'usage_update']) {
+    if (!editor.has(kind)) problems.push(`no ${kind} by the end of a turn`);
+  }
+  if (editor.early.length > 0) {
+    problems.push(`before the session was answered: ${editor.early.join()}`);
   }
   const said = editor.updates
     .filter(({ sessionUpdate }) => sessionUpdate === 'agent_message_chunk')

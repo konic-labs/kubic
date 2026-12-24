@@ -31,6 +31,40 @@ process was started in is not used. When a project is not trusted or its config
 is refused, the editor shows the reason (for an untrusted project: run
 [`kubic trust`](trust.md) in it), and the other sessions go on.
 
+## Model and thinking
+
+The editor shows a menu for the model and one for the thinking level. A new
+session starts with the ones in its project's config, or with the flags above.
+What you pick stays with the session, also when you open it again. A pick during
+an answer counts from the model's next request. The model menu lists the models
+whose provider has a key, without those your policy, role or escalation ladder
+rules out.
+
+## Commands
+
+Type these at the start of a prompt; the editor lists them after `/`.
+
+| Command | What it does |
+|---|---|
+| `/compact [focus]` | Sums up the conversation so far to free context |
+| `/skill:<name> [instructions]` | Runs a [skill](skills.md) |
+
+Any other text that starts with `/` is a prompt, so you can begin one with a
+path.
+
+## Files and images
+
+A file you mention or attach is named in the prompt, and its text goes along
+when the editor sends it: up to 50,000 characters a file, and the model reads
+the rest with its own tools. Images (PNG, JPEG, WebP or GIF, up to 5 MB) need a
+model that takes them; another one refuses the prompt and says so.
+
+## Context and cost
+
+The editor shows how much of the model's context the session fills, and what the
+session has cost so far. The cost is the one
+[`kubic cost`](analysis.md) prints, and is left out for a model without a price.
+
 ## Earlier sessions
 
 The editor lists the sessions of a folder, most recently used first, and can
@@ -58,8 +92,9 @@ another time (see [configuration](configuration.md)).
 
 ## What it does not do
 
-- **Unsaved changes.** Kubic reads and writes the files on disk. Save a file
-  before you ask about it.
+- **Unsaved changes.** Kubic's tools read and write the files on disk. Save a
+  file before you ask for a change in it. Only the text of a file you attach
+  comes from the editor, unsaved changes included.
 - **MCP servers of the editor.** Kubic accepts them, does not start them, and
   says so in the chat. It uses the ones in its own config.
 - **Several folders in one session.** One session works in one folder.

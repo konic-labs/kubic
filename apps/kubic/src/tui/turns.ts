@@ -1,22 +1,11 @@
 // The turns of the interactive loop: the prompt turn driver over the current
 // boot, the busy latch, and one accepted prompt run to its settlement.
-import type { KubicLaneEvent } from '@kubic/agent/lane/events';
+import { CONTEXT_COMMITS } from '../session/context-meter.js';
 import type { TurnOptions } from '../session/live-types.js';
 import { outcomeLine } from '../session/turn-outcome.js';
 import type { TuiContext, WaitingDraft } from './context.js';
 import { TuiTurnRunner } from './turn-runner.js';
 import type { TuiTurnDriver } from './types.js';
-
-// The lane events that commit something the next request carries (a
-// response, a tool result, a prompt, a compaction summary), so the context
-// gauge measures again.
-const COMMITS: ReadonlySet<KubicLaneEvent['type']> = new Set([
-  'usage',
-  'tool-end',
-  'entry',
-  'snapshot',
-  'compaction',
-]);
 
 // The prompt turn driver over the current boot's lane (none without one).
 // `/new` and `/resume` replace the lane, so the drivers are rebuilt: a
@@ -37,7 +26,7 @@ export function buildTurn(ctx: TuiContext): TuiTurnRunner | undefined {
         ctx.turnJournal.toolEnded(event.toolName);
         ctx.journalFeed?.request();
       }
-      if (COMMITS.has(event.type)) void ctx.contextMeter?.request();
+      if (CONTEXT_COMMITS.has(event.type)) void ctx.contextMeter?.request();
       if (event.type === 'usage') spendOn(ctx, event.row.usage.cost?.total);
       // A fresh inbox list replaces the queued rows (it is
       // a snapshot); a `run-start` names the submission the harness

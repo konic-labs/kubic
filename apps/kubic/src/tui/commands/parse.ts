@@ -5,36 +5,6 @@ import { parseModelFlag } from '@kubic/agent/model-select';
 import { isThinkingLevel, THINKING_LEVELS } from '@kubic/agent/models-config';
 import type { ModelThinkingLevel } from '@kubic/agent/pi-boundary';
 
-export const SKILL_COMMAND_USAGE = 'usage: /skill:<name> [instructions]';
-
-export type TuiSkillInvokeCommand =
-  | {
-      readonly kind: 'invoke';
-      readonly name: string;
-      readonly instructions: string;
-    }
-  | { readonly kind: 'invalid'; readonly message: string };
-
-// Explicit skill invocation: `/skill:<name>` names the
-// skill, the rest is the operator's instructions. The registry owns the
-// static `skill` entry for discovery; this parser owns the colon form the
-// registry cannot enumerate. A bare `/skill` (or an empty name) is the
-// usage error; anything else is not a skill command at all.
-export function parseSkillInvokeCommand(
-  prompt: string,
-): TuiSkillInvokeCommand | undefined {
-  const trimmed = prompt.trim();
-  if (trimmed !== '/skill' && !trimmed.startsWith('/skill:')) {
-    return undefined;
-  }
-  const rest = trimmed === '/skill' ? '' : trimmed.slice('/skill:'.length);
-  const space = rest.search(/\s/);
-  const name = (space === -1 ? rest : rest.slice(0, space)).trim();
-  const instructions = space === -1 ? '' : rest.slice(space + 1).trim();
-  if (name === '') return { kind: 'invalid', message: SKILL_COMMAND_USAGE };
-  return { kind: 'invoke', name, instructions };
-}
-
 // The `/model` command of the interactive loop. One parser for the three forms
 // the loop acts on — pick (bare: the picker), switch, invalid — so the submit
 // path and its tests agree on what is a command and what is a prompt handed to

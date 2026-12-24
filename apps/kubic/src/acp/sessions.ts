@@ -76,19 +76,25 @@ export class AcpSessions {
     this.deps = deps;
   }
 
-  /** Opens a new session and returns its id. */
-  async create(request: NewSessionRequest, client: AcpClient): Promise<string> {
+  /** Opens a new session. */
+  async create(
+    request: NewSessionRequest,
+    client: AcpClient,
+  ): Promise<AcpSession> {
     this.checkRequest(request);
-    return (await this.boot(request, client)).id;
+    return this.boot(request, client);
   }
 
   /** Opens a stored session and sends its whole conversation. */
-  load(request: LoadSessionRequest, client: AcpClient): Promise<void> {
+  load(request: LoadSessionRequest, client: AcpClient): Promise<AcpSession> {
     return this.attach(request, client, true);
   }
 
   /** Opens a stored session whose conversation the editor still has. */
-  resume(request: ResumeSessionRequest, client: AcpClient): Promise<void> {
+  resume(
+    request: ResumeSessionRequest,
+    client: AcpClient,
+  ): Promise<AcpSession> {
     return this.attach(request, client, false);
   }
 
@@ -99,9 +105,7 @@ export class AcpSessions {
       throw invalidParams(`cwd must be an absolute path, not '${cwd}'`);
     }
     // One open here without a prompt yet is nothing to go back to.
-    const unused = [...this.open.values()].filter(
-      (session) => session.title === undefined,
-    );
+    const unused = [...this.open.values()].filter((session) => !session.used);
     try {
       const page = await this.deps.stored.page({
         skip: new Set(unused.map((session) => session.id)),
@@ -165,10 +169,10 @@ export class AcpSessions {
     request: OpenRequest & { readonly sessionId: string },
     client: AcpClient,
     replay: boolean,
-  ): Promise<void> {
+  ): Promise<AcpSession> {
     const { sessionId, cwd } = request;
     this.checkRequest(request);
-    await this.inOrder(sessionId, async () => {
+    return this.inOrder(sessionId, async () => {
       const here = this.open.get(sessionId);
       const folder = here?.cwd ?? (await this.deps.stored.folderOf(sessionId));
       if (folder === undefined) throw unknownSession(sessionId);
@@ -179,8 +183,9 @@ export class AcpSessions {
         );
       }
       if (here === undefined) {
-        await this.boot(request, client, { id: sessionId, replay });
-      } else if (replay) {
+        return this.boot(request, client, { id: sessionId, replay });
+      }
+      if (replay) {
         if (here.working) {
           throw failure(
             `session ${sessionId} is answering a prompt. Cancel it, then load the session again`,
@@ -188,6 +193,7 @@ export class AcpSessions {
         }
         await here.takeUp(true);
       }
+      return here;
     });
   }
 

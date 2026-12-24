@@ -11,6 +11,7 @@ import type {
 } from '@agentclientprotocol/sdk';
 import type { KubicLaneEvent } from '@kubic/agent/lane/events';
 import { type EntryRecord, UserEntry } from '@kubic/agent/pi-boundary';
+import { promptBlocks } from './prompt.js';
 import {
   type CallArgs,
   callFace,
@@ -165,10 +166,15 @@ export class UpdateFeed {
       return;
     }
     // Without notices the protocol leaves the answer as the place for it.
+    this.reply(`${line}\n\n`);
+  }
+
+  /** What a command came to: Kubic's answer, in a message of its own. */
+  reply(text: string): void {
     this.options.send({
       sessionUpdate: 'agent_message_chunk',
       messageId: randomUUID(),
-      content: { type: 'text', text: `${line}\n\n` },
+      content: { type: 'text', text },
     });
   }
 
@@ -266,16 +272,18 @@ export class UpdateFeed {
   private prompt(message: Message | undefined): void {
     if (message === undefined) return;
     const messageId = randomUUID();
-    for (const { type, text, data, mimeType } of blocksOf(message)) {
-      const content: ContentBlock | undefined =
-        type === 'text' && typeof text === 'string'
-          ? { type, text }
-          : type === 'image' &&
-              typeof data === 'string' &&
-              typeof mimeType === 'string'
-            ? { type, data, mimeType }
-            : undefined;
-      if (content === undefined) continue;
+    const contents = blocksOf(message).flatMap((block): ContentBlock[] => {
+      const { type, text, data, mimeType } = block;
+      if (type === 'text' && typeof text === 'string') {
+        return promptBlocks(text, this.options.cwd);
+      }
+      return type === 'image' &&
+        typeof data === 'string' &&
+        typeof mimeType === 'string'
+        ? [{ type, data, mimeType }]
+        : [];
+    });
+    for (const content of contents) {
       this.options.send({
         sessionUpdate: 'user_message_chunk',
         messageId,

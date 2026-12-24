@@ -2,7 +2,7 @@
 // through the same busy/cancel wrapper as a turn, so the spinner shows and
 // Ctrl-C aborts it; the command text itself never reaches the model or the
 // transcript.
-import { TuiCompactionTurn } from '../compaction-turn.js';
+import { CompactionTurn } from '../../session/compaction-turn.js';
 import { startTurn } from '../turns.js';
 import { notImplemented, refuse, type TuiCommandTable } from './handler.js';
 import { parseTuiCompactCommand } from './parse.js';
@@ -25,7 +25,7 @@ export const compactCommands: TuiCommandTable = {
       }
       startTurn(
         ctx,
-        new TuiCompactionTurn(lane, command.focus, async () => {
+        new CompactionTurn(lane, command.focus, async () => {
           // The compaction entry is committed by the task, not
           // by a turn's event stream, so the transcript is re-read once
           // the task settles — the compaction cell then appears in the

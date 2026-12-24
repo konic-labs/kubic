@@ -1,9 +1,16 @@
 // The release workflow's checks: a tag must name the manifest's version, CI
-// must have passed on main for the commit, and a published version must carry its shrinkwrap, its provenance and the
-// dist-tag it was published under.
+// must have passed on main for the commit, a published version must carry its
+// shrinkwrap, its provenance and the dist-tag it was published under, and a
+// release finished by hand must hold the tarball npm serves.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { ciState, registryProblems, tagProblems } from './release-check.mjs';
+import {
+  ciState,
+  registryProblems,
+  tagProblems,
+  tarballProblems,
+} from './release-check.mjs';
 
 describe('tagProblems', () => {
   it('accepts the tag of the manifest version', () => {
@@ -112,5 +119,32 @@ describe('registryProblems', () => {
       registryProblems(published({ version: '0.0.0-stage' }), '0.1.3', 'next'),
       ['kubic@0.1.3 is not on the registry'],
     );
+  });
+});
+
+describe('tarballProblems', () => {
+  const tarball = Buffer.from('the staged package');
+  const sha512 = createHash('sha512').update(tarball).digest('base64');
+  const served = published({ dist: { integrity: `sha512-${sha512}` } });
+
+  it('accepts the tarball the registry serves', () => {
+    assert.deepEqual(tarballProblems(served, '0.1.3', tarball), []);
+  });
+
+  it('refuses any other bytes, and a version without a checksum', () => {
+    const other = [
+      'the tarball is not the one the registry serves as kubic@0.1.3',
+    ];
+    assert.deepEqual(
+      tarballProblems(served, '0.1.3', Buffer.from('another package')),
+      other,
+    );
+    assert.deepEqual(tarballProblems(published(), '0.1.3', tarball), other);
+  });
+
+  it('refuses a version the registry does not serve', () => {
+    assert.deepEqual(tarballProblems(undefined, '0.1.3', tarball), [
+      'kubic@0.1.3 is not on the registry',
+    ]);
   });
 });

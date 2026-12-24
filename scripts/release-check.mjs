@@ -2,13 +2,16 @@
 // name the root manifest's version, and CI must have passed on main for the
 // commit; after the publish, the registry must serve that version with its
 // shrinkwrap, its provenance attestation and the dist-tag it went out under.
-// npm can take a minute to make a version live, so the registry check asks
-// again for a few minutes before it fails.
+// npm can take minutes to make a version live, so the registry check asks
+// again for a quarter of an hour before it fails. A release finished by hand
+// first proves that its tarball is the one npm serves.
 //
 // Usage: node scripts/release-check.mjs tag <tag>
 //        node scripts/release-check.mjs ci <commit>
 //        node scripts/release-check.mjs registry <version> <dist-tag>
+//        node scripts/release-check.mjs tarball <version> <file>
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -16,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGE = 'kubic';
-const ATTEMPTS = 20;
+const ATTEMPTS = 60;
 const PAUSE_MS = 15_000;
 // A merge's CI run appears within seconds, and ends within half an hour even
 // when a macOS runner is slow to come.
@@ -57,6 +60,19 @@ export function registryProblems(meta, version, distTag) {
     );
   }
   return problems;
+}
+
+/**
+ * What is wrong with `tarball` (its bytes) as the published `version`: npm
+ * must serve exactly these.
+ */
+export function tarballProblems(meta, version, tarball) {
+  const spec = `${PACKAGE}@${version}`;
+  if (meta?.version !== version) return [`${spec} is not on the registry`];
+  const sha512 = createHash('sha512').update(tarball).digest('base64');
+  return meta.dist?.integrity === `sha512-${sha512}`
+    ? []
+    : [`the tarball is not the one the registry serves as ${spec}`];
 }
 
 /**
@@ -147,9 +163,11 @@ if (import.meta.main) {
     problems = await checkCi(rest[0]);
   } else if (command === 'registry' && rest.length === 2) {
     problems = await checkRegistry(rest[0], rest[1]);
+  } else if (command === 'tarball' && rest.length === 2) {
+    problems = tarballProblems(view(rest[0]), rest[0], readFileSync(rest[1]));
   } else {
     console.error(
-      'usage: release-check.mjs tag <tag> | ci <commit> | registry <version> <dist-tag>',
+      'usage: release-check.mjs tag <tag> | ci <commit> | registry <version> <dist-tag> | tarball <version> <file>',
     );
     process.exit(2);
   }

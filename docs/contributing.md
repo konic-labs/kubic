@@ -466,6 +466,13 @@ proves and audits the package, signs it with a throwaway key and runs
 `npm publish --dry-run`. It publishes nothing, and it fails when the
 manifest's version is already on npm, so run it after step 1.
 
+npm can take minutes to serve a new version. When a release run fails after its
+publish (step 4), do not rerun it: npm refuses to publish a version twice. Once
+npm serves the version, run the workflow by hand on `main` with `finish` set to
+it. After the `release` environment's approval, that takes the package the
+failed run staged, signs it only when npm serves the same bytes, and creates
+the GitHub Release of step 5.
+
 What the workflow needs:
 
 - **The `release` environment**, with the maintainers as required reviewers.

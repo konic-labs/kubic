@@ -2,8 +2,7 @@
 // byte count, any other is refused and reported, and the domain rule covers
 // subdomains.
 import { createServer, request, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { connect } from 'node:net';
+import { type AddressInfo, connect, type Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   type EgressConnection,
@@ -48,6 +47,7 @@ function viaProxy(
         response.on('end', () =>
           resolve({ status: response.statusCode ?? 0, body }),
         );
+        response.on('error', reject);
       },
     );
     outgoing.on('error', reject);
@@ -73,6 +73,18 @@ function tunnel(target: string, port: number): Promise<string> {
       }
     });
     socket.on('end', () => resolve(seen));
+    socket.on('error', reject);
+  });
+}
+
+// Sends a request and drops the connection the hard way once it is answered.
+function resetOnAnswer(line: string, port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, '127.0.0.1', () => {
+      socket.write(`${line} HTTP/1.1\r\nHost: x\r\n\r\n`);
+    });
+    socket.once('data', () => socket.resetAndDestroy());
+    socket.on('close', () => resolve());
     socket.on('error', reject);
   });
 }
@@ -121,5 +133,63 @@ describe('startEgressProxy', () => {
       '403 Forbidden',
     );
     expect(seen.map((connection) => connection.allowed)).toEqual([true, false]);
+  });
+
+  // An error nobody listens for on one of these sockets ends the process.
+  it('outlives a client that resets a refused tunnel', async () => {
+    const port = await originServer();
+    proxy = await startEgressProxy({
+      allowed: ['127.0.0.1'],
+      onConnection: () => {},
+    });
+    for (let i = 0; i < 5; i += 1) {
+      await resetOnAnswer('CONNECT blocked.example:443', proxy.port);
+      await resetOnAnswer(`CONNECT 127.0.0.1:${port}`, proxy.port);
+      await resetOnAnswer('GET http://blocked.example/', proxy.port);
+    }
+    const after = await viaProxy(`http://127.0.0.1:${port}/`, proxy.port);
+    expect(after.status).toBe(200);
+  });
+
+  it.each([
+    ['resets', (socket: Socket) => socket.resetAndDestroy()],
+    ['closes', (socket: Socket) => socket.end()],
+  ])('ends an answer whose origin %s half-way', async (_how, leave) => {
+    origin = createServer((_request, response) => {
+      response.writeHead(200, { 'content-length': '100' });
+      response.write('half', () => leave(response.socket as Socket));
+    });
+    await new Promise<void>((resolve) =>
+      (origin as Server).listen(0, '127.0.0.1', resolve),
+    );
+    const { port } = (origin as Server).address() as AddressInfo;
+    const seen: EgressConnection[] = [];
+    proxy = await startEgressProxy({
+      allowed: ['127.0.0.1'],
+      onConnection: (connection) => seen.push(connection),
+    });
+    await expect(
+      viaProxy(`http://127.0.0.1:${port}/`, proxy.port),
+    ).rejects.toThrow();
+    expect(seen).toEqual([
+      expect.objectContaining({ allowed: true, bytes: 4 }),
+    ]);
+  });
+
+  it('closes with a refused client still connected', async () => {
+    const started = await startEgressProxy({
+      allowed: [],
+      onConnection: () => {},
+    });
+    const socket = connect({
+      port: started.port,
+      host: '127.0.0.1',
+      allowHalfOpen: true,
+    });
+    socket.on('error', () => {});
+    socket.write('CONNECT blocked.example:443 HTTP/1.1\r\nHost: x\r\n\r\n');
+    await new Promise((resolve) => socket.once('data', resolve));
+    await started.close();
+    socket.destroy();
   });
 });

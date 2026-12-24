@@ -62,6 +62,25 @@ function splitTarget(
     : { host: target.slice(0, at), port: Number(target.slice(at + 1)) };
 }
 
+// Counts one allowed connection's bytes and reports it once, when it is over.
+function meter(
+  connection: { readonly host: string; readonly port: number },
+  onConnection: (connection: EgressConnection) => void,
+) {
+  let bytes = 0;
+  let reported = false;
+  return {
+    count: (chunk: Buffer): void => {
+      bytes += chunk.byteLength;
+    },
+    report: (): void => {
+      if (reported) return;
+      reported = true;
+      onConnection({ ...connection, allowed: true, bytes });
+    },
+  };
+}
+
 export function startEgressProxy(options: {
   readonly allowed: readonly string[];
   readonly onConnection: (connection: EgressConnection) => void;
@@ -92,45 +111,42 @@ export function startEgressProxy(options: {
       );
       return;
     }
-    let bytes = 0;
+    const { count, report } = meter(
+      { host: target.hostname, port },
+      options.onConnection,
+    );
     const upstream = httpRequest(
       target,
       { method: request.method, headers: request.headers },
       (answer) => {
         response.writeHead(answer.statusCode ?? 502, answer.headers);
-        answer.on('data', (chunk: Buffer) => {
-          bytes += chunk.byteLength;
-        });
+        answer.on('data', count);
         answer.pipe(response);
-        answer.on('end', () =>
-          options.onConnection({
-            host: target.hostname,
-            port,
-            allowed: true,
-            bytes,
-          }),
-        );
+        // An origin that leaves half-way: cut the client off too, or it waits
+        // for the rest of the answer.
+        answer.on('close', () => {
+          if (!answer.complete) response.destroy();
+          report();
+        });
       },
     );
     upstream.on('error', () => {
-      if (!response.headersSent) response.writeHead(502);
-      response.end();
-      options.onConnection({
-        host: target.hostname,
-        port,
-        allowed: true,
-        bytes,
-      });
+      if (response.headersSent) response.destroy();
+      else response.writeHead(502).end();
+      report();
     });
-    request.on('data', (chunk: Buffer) => {
-      bytes += chunk.byteLength;
-    });
+    request.on('data', count);
     request.pipe(upstream);
   });
   server.on(
     'connect',
     (request: IncomingMessage, client: Socket, head: Buffer) => {
       const { host, port } = splitTarget(request.url ?? '', 443);
+      // The server lets go of the socket here. A client that resets it, a
+      // refused one too, would otherwise end the process.
+      sockets.add(client);
+      client.on('close', () => sockets.delete(client));
+      client.on('error', () => client.destroy());
       if (!hostAllowed(host, options.allowed)) {
         options.onConnection({ host, port, allowed: false, bytes: 0 });
         client.end(
@@ -138,13 +154,8 @@ export function startEgressProxy(options: {
         );
         return;
       }
-      let bytes = head.byteLength;
-      let reported = false;
-      const report = (): void => {
-        if (reported) return;
-        reported = true;
-        options.onConnection({ host, port, allowed: true, bytes });
-      };
+      const { count, report } = meter({ host, port }, options.onConnection);
+      count(head);
       const upstream = connect(port, host, () => {
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
         if (head.byteLength > 0) upstream.write(head);
@@ -153,9 +164,7 @@ export function startEgressProxy(options: {
       });
       for (const socket of [client, upstream]) {
         sockets.add(socket);
-        socket.on('data', (chunk: Buffer) => {
-          bytes += chunk.byteLength;
-        });
+        socket.on('data', count);
         socket.on('close', () => {
           sockets.delete(socket);
           report();

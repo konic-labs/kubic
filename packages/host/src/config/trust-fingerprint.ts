@@ -6,7 +6,9 @@
 //
 //   - the `.kubic/` tree (config.toml, models.json, role documents, anything
 //     else there) — but not the runtime state Kubic writes itself (`audit/`,
-//     `journal/`, `sessions/`);
+//     `journal/`, `sessions/`). In the home directory that tree is Kubic's
+//     own (the trust store is in it), so only the files a grant lets take
+//     effect there count: models.json and the role documents;
 //   - a root `models.json` and a root `AGENTS.md` (the project
 //     instructions; one in a subdirectory belongs to that directory's own
 //     grant, like its skills);
@@ -23,9 +25,11 @@
 import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createNodeFileBridge } from '@kubic/exec/file-bridge';
+import { isSamePath } from '../cli/index.js';
 import { parseTomlDocument } from './toml-parse.js';
 
 const RUNTIME_STATE = new Set(['audit', 'journal', 'sessions']);
+const HOME_FILES = ['models.json', 'roles'];
 const SKILL_ROOTS = ['.pi/skills', '.agents/skills'];
 const MAX_FILES = 4096;
 const MAX_CONTENT_BYTES = 32 * 1024 * 1024;
@@ -218,7 +222,10 @@ export function projectTrustWalk(
     bytes: 0,
     kept: 0,
   };
-  addTree(walk, join(root, '.kubic'), RUNTIME_STATE);
+  const tree = join(root, '.kubic');
+  const isGlobal = isSamePath(BRIDGE, tree, join(home, '.kubic'));
+  if (isGlobal) for (const name of HOME_FILES) addPath(walk, join(tree, name));
+  else addTree(walk, tree, RUNTIME_STATE);
   addPath(walk, join(root, 'models.json'));
   addPath(walk, join(root, 'AGENTS.md'));
   for (const skills of SKILL_ROOTS) addPath(walk, join(root, skills));
@@ -233,7 +240,7 @@ export function projectTrustWalk(
     const dir = resolve(root, entry);
     if (inside(root, dir)) addPath(walk, dir);
   }
-  const prompt = systemPromptFile(root, home);
+  const prompt = isGlobal ? undefined : systemPromptFile(root, home);
   if (prompt !== undefined && inside(root, prompt)) {
     if (!inside(join(root, '.kubic'), prompt)) addPath(walk, prompt);
   }

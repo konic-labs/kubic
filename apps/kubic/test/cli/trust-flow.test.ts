@@ -4,7 +4,7 @@
 // refusal back. The binary drives exactly these two halves (`runTrustCommand`
 // and `loadCliConfig`); no process is spawned, no network is touched.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ProjectTrustStore,
@@ -82,5 +82,79 @@ describe('kubic trust → kubic run → kubic trust --revoke', () => {
     const other = loadCliConfig({ cwd: sibling, home, env: {} });
     expect(other.runtime).toBeUndefined();
     expect(other.error).toContain('refused pre-trust');
+  });
+});
+
+describe('the home directory as the project root', () => {
+  function homeWithConfig(): { home: string; config: string } {
+    const home = tempDir('kubic-trust-flow-home-');
+    const config = join(home, '.kubic', 'config.toml');
+    mkdirSync(join(home, '.kubic'));
+    writeFileSync(config, '[journal]\nretentionDays = 5\n');
+    return { home, config };
+  }
+
+  it('loads the global config there without a trust decision', () => {
+    const { home } = homeWithConfig();
+    const loaded = loadCliConfig({ cwd: home, home, env: {} });
+    expect(loaded.error).toBeUndefined();
+    expect(loaded.runtime?.journal.retentionDays).toBe(5);
+    expect(loaded.trust.present).toBe(false);
+  });
+
+  it('loads it in a plain folder of a home that is a git repository', () => {
+    const { home } = homeWithConfig();
+    const folder = join(home, 'notes');
+    mkdirSync(join(home, '.git'));
+    mkdirSync(folder);
+    const loaded = loadCliConfig({ cwd: folder, home, env: {} });
+    expect(loaded.projectRoot).toBe(home);
+    expect(loaded.error).toBeUndefined();
+  });
+
+  it('loads it where the global config is a link into a dotfiles repository', () => {
+    const { home } = homeWithConfig();
+    const dotfiles = tempDir('kubic-trust-flow-dotfiles-');
+    symlinkSync(join(home, '.kubic'), join(dotfiles, '.kubic'));
+    expect(
+      loadCliConfig({ cwd: dotfiles, home, env: {} }).error,
+    ).toBeUndefined();
+    // A project's own file next to it is still refused.
+    const project = join(home, 'project');
+    mkdirSync(join(project, '.kubic'), { recursive: true });
+    writeFileSync(join(project, '.kubic', 'config.toml'), '[journal]\n');
+    expect(loadCliConfig({ cwd: project, home, env: {} }).error).toContain(
+      'refused pre-trust',
+    );
+  });
+
+  it('keeps a grant for home when Kubic writes its own state there', () => {
+    const { home, config } = homeWithConfig();
+    writeFileSync(join(home, 'AGENTS.md'), 'Be brief.\n');
+    const lines: string[] = [];
+    const grant = () =>
+      runTrustCommand(
+        {},
+        {
+          out: (line) => lines.push(line),
+          store: new ProjectTrustStore(projectTrustStorePath(home)),
+          cwd: home,
+        },
+      );
+    const decision = () =>
+      new ProjectTrustStore(projectTrustStorePath(home)).get(home);
+    expect(grant().exitCode).toBe(0);
+    expect(lines).toContain(
+      `${config} is your global config: it loads everywhere and needs no trust`,
+    );
+    appendFileSync(config, '[ui]\nfoldTurns = true\n');
+    expect(decision()).toBe(true);
+    // What the grant lets take effect there still ends it.
+    writeFileSync(join(home, '.kubic', 'models.json'), '{}\n');
+    expect(decision()).toBe(null);
+    grant();
+    expect(decision()).toBe(true);
+    writeFileSync(join(home, 'AGENTS.md'), 'Something else.\n');
+    expect(decision()).toBe(null);
   });
 });

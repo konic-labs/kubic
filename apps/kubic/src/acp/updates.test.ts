@@ -4,11 +4,12 @@ import type { EntryRecord } from '@kubic/agent/pi-boundary';
 import { describe, expect, it } from 'vitest';
 import { UpdateFeed } from './updates.js';
 
-function feed() {
+function feed(terminals = false) {
   const sent: SessionUpdate[] = [];
   const updates = new UpdateFeed({
     cwd: '/work',
     notices: false,
+    terminals,
     readFile: () => undefined,
     send: (update) => sent.push(update),
   });
@@ -157,5 +158,95 @@ describe('the cards of a turn', () => {
       'tool_call_update completed',
     ]);
     expect(JSON.stringify(sent[1])).toContain('a.txt');
+  });
+});
+
+describe('a command in an editor that draws terminals', () => {
+  const call = (id: string, name = 'bash') => ({
+    type: 'toolCall',
+    id,
+    name,
+    arguments: { command: 'npm test', path: 'a.txt' },
+  });
+  const result = (id: string, body: string, isError = false) =>
+    entry(Number(id.slice(1)) + 10, {
+      role: 'toolResult',
+      toolCallId: id,
+      toolName: 'bash',
+      isError,
+      content: [text(body)],
+    });
+  const terminal = [{ type: 'terminal', terminalId: 'c1' }];
+
+  it('opens one, and fills it with what the command printed', () => {
+    const { updates, sent } = feed(true);
+    updates.catchUp([
+      answer(1, call('c1')),
+      result(
+        'c1',
+        '[bash exit 1 (bash), output truncated]\n--- stdout ---\none\n\u001b[31mtwo\u001b[0m\n--- stderr ---\nbad\n',
+      ),
+    ]);
+    expect(sent[0]).toMatchObject({
+      sessionUpdate: 'tool_call',
+      content: terminal,
+      _meta: { terminal_info: { terminal_id: 'c1', cwd: '/work' } },
+    });
+    expect(sent[1]).toEqual({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'c1',
+      status: 'completed',
+      content: terminal,
+      _meta: {
+        terminal_output: {
+          terminal_id: 'c1',
+          data: 'one\ntwo\nbad\n[output truncated]',
+        },
+        terminal_exit: { terminal_id: 'c1', exit_code: 1, signal: null },
+      },
+    });
+  });
+
+  it('gets its terminal back after an approval question', () => {
+    const { updates, sent } = feed(true);
+    updates.announce('c1', 'bash', {}, 'pending');
+    updates.announce('c1', 'bash', {}, 'in_progress');
+    expect(sent[1]).toMatchObject({ status: 'in_progress', content: terminal });
+  });
+
+  it('ends the terminal however the call ends', () => {
+    const { updates, sent } = feed(true);
+    updates.catchUp([
+      answer(1, call('c1'), call('c2'), call('c3')),
+      result('c1', '[bash exit 0 (bash)]\n(no output)\n'),
+      result(
+        'c2',
+        '<harness>\n[error] Tool bash was aborted\n</harness>',
+        true,
+      ),
+    ]);
+    updates.closeCalls();
+    const ended = sent.slice(3).map((update) => update._meta);
+    expect(ended).toEqual([
+      { terminal_exit: { terminal_id: 'c1', exit_code: 0, signal: null } },
+      {
+        terminal_output: {
+          terminal_id: 'c2',
+          data: '[error] Tool bash was aborted',
+        },
+        terminal_exit: { terminal_id: 'c2', exit_code: null, signal: null },
+      },
+      { terminal_exit: { terminal_id: 'c3', exit_code: null, signal: null } },
+    ]);
+  });
+
+  it('is only for commands, and only for such an editor', () => {
+    const drawn = feed(true);
+    drawn.updates.catchUp([answer(1, call('c1', 'read'))]);
+    const plain = feed();
+    plain.updates.catchUp([answer(1, call('c1')), result('c1', 'out')]);
+    for (const update of [...drawn.sent, ...plain.sent]) {
+      expect(JSON.stringify(update)).not.toContain('terminal');
+    }
   });
 });

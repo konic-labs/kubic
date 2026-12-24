@@ -12,6 +12,7 @@ import type {
 import type { KubicLaneEvent } from '@kubic/agent/lane/events';
 import { type EntryRecord, UserEntry } from '@kubic/agent/pi-boundary';
 import { promptBlocks } from './prompt.js';
+import { terminalContent, terminalEnded, terminalOpened } from './terminal.js';
 import {
   type CallArgs,
   callFace,
@@ -27,6 +28,8 @@ export interface UpdateFeedOptions {
   readonly send: (update: SessionUpdate) => void;
   /** Whether the editor shows notices apart from the answer. */
   readonly notices: boolean;
+  /** Whether the editor draws a terminal the agent fills. */
+  readonly terminals: boolean;
   readonly journal?: JournalReads | undefined;
   /** A file of the workspace as it is now; undefined when it cannot be read. */
   readonly readFile: ReadFile;
@@ -79,12 +82,18 @@ function resultText(message: Message | undefined): string {
     .join('\n');
 }
 
+interface OpenCall {
+  readonly status: ToolCallStatus;
+  /** Its card is a terminal. */
+  readonly terminal: boolean;
+}
+
 export class UpdateFeed {
   private readonly options: UpdateFeedOptions;
   // The committed entries the editor has, or had before this connection.
   private readonly shown = new Set<unknown>();
   // The calls whose card is out, until they finish.
-  private readonly open = new Map<string, ToolCallStatus>();
+  private readonly open = new Map<string, OpenCall>();
   private readonly finished = new Set<string>();
   // The answer being streamed, and the id its chunks share.
   private draft = '';
@@ -192,28 +201,35 @@ export class UpdateFeed {
     const was = this.open.get(toolCallId);
     if (was === undefined) {
       const { cwd, readFile } = this.options;
-      const content = plannedChange(
-        name,
-        args,
-        cwd,
-        this.replaying ? () => undefined : readFile,
-      );
-      this.open.set(toolCallId, status);
+      const face = callFace(name, args, cwd);
+      const terminal = this.options.terminals && face.kind === 'execute';
+      const content = terminal
+        ? terminalContent(toolCallId)
+        : plannedChange(
+            name,
+            args,
+            cwd,
+            this.replaying ? () => undefined : readFile,
+          );
+      this.open.set(toolCallId, { status, terminal });
       this.options.send({
         sessionUpdate: 'tool_call',
         toolCallId,
         name,
-        ...callFace(name, args, cwd),
+        ...face,
         status,
         rawInput: args,
         ...(content.length === 0 ? {} : { content }),
+        ...(terminal ? terminalOpened(toolCallId, cwd) : {}),
       });
-    } else if (was === 'pending' && status === 'in_progress') {
-      this.open.set(toolCallId, status);
+    } else if (was.status === 'pending' && status === 'in_progress') {
+      this.open.set(toolCallId, { ...was, status });
       this.options.send({
         sessionUpdate: 'tool_call_update',
         toolCallId,
         status,
+        // An approval question took the terminal's place on the card.
+        ...(was.terminal ? { content: terminalContent(toolCallId) } : {}),
       });
     }
   }
@@ -223,12 +239,13 @@ export class UpdateFeed {
    * no card waits for a result that cannot come.
    */
   closeCalls(): void {
-    for (const toolCallId of this.open.keys()) {
+    for (const [toolCallId, { terminal }] of this.open) {
       this.finished.add(toolCallId);
       this.options.send({
         sessionUpdate: 'tool_call_update',
         toolCallId,
         status: 'failed',
+        ...(terminal ? this.endedTerminal(toolCallId, '') : {}),
       });
     }
     this.open.clear();
@@ -327,16 +344,35 @@ export class UpdateFeed {
     if (!this.open.has(toolCallId)) {
       this.announce(toolCallId, name, {}, 'pending');
     }
+    const terminal = this.open.get(toolCallId)?.terminal === true;
     this.open.delete(toolCallId);
     this.finished.add(toolCallId);
+    const status = end.isError ? 'failed' : 'completed';
+    if (terminal) {
+      const result = resultText(messageOf(end.entry));
+      this.options.send({
+        sessionUpdate: 'tool_call_update',
+        toolCallId,
+        status,
+        ...this.endedTerminal(toolCallId, result),
+      });
+      return;
+    }
     const content = this.resultContent(toolCallId, name, end);
     this.options.send({
       sessionUpdate: 'tool_call_update',
       toolCallId,
-      status: end.isError ? 'failed' : 'completed',
+      status,
       // Absent content keeps what the card shows: the planned change.
       ...(content.length === 0 ? {} : { content }),
     });
+  }
+
+  private endedTerminal(toolCallId: string, result: string) {
+    return {
+      content: terminalContent(toolCallId),
+      ...terminalEnded(toolCallId, result),
+    };
   }
 
   private resultContent(

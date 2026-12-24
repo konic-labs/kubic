@@ -1207,7 +1207,7 @@ export const CONFIG_SECTIONS = [
     docs: [
       {
         keys: ['policy.allowed_models'],
-        text: 'The model gate: `provider/id`, `provider/*` (or `*` glob) patterns and bare model ids. A selection outside the list — `--model`, `[model]`, `KUBIC_MODEL`, a role pin, or the implicit first-available pick — exits 6 with a named policy refusal before any provider call; the implicit pick skips disallowed providers. It gates `kubic run`, `kubic tui` (boot and `/model` switches — a refused switch leaves the live model untouched) and the re-executing tiers of `kubic replay`.',
+        text: 'The model gate: `provider/id`, `provider/*` (or `*` glob) patterns and bare model ids. The part before the first slash is the provider, so a gateway model is written whole: `openrouter/deepseek/deepseek-v4-flash`. A selection outside the list — `--model`, `[model]`, `KUBIC_MODEL`, a role pin, or the implicit first-available pick — exits 6 with a named policy refusal before any provider call; the implicit pick skips disallowed providers. It gates `kubic run`, `kubic tui` (boot and `/model` switches — a refused switch leaves the live model untouched) and the re-executing tiers of `kubic replay`.',
       },
       {
         keys: ['policy.allowed_regions'],

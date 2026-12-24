@@ -55,7 +55,7 @@ function causeReason(capability: string, cwd: string | undefined): string {
   return sentence === '' ? label : sentence.replace(/^it /u, '');
 }
 
-/** @internal */
+/** A capability's short label, and what it means as a sentence. */
 export function approvalReason(capability: string): readonly [string, string] {
   return REASONS[capability] ?? [capability, ''];
 }

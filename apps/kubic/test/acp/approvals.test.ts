@@ -18,11 +18,16 @@ let cwd: string;
 afterEach(() => editor.close());
 
 // A session whose model runs the same risky command `times` times.
-async function risky(answer: Answer, times = 1): Promise<string> {
+async function risky(
+  answer: Answer,
+  times = 1,
+  capabilities = {},
+): Promise<string> {
   cwd = folder('risky');
   writeFileSync(join(cwd, 'a.txt'), 'keep me');
   editor = new Editor({
     answer,
+    capabilities,
     steps: [
       ...Array.from({ length: times }, () => [
         fauxToolCall('bash', { command: REMOVE }),
@@ -45,7 +50,7 @@ describe('a risky command', () => {
       toolCall: { title: REMOVE, kind: 'execute', status: 'pending' },
     });
     expect(JSON.stringify(ask?.toolCall.content)).toContain(
-      'destructive-shell',
+      'Kubic asks first: it can delete or overwrite files (destructive-shell)',
     );
     expect(editor.conversation).toEqual([
       'session_info_update',
@@ -56,6 +61,19 @@ describe('a risky command', () => {
       'agent_message_chunk',
       'answered end_turn',
     ]);
+  });
+
+  it('is a terminal again after the question, in an editor that draws them', async () => {
+    const drawn = { _meta: { terminal_output: true } };
+    const id = await risky(choose('Allow once'), 1, drawn);
+    await editor.prompt(id, 'remove it');
+    const [card] = editor.cards(id);
+    const terminalId = card?.toolCallId;
+    expect(card).toMatchObject({
+      status: 'completed',
+      content: [{ type: 'terminal', terminalId }],
+      _meta: { terminal_exit: { terminal_id: terminalId, exit_code: 0 } },
+    });
   });
 
   it('names how long each answer lasts', async () => {

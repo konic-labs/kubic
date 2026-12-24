@@ -5,6 +5,10 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./approval-card": {
+      "source": "./src/approval-card.ts",
+      "default": "./src/approval-card.ts"
+    },
     "./approval-surface": {
       "source": "./src/approval-surface.ts",
       "default": "./src/approval-surface.ts"
@@ -60,6 +64,10 @@
     "./theme": {
       "source": "./src/theme.ts",
       "default": "./src/theme.ts"
+    },
+    "./tool-card": {
+      "source": "./src/tool-card.ts",
+      "default": "./src/tool-card.ts"
     },
     "./transcript": {
       "source": "./src/transcript.ts",

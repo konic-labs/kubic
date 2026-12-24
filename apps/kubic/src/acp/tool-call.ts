@@ -196,9 +196,14 @@ function entryDiff(
 
 /** A tool's own text as a card shows it: no escapes, bounded, fenced. */
 export function outputContent(output: string): ToolCallContent[] {
+  const shown = boundedOutput(output);
+  return shown === '' ? [] : [textContent(fenced(shown))];
+}
+
+/** A tool's own text without escapes, cut to what a card carries. */
+export function boundedOutput(output: string): string {
   const clean = stripVTControlCharacters(output).trimEnd();
-  if (clean.trim() === '') return [];
-  return [textContent(fenced(bounded(clean)))];
+  return clean.trim() === '' ? '' : bounded(clean);
 }
 
 export function textContent(body: string): ToolCallContent {

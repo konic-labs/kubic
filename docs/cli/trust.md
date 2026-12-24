@@ -92,6 +92,10 @@ lets take effect.
 - the `[agent] systemPromptFile` the project config names, when it lives
   inside the project.
 
+In your home directory `.kubic/` is Kubic's own, and its `config.toml` needs no
+trust. A grant there covers the rest of the list, and of `.kubic/` only
+`models.json` and the role documents.
+
 A grant also keeps a **snapshot** of those files — each one's digest, and its
 text when it is a text file under 64 KiB (1 MiB in all) — in
 `~/.kubic/trust-snapshots/`, private like the store (`0600` files in a `0700`

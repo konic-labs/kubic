@@ -37,6 +37,7 @@ import {
   updateFileLocked,
 } from '@kubic/exec/file-bridge';
 import { tightenStateDir } from '@kubic/exec/lock-file';
+import { isSamePath } from '../cli/index.js';
 import { RUNTIME_ENV_OVERRIDES } from './runtime-env.js';
 import { projectTrustWalk } from './trust-fingerprint.js';
 import {
@@ -66,7 +67,8 @@ export interface ProjectTrustReport {
   readonly key: string;
   // The gated project config (`<cwd>/.kubic/config.toml`).
   readonly configPath: string;
-  // Whether that file exists (an absent file needs no trust).
+  // Whether that file exists and is the project's own: an absent file needs
+  // no trust, and neither does the global config (home as the project root).
   readonly present: boolean;
   // The effective recorded decision: true only for a grant whose content
   // still matches, false for a decline, null otherwise.
@@ -450,7 +452,9 @@ export function projectTrustReport(inputs: {
     home,
     key: canonicalTrustPath(inputs.cwd),
     configPath,
-    present: presentFile(configPath),
+    present:
+      presentFile(configPath) &&
+      !isSamePath(BRIDGE, configPath, join(home, '.kubic', 'config.toml')),
     decision: inspected.decision,
     changed: inspected.changed,
     envTrust,

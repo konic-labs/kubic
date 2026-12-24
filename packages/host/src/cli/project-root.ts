@@ -41,3 +41,24 @@ export function findProjectRoot(
     dir = parent;
   }
 }
+
+/**
+ * Whether two paths are one file or directory, links followed. A project
+ * root's `.kubic/` can be the global one: Kubic runs in the home directory,
+ * home is a repository, or a dotfiles repository holds the real files.
+ */
+export function isSamePath(
+  bridge: Pick<FileBridge, 'realPath'>,
+  a: string,
+  b: string,
+): boolean {
+  const real = (path: string): string => {
+    const absolute = resolve(path);
+    try {
+      return bridge.realPath?.(absolute) ?? absolute;
+    } catch {
+      return absolute;
+    }
+  };
+  return real(a) === real(b);
+}

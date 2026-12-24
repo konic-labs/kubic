@@ -3,7 +3,7 @@
 // the source of every leaf.
 
 import { join } from 'node:path';
-import { findProjectRoot } from '../cli/index.js';
+import { findProjectRoot, isSamePath } from '../cli/index.js';
 import { safeExists } from './bridge-reads.js';
 import { isRecord } from './checks.js';
 import type { ConfigLayer, KubicConfig } from './config.js';
@@ -72,6 +72,14 @@ export function loadLayers(
       inputs.productPath ??
       managedFilePath(inputs.bridge, 'product.toml', dirs),
   });
+  // The global file is one layer, never also the project's.
+  if (
+    paths.global !== undefined &&
+    paths.project !== undefined &&
+    isSamePath(inputs.bridge, paths.global, paths.project)
+  ) {
+    paths.project = undefined;
+  }
   let managed: ManagedReport | undefined;
   const layerInputs: LayerInput[] = [];
   const perLayer: Array<{ layer: ConfigLayer; config: KubicConfig }> = [];

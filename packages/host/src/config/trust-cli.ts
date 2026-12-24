@@ -9,7 +9,7 @@
 // invocation (a path that is not a directory, --list with --revoke) is
 // `CliUsageError` → exit 2 through the commander action.
 
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
   CliUsageError,
   type CommandResult,
@@ -17,7 +17,7 @@ import {
   EXIT_OK,
 } from '@kubic/core/cli/exit-codes';
 import { createNodeFileBridge } from '@kubic/exec/file-bridge';
-import { type CliIo, diagnosticsOf } from '../cli/index.js';
+import { type CliIo, diagnosticsOf, isSamePath } from '../cli/index.js';
 import { renderTrustReview } from './trust-review.js';
 import { canonicalTrustPath, type ProjectTrustStore } from './trust-store.js';
 
@@ -134,10 +134,13 @@ export function runTrustCommand(
     deps.store.set(target, true);
     deps.out(`trusted project ${key} (store: ${deps.store.file})`);
     const configPath = projectConfigPath(target);
+    const globalPath = join(dirname(deps.store.file), 'config.toml');
     deps.out(
-      BRIDGE.exists(configPath)
-        ? `project config ${configPath} will load`
-        : `no project config at ${configPath} yet — one added later changes the project, so it needs 'kubic trust' again`,
+      isSamePath(BRIDGE, configPath, globalPath)
+        ? `${configPath} is your global config: it loads everywhere and needs no trust`
+        : BRIDGE.exists(configPath)
+          ? `project config ${configPath} will load`
+          : `no project config at ${configPath} yet — one added later changes the project, so it needs 'kubic trust' again`,
     );
     // The grant is per project tree, not per file: say what else it unlocks.
     deps.out(

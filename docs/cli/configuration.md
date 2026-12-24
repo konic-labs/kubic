@@ -33,11 +33,14 @@ program that embeds Kubic can name other paths (`enterprisePath`,
 
 The project layer is `.kubic/config.toml` in the nearest directory, from the
 working directory up, that holds `.kubic/` or `.git`, or in the working
-directory itself when none does. The home directory's `.kubic/` is the global
-layer, never a project. So `kubic config` and `kubic run --role` read the same
-committed project from a subdirectory as from the root, and a subdirectory
-with its own `.kubic/` is a project of its own. A missing file is an empty
-layer.
+directory itself when none does. So `kubic config` and `kubic run --role` read
+the same committed project from a subdirectory as from the root, and a
+subdirectory with its own `.kubic/` is a project of its own. A missing file is
+an empty layer.
+
+The home directory's `.kubic/` is the global layer, never a project. There is no
+project layer when your home directory is the project root, or when a link makes
+the project's `config.toml` the global file.
 
 ### Project trust
 

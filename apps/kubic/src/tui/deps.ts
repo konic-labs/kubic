@@ -1,16 +1,8 @@
-// The config projections `kubic tui` consumes, as the boot options and the
-// command deps.
-import type { LaneCompactionOptions } from '@kubic/agent/lane/boot';
-import type { ModelSelection } from '@kubic/agent/model-select';
-import type { PermissionClasses } from '@kubic/agent/permissions';
+// The command deps and boot options of `kubic tui`, from the config projections.
 import { NodeExecutionEnv } from '@kubic/exec/env';
-import type { JournalRetention } from '@kubic/exec/journal';
-import type { ApprovalConfig, InstalledPolicy } from '@kubic/host/approvals';
 import type { SpendCaps } from '@kubic/host/config';
-import type { EffectivePolicy } from '@kubic/host/policy';
-import type { TelemetryTarget } from '@kubic/host/telemetry';
 import { ProcessTerminal } from '@kubic/tui/tui-boundary';
-import type { runtimeLaneDeps } from '../config/projections.js';
+import type { LiveConfigOptions } from '../config/live-config.js';
 import { bootLiveSession } from '../session/live.js';
 import type { ApprovalSeat } from '../session/live-types.js';
 import { readTuiWorkspace } from '../tui-workspace.js';
@@ -27,75 +19,8 @@ export type TuiDepsInput = {
   projectTrust?: 'loaded' | 'untrusted';
   // The `[policy]` spend caps, as `kubic run` is held to them.
   spend?: SpendCaps;
-} & TuiConfigProjection;
-
-// The config projections `kubic tui` consumes. The lane half is
-// `runtimeLaneDeps`' own return type BY NAME: a key that projection gains can
-// never be silently dropped here, because the forwarding table in
-// tuiBootOptions must name every key of this type.
-type TuiConfigProjection = {
-  // `[telemetry]`: where each settled turn goes, as for `kubic run`.
-  telemetry?: TelemetryTarget;
-  // Config projections: the TUI installs the same policy
-  // the headless runner does. Absent means the documented safe default.
-  classes?: PermissionClasses;
-  policySource?: 'config' | 'default';
-  approvals?: ApprovalConfig;
-  policy?: InstalledPolicy;
-  // Config journal retention, threaded from the same
-  // runtimeRunDeps projection `kubic run` uses.
-  journalRetention?: JournalRetention;
-  // Config out-of-scope paths, from that same
-  // projection — the interactive lane's baseline and sweep honour them too.
-  reconcileOutOfScope?: string[];
-  // With: the runtime model pin the config load projected
-  // (cli `--model` > `KUBIC_MODEL` > `[model]`), from the SAME runtimeModelPin
-  // projection `kubic run` consumes, so the interactive boot selects what the
-  // headless one selects.
-  model?: ModelSelection;
-  // Enterprise policy: the SAME resolved EffectivePolicy
-  // `kubic run` gates with (`HeadlessRunDeps.modelPolicy`). It is the only
-  // Dep the run path threads — the role-grant check, the model gate and
-  // the lane tool intersection all derive from it — so a projection that
-  // drops it leaves every enterprise gate inert on the
-  // interactive lane.
-  modelPolicy?: EffectivePolicy;
-  // The pin above is a frozen enterprise `[model]`, so the
-  // live `/model` switch is bound by it too (see TuiRunOptions.modelPinFrozen).
-  modelPinFrozen?: boolean;
-  // The `[session]` compaction policy, from the same
-  // projection `kubic run` consumes — the interactive lane compacts under
-  // the configured policy, not the lane defaults. Absent means the own
-  // defaults.
-  compaction?: LaneCompactionOptions;
-  // The file text the runtime read
-  // at load, from the same projection `kubic run` consumes — the
-  // interactive lane assembles the same prompt. Absent means the lane
-  // assembles its prompt unchanged.
-  systemPromptSection?: string;
-  // The `[ui] theme` reference (a built-in name or a
-  // JSON theme path), threaded from the same config load `kubic run`
-  // consumes. Absent means the shipped brand palette.
-  theme?: string;
-  // `[ui] foldTurns`: false keeps finished turns open in the transcript.
-  foldTurns?: boolean;
-  // `[ui] rail`: false leaves the transcript the whole width.
-  rail?: boolean;
-  // The project-trust check for skills discovery,
-  // threaded from the same config report `kubic run` consumes — a store
-  // grant checked per ancestor on the interactive lane.
-  skills?: {
-    homeDir?: string;
-    cwd?: string;
-    trusted?: boolean;
-    trustProject?: (dir: string) => boolean;
-    // The config `skills` projection.
-    settingsSkills?: string[];
-  };
-  // The same check gates the project models.json on
-  // this lane's assembled catalog.
-  trustProject?: (path: string) => boolean;
-} & ReturnType<typeof runtimeLaneDeps>;
+} & LiveConfigOptions &
+  Pick<TuiRunOptions, 'theme' | 'foldTurns' | 'rail'>;
 
 function definedOnly<T extends object>(
   table: T,
@@ -108,72 +33,19 @@ function definedOnly<T extends object>(
   return out;
 }
 
-// The boot options `tuiDepsWithDefaults` hands `bootLiveSession`, projected from
-// the config deps plus the parsed parity flags. Pure and exported so the prod
-// wiring — including the model pin — is testable without opening a terminal.
-// The forwarding table lives here: every TuiConfigProjection key must appear
-// (possibly undefined), so omitting one is a compile error.
+// The boot options `tuiDepsWithDefaults` hands `bootLiveSession`: the config
+// deps whole, so a projection can never be dropped on the way, plus the parsed
+// parity flags. Pure and exported so the prod wiring — including the model pin
+// — is testable without opening a terminal.
 /** @internal */
 export function tuiBootOptions(
   provided: TuiDepsInput,
   flags: TuiBootFlags | undefined,
   answer: ApprovalSeat | undefined,
 ): TuiRunOptions {
-  const forwarded = {
-    classes: provided.classes,
-    approvals: provided.approvals,
-    policySource: provided.policySource,
-    policy: provided.policy,
-    journalRetention: provided.journalRetention,
-    reconcileOutOfScope: provided.reconcileOutOfScope,
-    // The `[session]` compaction policy `kubic run` threads.
-    compaction: provided.compaction,
-    // The `[agent] systemPromptFile` text `kubic run` threads.
-    systemPromptSection: provided.systemPromptSection,
-    // `[agent] projectInstructions`, as `kubic run` reads it.
-    projectInstructions: provided.projectInstructions,
-    // The project models.json refusal, as `kubic run` reads it.
-    projectProvidersRefusal: provided.projectProvidersRefusal,
-    // `[cost] team`, as `kubic run` records it.
-    sessionTeam: provided.sessionTeam,
-    // The `[[hooks]]`, as `kubic run` runs them.
-    hooks: provided.hooks,
-    // The region declarations and the fallback chain, as `kubic run` reads
-    // them.
-    providerRegions: provided.providerRegions,
-    modelFallback: provided.modelFallback,
-    oidc: provided.oidc,
-    mcp: provided.mcp,
-    sandbox: provided.sandbox,
-    telemetry: provided.telemetry,
-    // `[agent].name` (journal and reconciliation attribution)
-    // and the `[roles.<name>]` layers `--role` merges under the document.
-    agentId: provided.agentId,
-    roles: provided.roles,
-    // The effective thinking level with its source
-    // (`--thinking` > `KUBIC_MODEL_THINKING` > file layers) — the lane
-    // resolves it against the session's stored level and the role default.
-    thinking: provided.thinking,
-    // The merged `[model]` ladder — the lane climbs
-    // the role's own rungs first.
-    escalate: provided.escalate,
-    model: provided.model,
-    // Enterprise policy: the role-grant, model and tool
-    // gates of the interactive boot all read this one object.
-    modelPolicy: provided.modelPolicy,
-    modelPinFrozen: provided.modelPinFrozen,
-    // The `[ui] theme` reference (resolved by runTuiCommand
-    // before the alt-screen opens).
-    theme: provided.theme,
-    foldTurns: provided.foldTurns,
-    rail: provided.rail,
-    // The per-path trust check and the skills roots it gates.
-    skills: provided.skills,
-    trustProject: provided.trustProject,
-  } satisfies Record<keyof TuiConfigProjection, unknown>;
-  const projection = definedOnly(forwarded);
+  const { out, err, version, projectTrust, spend, ...config } = provided;
   return {
-    ...projection,
+    ...definedOnly(config),
     ...(answer === undefined ? {} : { answer }),
     ...(flags?.role === undefined ? {} : { role: flags.role }),
     ...(flags?.noSkills === undefined ? {} : { noSkills: flags.noSkills }),

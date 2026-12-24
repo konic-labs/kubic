@@ -259,6 +259,9 @@ export interface LiveSession {
   // Every provider key handed out so far, for a front end that writes the
   // session's text somewhere else than the screen.
   liveSecrets?: () => string[];
+  // The whole conversation, what a compaction or a reset left behind
+  // included. The lane's own `entries` hold what the model still reads.
+  history?: () => Promise<readonly EntryRecord[]>;
   // The mid-session reconcile sweep. A `bash` write is not
   // intercepted by the file tools, so it reaches the journal only through the
   // sweep; the root runs it when a turn that used the shell settles, so the

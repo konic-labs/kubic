@@ -9,6 +9,8 @@
 //   - an editor that goes away in the middle of a command leaves nothing
 //     running: the process ends by itself, with exit 0;
 //   - SIGTERM in the middle of a command ends it too, with exit 143;
+//   - started inside a project whose config is refused, or not trusted yet, it
+//     says nothing about it on stdout and opens another project all the same;
 //   - the bundle loads the protocol SDK only for this command.
 //
 // The protocol itself is tested in apps/kubic/test/acp/, in process.
@@ -44,7 +46,7 @@ function bounded(work, what) {
 
 // The editor's end of one agent process.
 class Editor {
-  constructor(root, { cwd, home }) {
+  constructor(root, { cwd, home, launch }) {
     this.updates = [];
     this.stray = [];
     this.stderr = '';
@@ -55,7 +57,7 @@ class Editor {
       process.execPath,
       [join(root, 'bin', 'kubic.js'), 'acp'],
       {
-        cwd: home,
+        cwd: launch,
         env: {
           PATH: process.env.PATH ?? '',
           HOME: home,
@@ -208,21 +210,45 @@ const whileRunning = (exit, leave) => async (editor) => {
   return exit;
 };
 
+// Started inside a project with `config`, which Kubic refuses there.
+const startedIn = (config) => ({
+  config,
+  drive: async (editor, problems) => {
+    await editor.open();
+    const answer = await editor.prompt('hello');
+    if (answer.stopReason !== 'end_turn') {
+      problems.push(`a turn ended with ${JSON.stringify(answer)}`);
+    }
+    editor.child.stdin.end();
+    return 0;
+  },
+});
+
 const PROBES = [
   ['a whole turn', aWholeTurn],
+  ['a broken project', startedIn('[policy]\nbogus_key = 1\n')],
+  ['an untrusted project', startedIn('[model]\nprovider = "faux"\n')],
   ['a lost editor', whileRunning(0, (child) => child.stdin.end())],
   ['SIGTERM', whileRunning(143, (child) => child.kill('SIGTERM'))],
 ];
 
 async function probe(root, scratch, index) {
-  const [name, drive] = PROBES[index];
+  const [name, probed] = PROBES[index];
+  const { drive, config } =
+    typeof probed === 'function' ? { drive: probed } : probed;
   const cwd = join(scratch, `project-${index}`);
   const home = join(scratch, `home-${index}`);
   mkdirSync(cwd);
   mkdirSync(home);
   writeFileSync(join(cwd, 'README.txt'), 'acp smoke fixture\n');
+  const launch = join(scratch, `launch-${index}`);
+  mkdirSync(launch);
+  if (config !== undefined) {
+    mkdirSync(join(launch, '.kubic'));
+    writeFileSync(join(launch, '.kubic', 'config.toml'), config);
+  }
   const problems = [];
-  const editor = new Editor(root, { cwd, home });
+  const editor = new Editor(root, { cwd, home, launch });
   try {
     const want = await drive(editor, problems);
     const left = Date.now();
@@ -233,7 +259,7 @@ async function probe(root, scratch, index) {
     if (editor.stray.length > 0) {
       problems.push(`not the protocol on stdout: ${editor.stray.join(' | ')}`);
     }
-    if (existsSync(join(home, '.git')) || existsSync(join(home, 'made.txt'))) {
+    if (existsSync(join(launch, 'made.txt'))) {
       problems.push('it worked in the folder it was started in');
     }
   } catch (error) {

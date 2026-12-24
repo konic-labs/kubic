@@ -43,7 +43,7 @@ export async function openReadOnlySessionStorage(
 // resolved (macOS /var → /private/var); a path that no longer exists keeps
 // its lexical form, matching journal-cli's rule, so it can then only match
 // itself.
-function canonicalWorkspace(path: string): string {
+export function canonicalWorkspace(path: string): string {
   try {
     return createNodeFileBridge('/').realPath?.(path) ?? path;
   } catch {

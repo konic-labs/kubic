@@ -178,7 +178,7 @@ export interface SessionBootConfig {
 // What this invocation asks for, and what differs between the front ends.
 export interface SessionBootRequest {
   // Names the session's audit rows and the base-revision probe.
-  command: 'run' | 'tui';
+  command: 'run' | 'tui' | 'acp';
   context: Context;
   // Attach this session; absent creates a new one.
   sessionId?: string;

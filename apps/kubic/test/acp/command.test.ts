@@ -2,6 +2,7 @@
 // for every way an editor can leave.
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
+import { StoredSessions } from '@kubic/host/sessions';
 import { describe, expect, it } from 'vitest';
 import { runAcpCommand } from '../../src/acp/command.js';
 import { openAcpFolder } from '../../src/runners/acp.js';
@@ -34,6 +35,7 @@ function serve() {
     events,
     log,
     isDirectory: () => true,
+    stored: new StoredSessions(sessionsRoot),
     openFolder: (cwd) =>
       openAcpFolder({ out: log, debug: log }, {}, cwd, {
         models,

@@ -50,7 +50,10 @@ export function createAcpAgent(
       return {
         protocolVersion: sdk.PROTOCOL_VERSION,
         agentInfo: { name: 'kubic', title: 'Kubic', version },
-        agentCapabilities: {},
+        agentCapabilities: {
+          loadSession: true,
+          sessionCapabilities: { list: {}, resume: {}, close: {} },
+        },
         authMethods: [],
       };
     })
@@ -58,6 +61,27 @@ export function createAcpAgent(
       answer(async () => ({
         sessionId: await sessions.create(params, clientOf(client)),
       })),
+    )
+    .onRequest(methods.agent.session.list, ({ params }) =>
+      answer(() => sessions.list(params)),
+    )
+    .onRequest(methods.agent.session.load, ({ params, client }) =>
+      answer(async () => {
+        await sessions.load(params, clientOf(client));
+        return {};
+      }),
+    )
+    .onRequest(methods.agent.session.resume, ({ params, client }) =>
+      answer(async () => {
+        await sessions.resume(params, clientOf(client));
+        return {};
+      }),
+    )
+    .onRequest(methods.agent.session.close, ({ params }) =>
+      answer(async () => {
+        await sessions.close(params.sessionId);
+        return {};
+      }),
     )
     .onRequest(methods.agent.session.prompt, ({ params, signal }) =>
       answer(async () => ({

@@ -15,6 +15,7 @@ import {
   type SessionHandle,
   type SessionStore,
 } from '@kubic/agent/lane/session-store';
+import { readSessionEntries } from '@kubic/agent/lane/transcript';
 import { ModelSelectError } from '@kubic/agent/model-select';
 import { responseState } from '@kubic/agent/models-config';
 import { walkFiles } from '@kubic/agent/ops/walk';
@@ -146,7 +147,7 @@ function liveSessionBoot(
 ): SessionBoot {
   return new SessionBoot(
     {
-      command: 'tui',
+      command: options.command ?? 'tui',
       context,
       ...(sessionId === undefined ? {} : { sessionId }),
       ...(options.role === undefined ? {} : { role: options.role }),
@@ -291,6 +292,10 @@ async function describeBoot(
     responseState: () => responseState(models),
     journal: boot.journal as FileJournalStore,
     liveSecrets: () => boot.liveSecrets(),
+    history: () =>
+      readSessionEntries((boot.session as SessionHandle).storage, context, {
+        history: 'all',
+      }),
     keySourceOf: (provider: string) =>
       boot.assembled?.providers.get(provider)?.authSource,
     ...sessionReaders(store, boot.root, env.cwd, id, context),

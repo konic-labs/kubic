@@ -48,6 +48,7 @@ describe('a risky command', () => {
       'destructive-shell',
     );
     expect(editor.log).toEqual([
+      'session_info_update',
       `tool_call ${call} pending`,
       `ask ${call}`,
       `tool_call_update ${call} in_progress`,

@@ -30,9 +30,7 @@
         "@earendil-works/pi-durable",
         "@earendil-works/pi-schema",
         "@earendil-works/pi-telemetry",
-        "@earendil-works/pi-tui",
-        // A peer of the Agent Client Protocol SDK, which imports it.
-        "zod"
+        "@earendil-works/pi-tui"
       ],
       "entry": ["scripts/*.mjs", "test/*.ts"],
       "project": ["**/*.ts", "**/*.mjs"]

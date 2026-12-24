@@ -4,12 +4,13 @@
 // stream did not carry.
 import { randomUUID } from 'node:crypto';
 import type {
+  ContentBlock,
   SessionUpdate,
   ToolCallContent,
   ToolCallStatus,
 } from '@agentclientprotocol/sdk';
 import type { KubicLaneEvent } from '@kubic/agent/lane/events';
-import type { EntryRecord } from '@kubic/agent/pi-boundary';
+import { type EntryRecord, UserEntry } from '@kubic/agent/pi-boundary';
 import {
   type CallArgs,
   callFace,
@@ -33,6 +34,8 @@ export interface UpdateFeedOptions {
 interface Block {
   readonly type?: unknown;
   readonly text?: unknown;
+  readonly data?: unknown;
+  readonly mimeType?: unknown;
   readonly id?: unknown;
   readonly name?: unknown;
   readonly arguments?: unknown;
@@ -85,6 +88,8 @@ export class UpdateFeed {
   // The answer being streamed, and the id its chunks share.
   private draft = '';
   private messageId: string = randomUUID();
+  // An earlier conversation is being shown again, not a turn.
+  private replaying = false;
   /** Why the model stopped, from its newest answer. */
   lastStop: string | undefined;
 
@@ -95,6 +100,21 @@ export class UpdateFeed {
   /** Entries that are not news: the conversation as it was opened. */
   seen(entries: readonly EntryRecord[]): void {
     for (const entry of entries) this.shown.add(entry.id);
+  }
+
+  /**
+   * Shows a whole earlier conversation, the prompts included. Nothing is read
+   * from today's files: a change is what its call and the journal say it was.
+   */
+  replay(entries: readonly EntryRecord[]): void {
+    this.shown.clear();
+    this.open.clear();
+    this.finished.clear();
+    this.replaying = true;
+    this.catchUp(entries);
+    this.closeCalls();
+    this.replaying = false;
+    this.lastStop = undefined;
   }
 
   apply(event: KubicLaneEvent): void {
@@ -166,7 +186,12 @@ export class UpdateFeed {
     const was = this.open.get(toolCallId);
     if (was === undefined) {
       const { cwd, readFile } = this.options;
-      const content = plannedChange(name, args, cwd, readFile);
+      const content = plannedChange(
+        name,
+        args,
+        cwd,
+        this.replaying ? () => undefined : readFile,
+      );
       this.open.set(toolCallId, status);
       this.options.send({
         sessionUpdate: 'tool_call',
@@ -222,6 +247,10 @@ export class UpdateFeed {
     if (this.shown.has(entry.id)) return;
     this.shown.add(entry.id);
     const message = messageOf(entry);
+    // In a turn the editor shows its own prompt.
+    if (this.replaying && UserEntry.kind === entry.kind) {
+      this.prompt(message);
+    }
     if (message?.role === 'assistant') this.answer(message);
     if (
       message?.role === 'toolResult' &&
@@ -230,6 +259,27 @@ export class UpdateFeed {
       this.finish(message.toolCallId, String(message.toolName ?? 'tool'), {
         isError: message.isError === true,
         entry,
+      });
+    }
+  }
+
+  private prompt(message: Message | undefined): void {
+    if (message === undefined) return;
+    const messageId = randomUUID();
+    for (const { type, text, data, mimeType } of blocksOf(message)) {
+      const content: ContentBlock | undefined =
+        type === 'text' && typeof text === 'string'
+          ? { type, text }
+          : type === 'image' &&
+              typeof data === 'string' &&
+              typeof mimeType === 'string'
+            ? { type, data, mimeType }
+            : undefined;
+      if (content === undefined) continue;
+      this.options.send({
+        sessionUpdate: 'user_message_chunk',
+        messageId,
+        content,
       });
     }
   }

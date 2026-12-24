@@ -22,6 +22,7 @@ import {
 // session runs, the parsed flags, the approval seat and the test seams.
 export type LiveConfigOptions = Omit<
   LiveSessionOptions,
+  | 'command'
   | 'sessionsRoot'
   | 'env'
   | 'modelsCwd'

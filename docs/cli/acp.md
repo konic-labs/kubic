@@ -31,6 +31,15 @@ process was started in is not used. When a project is not trusted or its config
 is refused, the editor shows the reason (for an untrusted project: run
 [`kubic trust`](trust.md) in it), and the other sessions go on.
 
+## Earlier sessions
+
+The editor lists the sessions of a folder, most recently used first, and can
+open one again with its whole conversation, prompts, changes and answers
+included. They are the same sessions as in the terminal: one you started in the
+editor is in [`/resume`](tui.md) of `kubic tui`, and the other way round. A
+session is open in one place at a time, so close it in one before you open it in
+the other. It always opens in the folder it was started in.
+
 ## Approvals
 
 A risky call asks in the editor, with the change or the command in the

@@ -74,47 +74,60 @@ export async function summarizeProjectSessions(
     )
     .slice(0, options.limit ?? 30);
   const summaries: SessionSummary[] = [];
-  for (const entry of listed) {
-    const base = {
-      id: entry.id,
-      ...(entry.meta?.createdAt === undefined
-        ? {}
-        : { createdAt: entry.meta.createdAt }),
-    };
-    const dir = join(options.sessionsRoot, entry.id);
-    if (sessionLockIsLive(dir) !== undefined) {
-      summaries.push({ ...base, state: 'live' });
-      continue;
-    }
-    let storage: Storage;
-    try {
-      storage = await openReadOnlySessionStorage(
+  for (const { id, meta } of listed) {
+    summaries.push(
+      await summarizeSession(
         options.sessionsRoot,
-        entry.id,
-      );
-    } catch {
-      summaries.push({ ...base, state: 'ready' });
-      continue;
-    }
-    try {
-      const prompts = entriesToTranscript(
-        await readSessionEntries(storage, context),
-      ).filter((item) => item.kind === 'user');
-      const first = prompts[0]?.text.split('\n')[0]?.trim() ?? '';
-      const cost = totalSessionUsage(await readSessionUsage(storage, context));
-      summaries.push({
-        ...base,
-        ...(first === '' ? {} : { title: first.slice(0, TITLE_CHARS) }),
-        turns: prompts.length,
-        costUsd: cost.costUsd,
-        // The read raced a new holder: what was read may be partial.
-        state: sessionLockIsLive(dir) === undefined ? 'ready' : 'live',
-      });
-    } catch {
-      summaries.push({ ...base, state: 'ready' });
-    } finally {
-      await storage.close(context);
-    }
+        {
+          id,
+          ...(meta?.createdAt === undefined
+            ? {}
+            : { createdAt: meta.createdAt }),
+        },
+        context,
+      ),
+    );
   }
   return summaries;
+}
+
+/** One stored session's title, turns and cost, read without its lock. */
+export async function summarizeSession(
+  sessionsRoot: string,
+  base: Pick<SessionSummary, 'id' | 'createdAt'>,
+  context: Context,
+): Promise<SessionSummary> {
+  const dir = join(sessionsRoot, base.id);
+  if (sessionLockIsLive(dir) !== undefined) return { ...base, state: 'live' };
+  let storage: Storage;
+  try {
+    storage = await openReadOnlySessionStorage(sessionsRoot, base.id);
+  } catch {
+    return { ...base, state: 'ready' };
+  }
+  try {
+    const prompts = entriesToTranscript(
+      await readSessionEntries(storage, context),
+    ).filter((item) => item.kind === 'user');
+    const title = sessionTitle(prompts[0]?.text ?? '');
+    const cost = totalSessionUsage(await readSessionUsage(storage, context));
+    return {
+      ...base,
+      ...(title === undefined ? {} : { title }),
+      turns: prompts.length,
+      costUsd: cost.costUsd,
+      // The read raced a new holder: what was read may be partial.
+      state: sessionLockIsLive(dir) === undefined ? 'ready' : 'live',
+    };
+  } catch {
+    return { ...base, state: 'ready' };
+  } finally {
+    await storage.close(context);
+  }
+}
+
+/** A session's title: the first line of its first prompt. */
+export function sessionTitle(prompt: string): string | undefined {
+  const first = prompt.split('\n')[0]?.trim() ?? '';
+  return first === '' ? undefined : first.slice(0, TITLE_CHARS);
 }

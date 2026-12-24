@@ -9,9 +9,11 @@ import type {
   StopReason,
 } from '@agentclientprotocol/sdk';
 import type { KubicLaneEvent } from '@kubic/agent/lane/events';
+import { entriesToTranscript } from '@kubic/agent/lane/transcript';
 import type { ApprovalRequest, ApprovalVerdict } from '@kubic/host/approvals';
 import type { SpendWatch } from '@kubic/host/cost';
 import { redactSecretValues } from '@kubic/host/secret-refs';
+import { sessionTitle } from '@kubic/host/sessions';
 import type {
   LiveLane,
   LiveSession,
@@ -68,6 +70,8 @@ const EVENTS_BOUND_MS = 1_000;
 
 export class AcpSession {
   readonly id: string;
+  /** Its first prompt, on one line; undefined until there is one. */
+  title: string | undefined;
   private readonly options: AcpSessionOptions;
   private readonly lane: LiveLane;
   private readonly turns: SessionTurns;
@@ -95,7 +99,7 @@ export class AcpSession {
       notices: client.notices,
       journal: live.journal,
       readFile: options.readFile,
-      send: (update) => client.update(this.id, this.redacted(update)),
+      send: (update) => this.send(update),
     });
     this.turns = new SessionTurns(
       this.lane,
@@ -106,6 +110,29 @@ export class AcpSession {
       },
       live.turnSpans,
     );
+  }
+
+  get cwd(): string {
+    return this.options.cwd;
+  }
+
+  /** Whether a prompt waits for its answer. */
+  get working(): boolean {
+    return this.prompts.size > 0;
+  }
+
+  /**
+   * Takes up the stored conversation before the first prompt: sent to the
+   * editor whole, or only known, so that no turn sends it as its own.
+   */
+  async takeUp(replay: boolean): Promise<void> {
+    const entries = (await this.options.live.history?.()) ?? [];
+    if (replay) this.feed.replay(entries);
+    else this.feed.seen(entries);
+    const first = entriesToTranscript(entries).find(
+      (item) => item.kind === 'user',
+    );
+    this.title = sessionTitle(first?.text ?? '');
   }
 
   /** Runs one prompt to its end. A second one waits for the first. */
@@ -121,6 +148,14 @@ export class AcpSession {
     this.prompts.add(prompt);
     const withdraw = (): void => void this.cancel();
     signal.addEventListener('abort', withdraw);
+    if (this.title === undefined) {
+      this.title = this.redacted(sessionTitle(text));
+      this.send({
+        sessionUpdate: 'session_info_update',
+        title: this.title ?? null,
+        updatedAt: new Date().toISOString(),
+      });
+    }
     for (const line of this.lines.splice(0)) this.feed.notice(line);
     try {
       const turn = await this.turns.run(text, { whenBusy: 'followUp' });
@@ -324,6 +359,10 @@ export class AcpSession {
       }
     }
     return {};
+  }
+
+  private send(update: SessionUpdate): void {
+    this.options.client.update(this.id, this.redacted(update));
   }
 
   private redacted<T>(value: T): T {

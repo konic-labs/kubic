@@ -6,10 +6,13 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as sdk from '@agentclientprotocol/sdk';
+import { StoredSessions } from '@kubic/host/sessions';
 import { createAcpAgent } from '../../src/acp/agent.js';
 import { AcpSessions } from '../../src/acp/sessions.js';
 import type { AcpCommandOptions } from '../../src/cli/context.js';
 import { openAcpFolder } from '../../src/runners/acp.js';
+import type { LiveSessionOptions } from '../../src/session/live-options.js';
+import type { LiveSession } from '../../src/session/live-types.js';
 import { type FauxStep, fauxModels } from './faux-lane.js';
 import { waitFor } from './wait.js';
 
@@ -23,6 +26,11 @@ export interface EditorOptions {
   readonly answer?: Answer;
   readonly capabilities?: sdk.ClientCapabilities;
   readonly flags?: AcpCommandOptions;
+  /** The store of an earlier editor, as after a restart. */
+  readonly sessionsRoot?: string;
+  readonly compaction?: LiveSessionOptions['compaction'];
+  /** What the session counts as a provider key it handed out. */
+  readonly secrets?: string[];
 }
 
 /** Picks the option with this name's start, as a person reading them would. */
@@ -47,7 +55,9 @@ export class Editor {
   readonly updates: sdk.SessionNotification[] = [];
   readonly asks: sdk.RequestPermissionRequest[] = [];
   readonly agentLog: string[] = [];
-  readonly sessionsRoot = folder('sessions');
+  readonly sessionsRoot: string;
+  /** The sessions as they booted, newest last. */
+  readonly booted: LiveSession[] = [];
   readonly script: ReturnType<typeof fauxModels>;
   readonly sessions: AcpSessions;
   readonly connection: sdk.ClientConnection;
@@ -56,6 +66,7 @@ export class Editor {
 
   constructor(options: EditorOptions = {}) {
     this.answer = options.answer ?? choose('Allow once');
+    this.sessionsRoot = options.sessionsRoot ?? folder('sessions');
     this.capabilities = options.capabilities ?? {};
     this.script = fauxModels(
       options.steps ?? [],
@@ -70,11 +81,31 @@ export class Editor {
     this.sessions = new AcpSessions({
       log,
       isDirectory: (path) => !path.endsWith('missing'),
-      openFolder: (cwd) =>
-        openAcpFolder({ out: log, debug: log }, options.flags ?? {}, cwd, {
-          models: this.script.models,
-          sessionsRoot: this.sessionsRoot,
-        }),
+      stored: new StoredSessions(this.sessionsRoot, { pageSize: 3 }),
+      openFolder: async (cwd) => {
+        const opened = await openAcpFolder(
+          { out: log, debug: log },
+          options.flags ?? {},
+          cwd,
+          {
+            models: this.script.models,
+            sessionsRoot: this.sessionsRoot,
+            ...(options.compaction === undefined
+              ? {}
+              : { compaction: options.compaction }),
+          },
+        );
+        return {
+          ...opened,
+          boot: async (answer, sessionId) => {
+            const live = await opened.boot(answer, sessionId);
+            const { secrets } = options;
+            if (secrets !== undefined) live.liveSecrets = () => secrets;
+            this.booted.push(live);
+            return live;
+          },
+        };
+      },
     });
     this.connection = sdk
       .client({ name: 'scripted editor' })
@@ -113,15 +144,49 @@ export class Editor {
 
   /** Initializes on the first call, then opens a session in `cwd`. */
   async open(cwd: string, mcpServers: sdk.McpServer[] = []): Promise<string> {
-    this.ready ??= this.initialize();
-    await this.ready;
+    await this.started();
     const { sessionId } = await this.agent.request(
       sdk.methods.agent.session.new,
       { cwd, mcpServers },
     );
     return sessionId;
   }
+
+  /** Opens a stored session, its conversation sent first. */
+  async load(sessionId: string, cwd: string): Promise<void> {
+    await this.started();
+    await this.agent.request(sdk.methods.agent.session.load, {
+      sessionId,
+      cwd,
+      mcpServers: [],
+    });
+    this.log.push('loaded');
+  }
+
+  async resume(sessionId: string, cwd: string): Promise<void> {
+    await this.started();
+    await this.agent.request(sdk.methods.agent.session.resume, {
+      sessionId,
+      cwd,
+    });
+  }
+
+  async closeSession(sessionId: string): Promise<void> {
+    await this.agent.request(sdk.methods.agent.session.close, { sessionId });
+  }
+
+  async list(
+    request: sdk.ListSessionsRequest = {},
+  ): Promise<sdk.ListSessionsResponse> {
+    await this.started();
+    return this.agent.request(sdk.methods.agent.session.list, request);
+  }
+
   private ready: Promise<unknown> | undefined;
+  private async started(): Promise<void> {
+    this.ready ??= this.initialize();
+    await this.ready;
+  }
 
   async prompt(
     sessionId: string,
@@ -191,7 +256,8 @@ export class Editor {
     this.connection.close();
   }
 
-  private of(sessionId: string): sdk.SessionUpdate[] {
+  /** Every update of a session, oldest first. */
+  of(sessionId: string): sdk.SessionUpdate[] {
     return this.updates
       .filter((notification) => notification.sessionId === sessionId)
       .map(({ update }) => update);

@@ -23,7 +23,10 @@ describe('initialize', () => {
     expect(answer).toEqual({
       protocolVersion: 1,
       agentInfo: { name: 'kubic', title: 'Kubic', version: '0.0.0-test' },
-      agentCapabilities: {},
+      agentCapabilities: {
+        loadSession: true,
+        sessionCapabilities: { list: {}, resume: {}, close: {} },
+      },
       authMethods: [],
     });
   });
@@ -71,7 +74,7 @@ describe('session/new', () => {
     ]);
     await editor.prompt(id, 'hi');
     expect(editor.text(id)).toBe('hello');
-    expect(editor.updates[0]?.update).toMatchObject({
+    expect(editor.updates[1]?.update).toMatchObject({
       sessionUpdate: 'notice',
       severity: 'warning',
       title: expect.stringContaining('docs'),
@@ -80,6 +83,41 @@ describe('session/new', () => {
 });
 
 describe('session/prompt', () => {
+  it('names the session after its first prompt, once', async () => {
+    start({ steps: ['one', 'two'] });
+    const id = await editor.open(folder('title'));
+    await editor.prompt(id, 'Fix the cart\nand test it');
+    await editor.prompt(id, 'something else');
+    expect(
+      editor
+        .of(id)
+        .filter(({ sessionUpdate }) => sessionUpdate === 'session_info_update'),
+    ).toEqual([
+      {
+        sessionUpdate: 'session_info_update',
+        title: 'Fix the cart',
+        updatedAt: expect.any(String),
+      },
+    ]);
+  });
+
+  it('never sends a provider key, wherever it turns up', async () => {
+    const key = 'sk-live-0123456789abcdef';
+    start({
+      secrets: [key],
+      steps: [
+        [fauxToolCall('bash', { command: `rm -rf x; echo ${key}` })],
+        `it is ${key}`,
+      ],
+    });
+    const id = await editor.open(folder('secret'));
+    await editor.prompt(id, `my key is ${key}`);
+    expect(editor.asks).toHaveLength(1);
+    expect(JSON.stringify(editor.asks)).not.toContain(key);
+    expect(JSON.stringify(editor.updates)).not.toContain(key);
+    expect(editor.text(id)).toContain('it is ');
+  });
+
   it('sends the answer once, then the stop reason', async () => {
     start({ steps: ['The answer is 42.'] });
     const id = await editor.open(folder('echo'));
@@ -205,6 +243,7 @@ describe('tool calls', () => {
     });
     const call = card?.toolCallId;
     expect(editor.log).toEqual([
+      'session_info_update',
       `tool_call ${call} pending`,
       `tool_call_update ${call} in_progress`,
       `tool_call_update ${call} completed`,

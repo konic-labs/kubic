@@ -10,7 +10,11 @@ import {
   INTERRUPT_EXIT_CODES,
 } from '@kubic/core/cli/exit-codes';
 import { createAcpAgent } from './agent.js';
-import { AcpSessions, type AcpSessionsDeps } from './sessions.js';
+import {
+  AcpSessions,
+  type AcpSessionsDeps,
+  CLOSE_BOUND_MS,
+} from './sessions.js';
 import { claimStdout } from './stdio.js';
 
 export interface AcpCommandDeps extends AcpSessionsDeps {
@@ -24,10 +28,6 @@ export interface AcpCommandDeps extends AcpSessionsDeps {
 
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 const FATAL = ['uncaughtException', 'unhandledRejection'] as const;
-
-// How long each step of a session's end may take: the running turn, then the
-// close. An editor kills an agent that does not leave.
-const CLOSE_BOUND_MS = 3_000;
 
 export async function runAcpCommand(
   deps: AcpCommandDeps,

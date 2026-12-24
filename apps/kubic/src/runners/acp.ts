@@ -10,6 +10,7 @@ import {
 import { auditLedgerDirFor } from '@kubic/host/audit';
 import { refreshManagedPolicy } from '@kubic/host/config';
 import { emitNoIsolationNotice, shouldEmitNotice } from '@kubic/host/doctor';
+import { defaultSessionsRoot, StoredSessions } from '@kubic/host/sessions';
 import type { TelemetryTarget } from '@kubic/host/telemetry';
 import { runAcpCommand } from '../acp/command.js';
 import type { AcpFolder } from '../acp/sessions.js';
@@ -48,6 +49,7 @@ export function acpBootOptions(
   return liveBootOptions<LiveSessionOptions>(
     {
       ...config,
+      command: 'acp',
       env: new NodeExecutionEnv(cwd),
       modelsCwd: cwd,
       skills: { ...config.skills, cwd },
@@ -73,8 +75,11 @@ export async function openAcpFolder(
   io: ProdRunnerIo,
   options: AcpCommandOptions,
   cwd: string,
-  // A test's scripted model and its own sessions root.
-  seams: Pick<LiveSessionOptions, 'models' | 'sessionsRoot'> = {},
+  // A test's scripted model, its own sessions root and a small context.
+  seams: Pick<
+    LiveSessionOptions,
+    'models' | 'sessionsRoot' | 'compaction'
+  > = {},
 ): Promise<AcpFolder> {
   const warnings: string[] = [];
   const warn = (line: string): void => {
@@ -103,8 +108,8 @@ export async function openAcpFolder(
     files: createNodeFileBridge(cwd),
     warnings,
     spend: await openSpendWatch(runtimeSpendDeps(cliConfig).spend),
-    boot: (answer) =>
-      bootLiveSession(undefined, {
+    boot: (answer, sessionId) =>
+      bootLiveSession(sessionId, {
         ...acpBootOptions(cliConfig, options, cwd, answer),
         ...telemetry,
         ...seams,
@@ -138,6 +143,7 @@ export function acpRunner(io: ProdRunnerIo): ProdRunners['acp'] {
       events: process,
       log: io.debug,
       isDirectory,
+      stored: new StoredSessions(defaultSessionsRoot()),
       openFolder: (cwd) => openAcpFolder(io, options, cwd),
     });
   };

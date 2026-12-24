@@ -27,6 +27,8 @@ import type { DebugSink } from '@kubic/host/run';
 import type { TelemetryTarget } from '@kubic/host/telemetry';
 
 export interface LiveSessionOptions {
+  // The front end, as the session's audit rows name it. Absent means `tui`.
+  command?: 'tui' | 'acp';
   sessionsRoot?: string;
   env?: NodeExecutionEnv;
   // Where the project's models.json is looked for. Absent means the process's

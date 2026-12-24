@@ -1,0 +1,73 @@
+// The protocol side of `kubic acp`: which requests Kubic answers, and with
+// what. Protocol version 1; a client that asks for a newer one is told so by
+// the version in the answer, as the protocol has it.
+import type {
+  AgentApp,
+  AgentContext,
+  ClientCapabilities,
+} from '@agentclientprotocol/sdk';
+import { AcpRefusal } from './refusal.js';
+import type { AcpClient } from './session.js';
+import type { AcpSessions } from './sessions.js';
+
+/** The SDK, loaded by the command so that no other command pays for it. */
+export type AcpSdk = typeof import('@agentclientprotocol/sdk');
+
+export function createAcpAgent(
+  sdk: AcpSdk,
+  sessions: AcpSessions,
+  version: string,
+): AgentApp {
+  const { methods } = sdk;
+  let capabilities: ClientCapabilities = {};
+  const clientOf = (context: AgentContext): AcpClient => ({
+    notices: (capabilities.session?.notices ?? null) !== null,
+    update: (sessionId, update) => {
+      // A closed connection has nobody to tell.
+      void context
+        .notify(methods.client.session.update, { sessionId, update })
+        .catch(() => undefined);
+    },
+    ask: (request, cancellationSignal) =>
+      context.request(methods.client.session.requestPermission, request, {
+        cancellationSignal,
+        stopWaitingOnCancel: true,
+      }),
+  });
+  // A refusal in the protocol's own error, any other failure as it is.
+  const answer = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (error) {
+      if (!(error instanceof AcpRefusal)) throw error;
+      throw new sdk.RequestError(error.code, error.message, error.data);
+    }
+  };
+  return sdk
+    .agent({ name: 'kubic' })
+    .onRequest(methods.agent.initialize, ({ params }) => {
+      capabilities = params.clientCapabilities ?? {};
+      return {
+        protocolVersion: sdk.PROTOCOL_VERSION,
+        agentInfo: { name: 'kubic', title: 'Kubic', version },
+        agentCapabilities: {},
+        authMethods: [],
+      };
+    })
+    .onRequest(methods.agent.session.new, ({ params, client }) =>
+      answer(async () => ({
+        sessionId: await sessions.create(params, clientOf(client)),
+      })),
+    )
+    .onRequest(methods.agent.session.prompt, ({ params, signal }) =>
+      answer(async () => ({
+        stopReason: await sessions
+          .get(params.sessionId)
+          .prompt(params.prompt, signal),
+      })),
+    )
+    .onNotification(methods.agent.session.cancel, async ({ params }) => {
+      // A notification has no answer, so an unknown id has none either.
+      await sessions.find(params.sessionId)?.cancel();
+    });
+}

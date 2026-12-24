@@ -32,7 +32,9 @@
         "@earendil-works/pi-durable",
         "@earendil-works/pi-schema",
         "@earendil-works/pi-telemetry",
-        "@earendil-works/pi-tui"
+        "@earendil-works/pi-tui",
+        // A peer of the Agent Client Protocol SDK, which imports it.
+        "zod"
       ],
       // The vitest plugin would add every *.test.ts as an entry, which makes
       // any test import count as use. It is off here, so `ignore` below holds.

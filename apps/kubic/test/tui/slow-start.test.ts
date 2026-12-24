@@ -1,13 +1,14 @@
 // The TUI opens after the first walk of the workspace. Until then the main
 // screen says what is going on; once the screen is up, nothing prints under it.
 import { describe, expect, it } from 'vitest';
-import type { TuiBootFlags, TuiRunDeps } from '../../src/tui/options.js';
+import type { LiveBootFlags } from '../../src/session/live-options.js';
+import type { TuiRunDeps } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
 describe('a slow start of the TUI', () => {
   it('hands the first boot a line for the main screen', async () => {
     const errors: string[] = [];
-    let flags: TuiBootFlags | undefined;
+    let flags: LiveBootFlags | undefined;
     const deps: TuiRunDeps = {
       out: () => {},
       err: (line) => errors.push(line),

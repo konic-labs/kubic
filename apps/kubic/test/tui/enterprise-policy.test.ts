@@ -30,8 +30,9 @@ import { runtimeModelPin } from '../../src/config/model-selection.js';
 import { runtimeApprovalDeps } from '../../src/config/projections.js';
 import { prodTuiDeps } from '../../src/runners/session.js';
 import { bootLiveSession } from '../../src/session/live.js';
+import type { LiveBootFlags } from '../../src/session/live-options.js';
 import { tuiBootOptions, tuiDepsWithDefaults } from '../../src/tui/deps.js';
-import type { TuiBootFlags, TuiRunOptions } from '../../src/tui/options.js';
+import type { TuiRunOptions } from '../../src/tui/options.js';
 import { runTuiCommand } from '../../src/tui/run.js';
 
 beforeEach(() => {
@@ -344,8 +345,8 @@ describe('`kubic tui --model` cannot bypass the projected pin', () => {
   async function flagsFor(model: {
     provider: string;
     id: string;
-  }): Promise<TuiBootFlags | undefined> {
-    let seen: TuiBootFlags | undefined;
+  }): Promise<LiveBootFlags | undefined> {
+    let seen: LiveBootFlags | undefined;
     const code = (
       await runTuiCommand(
         { model },

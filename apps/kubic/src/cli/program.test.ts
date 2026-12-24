@@ -4,6 +4,7 @@ import {
   type ExitCode,
 } from '@kubic/core/cli/exit-codes';
 import { describe, expect, it } from 'vitest';
+import { registerAcpCommand } from '../commands/acp.js';
 import { registerAnalysisCommands } from '../commands/analysis.js';
 import { registerJournalCommands } from '../commands/journal.js';
 import { registerSessionCommands } from '../commands/session.js';
@@ -231,6 +232,7 @@ describe('command registry', () => {
     registerSessionCommands(p, ctx);
     registerSetupCommands(p, ctx);
     registerJournalCommands(p, ctx);
+    registerAcpCommand(p, ctx);
     registerAnalysisCommands(p, ctx);
     return p;
   }
@@ -239,8 +241,8 @@ describe('command registry', () => {
     const names = registered().commands.map((command) => command.name());
     expect(new Set(names).size).toBe(names.length);
     expect([...names].sort()).toEqual([...COMMAND_NAMES].sort());
-    expect(COMMAND_NAMES.size).toBe(27);
-    expect(ROOT_HELP).toContain('run · tui · resume · attach · sessions');
+    expect(COMMAND_NAMES.size).toBe(28);
+    expect(ROOT_HELP).toContain('run · tui · resume · attach · sessions · acp');
   });
 
   it('lists exactly the registered subcommands of each command group', () => {
@@ -329,6 +331,7 @@ describe('command registry', () => {
         registerSessionCommands,
         registerSetupCommands,
         registerJournalCommands,
+        registerAcpCommand,
         registerAnalysisCommands,
       ]) {
         register(p, ctx);

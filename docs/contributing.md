@@ -71,7 +71,7 @@ functions, lines) fail a run that drops below them, and the HTML report lands
 in the gitignored `coverage/`.
 
 `npm run test:binary` (`scripts/binary-contract.mjs`, then
-`scripts/faux-smoke.mjs`) is the install-story gate: with `dist/` built it
+`scripts/faux-smoke.mjs` and `scripts/acp-smoke.mjs`) is the install-story gate: with `dist/` built it
 asserts the exact `kubic <version> (license: MIT)` line (exit 0), `kubic
 doctor` exiting 6 with `FAIL limit:provider-availability (provider-down)`,
 and a provider-less `kubic run -p` exiting 6 while still printing the
@@ -90,11 +90,12 @@ The scripts under `scripts/` cover what those tools cannot, each with its own
 | `build.mjs` | Bundles Kubic's own code into `dist/kubic.js` with esbuild. Third-party packages stay external, and a bare import the root manifest does not declare fails the build. |
 | `binary-contract.mjs` | Runs the built binary: only the shipped artifact proves its exit codes, its startup output and the purity of its `--json` output. |
 | `faux-smoke.mjs` | Drives the built binary through a whole faux-provider run with a tool call. |
+| `acp-smoke.mjs` | Drives `kubic acp` in the built binary as an editor would: every line on stdout is the protocol, and the process ends with the editor. |
 | `release-stage.mjs` | Stages the npm package in `release/` (`npm run release:stage`): the bundle, a manifest generated from the root one, and a shrinkwrap resolved from the tested lockfile; then packs it and writes its CycloneDX SBOM beside the tarball. The root manifest stays private. |
 | `pack-install-contract.mjs` | Proves the packed release (`npm run release:contract`): its file list, a tarball install that runs, and a registry install that honours the shrinkwrap within the size budget. |
 | `release-sign.mjs` | Writes the release's `SHA256SUMS` and, given an Ed25519 key, its signature (`npm run release:sign`); `--verify` checks them. |
 | `release-check.mjs` | The release workflow's checks: the tag names the manifest version, and the registry serves a published version with its shrinkwrap, its provenance and its dist-tag. |
-| `dep-lint.mjs` | The import rules: package direction, no relative import across packages, test fixtures only in tests, `node:fs` and `node:child_process` only in `exec`, the two Pi boundary files, host folders through their `index.ts`, and one argv parser. `vi.mock` specifiers count as imports. |
+| `dep-lint.mjs` | The import rules: package direction, no relative import across packages, test fixtures only in tests, `node:fs` and `node:child_process` only in `exec`, the two Pi boundary files, host folders through their `index.ts`, one argv parser, and ACP only in `apps/kubic/src/acp/`. `vi.mock` counts too. |
 | `check-pinned-deps.mjs` | Every dependency in every manifest is one exact version, no manifest has `overrides` (npm ignores them when someone installs kubic), and every workspace dependency is declared by the root manifest with the same version. `.npmrc` sets `save-exact=true` for new installs; the check catches a hand edit. |
 | `check-docs-links.mjs` | Every relative link in `docs/` resolves, with no dependency to install. |
 | `gen-config-docs.mjs` | Generates the config key tables and `example.toml` from the config schema; `--check` fails when they are stale. |

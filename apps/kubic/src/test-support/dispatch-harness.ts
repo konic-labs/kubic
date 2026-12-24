@@ -14,6 +14,7 @@ export type RunnerKey = keyof DispatchRunners;
 // The runner roster: one entry per command seam the root wires inline
 // (the four journal commands share one).
 export const RUNNER_KEYS: readonly RunnerKey[] = [
+  'acp',
   'sessions',
   'git',
   'journal',

@@ -16,8 +16,10 @@ import {
 } from '@kubic/core/cli/theme';
 import { isUnixSocket } from '@kubic/exec/syslog-logger';
 import { unixSyslogTransportProblem } from '@kubic/host/audit';
+import type { TelemetryTarget } from '@kubic/host/telemetry';
 import type { CliConfigResult } from '../config/load.js';
 import { runtimeModelPinNotes } from '../config/model-selection.js';
+import { runtimeTelemetryDeps } from '../config/projections.js';
 import type { DispatchRunners } from '../dispatch.js';
 
 // The two channels the root wired: `kubic` output on stdout, diagnostics
@@ -148,4 +150,19 @@ export function noteOverriddenModelPins(
 export function usageError(io: ProdRunnerIo, message: string): CommandResult {
   createLineLogger(io.debug, { theme: stderrTheme() }).error(message);
   return { exitCode: EXIT_USAGE };
+}
+
+// The OpenTelemetry target a run or a live session exports to; a target that
+// cannot be used is named once on stderr and the command runs without it.
+export function telemetryFor(
+  io: ProdRunnerIo,
+  cliConfig: CliConfigResult,
+): { telemetry?: TelemetryTarget } {
+  const resolved = runtimeTelemetryDeps(cliConfig, process.env, io.version?.());
+  if (resolved.problem !== undefined) {
+    io.debug(`warning: telemetry is off: ${resolved.problem}`);
+  }
+  return resolved.telemetry === undefined
+    ? {}
+    : { telemetry: resolved.telemetry };
 }

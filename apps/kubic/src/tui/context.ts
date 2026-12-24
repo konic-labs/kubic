@@ -12,6 +12,7 @@ import type { Screen } from '@kubic/tui/screen';
 import type { TuiTheme } from '@kubic/tui/theme';
 import type { TuiApp } from '@kubic/tui/tui-app';
 import type { Terminal } from '@kubic/tui/tui-boundary';
+import type { LiveBootFlags } from '../session/live-options.js';
 import type { LiveSession } from '../session/live-types.js';
 import { TurnJournal } from '../session/turn-journal.js';
 import type { TuiChrome } from './chrome.js';
@@ -19,7 +20,7 @@ import { isAutoTheme } from './commands/appearance.js';
 import type { JournalPanelFeed } from './commands/journal.js';
 import type { ContextMeter } from './context-meter.js';
 import type { TuiLifecycle } from './lifecycle.js';
-import type { TuiBootFlags, TuiRunDeps } from './options.js';
+import type { TuiRunDeps } from './options.js';
 import type { TuiTurnRunner } from './turn-runner.js';
 import type { TuiTurnDriver } from './types.js';
 
@@ -32,7 +33,7 @@ export interface WaitingDraft {
 export class TuiContext {
   readonly deps: TuiRunDeps;
   // The parsed parity flags every boot of this loop gets.
-  readonly flags: TuiBootFlags;
+  readonly flags: LiveBootFlags;
   // The exec file bridge at the workspace: the theme, the keybindings and
   // `/image` read through it.
   readonly files: FileBridge;
@@ -116,7 +117,7 @@ export class TuiContext {
 
   constructor(init: {
     deps: TuiRunDeps;
-    flags: TuiBootFlags;
+    flags: LiveBootFlags;
     files: FileBridge;
     theme: TuiTheme;
     keys: KeyRegistry;

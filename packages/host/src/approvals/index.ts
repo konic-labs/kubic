@@ -19,6 +19,8 @@ export type { ApprovalConfig, InstalledPolicy } from './installed-policy.js';
 export { installedPolicyPosture } from './installed-policy.js';
 export type { ApprovalVerdict } from './policy.js';
 export {
+  ALLOW_ONCE,
+  ALLOW_TURN_EDITS,
   alwaysAskAutoApprove,
   CAPABILITIES,
   DEFAULT_MAX_PENDING_MS,

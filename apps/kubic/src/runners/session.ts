@@ -10,13 +10,11 @@ import { themeFor } from '@kubic/core/cli/theme';
 import { dataProtectionOf } from '@kubic/host/policy';
 import { runRunCommand } from '@kubic/host/run';
 import { runSessionsCommand } from '@kubic/host/sessions';
-import type { TelemetryTarget } from '@kubic/host/telemetry';
 import { liveConfigOptions } from '../config/live-config.js';
 import type { CliConfigResult } from '../config/load.js';
 import { runtimePolicy } from '../config/model-selection.js';
 import {
   runtimeSpendDeps,
-  runtimeTelemetryDeps,
   sessionRetentionDays,
   withRunBounds,
 } from '../config/projections.js';
@@ -28,7 +26,11 @@ import type { TuiDepsInput } from '../tui/deps.js';
 import { tuiDepsWithDefaults } from '../tui/deps.js';
 import { runTuiCommand } from '../tui/run.js';
 import type { ProdRunnerIo, ProdRunners } from './shared.js';
-import { noteOverriddenModelPins, presentation } from './shared.js';
+import {
+  noteOverriddenModelPins,
+  presentation,
+  telemetryFor,
+} from './shared.js';
 
 // The deps `kubic tui` (and the bare interactive `kubic`) hands
 // `tuiDepsWithDefaults`: what the config gives any live session, plus the
@@ -154,19 +156,4 @@ export function tuiRunner(io: ProdRunnerIo): ProdRunners['tui'] {
       }),
     );
   };
-}
-
-// The OpenTelemetry target a run or a tui session exports to; a target that
-// cannot be used is named once on stderr and the command runs without it.
-function telemetryFor(
-  io: ProdRunnerIo,
-  cliConfig: CliConfigResult,
-): { telemetry?: TelemetryTarget } {
-  const resolved = runtimeTelemetryDeps(cliConfig, process.env, io.version?.());
-  if (resolved.problem !== undefined) {
-    io.debug(`warning: telemetry is off: ${resolved.problem}`);
-  }
-  return resolved.telemetry === undefined
-    ? {}
-    : { telemetry: resolved.telemetry };
 }

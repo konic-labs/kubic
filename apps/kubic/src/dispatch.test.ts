@@ -42,6 +42,7 @@ const ROUTES: readonly (readonly [string, readonly string[], RunnerKey])[] = [
   ['models', ['--json'], 'models'],
   ['run', ['-p', 'hi'], 'run'],
   ['tui', [], 'tui'],
+  ['acp', ['--no-skills'], 'acp'],
   ['attach', ['abc'], 'tui'],
   ['resume', ['abc'], 'tui'],
   ['doctor', [], 'doctor'],
@@ -66,6 +67,7 @@ const PARSED: Readonly<Record<string, unknown>> = {
   models: { json: true },
   run: { prompt: 'hi' },
   tui: {},
+  acp: { noSkills: true },
   attach: { session: 'abc' },
   resume: { session: 'abc' },
   commit: { command: 'commit', message: 'msg' },
@@ -107,9 +109,9 @@ function refusedConfigWithoutReason(): CliConfigResult {
 }
 
 describe('dispatch routing', () => {
-  it('pins the roster: 24 commands, 18 runners, every runner exercised', () => {
-    expect(ROUTES).toHaveLength(24);
-    expect(RUNNER_KEYS).toHaveLength(18);
+  it('pins the roster: 25 commands, 19 runners, every runner exercised', () => {
+    expect(ROUTES).toHaveLength(25);
+    expect(RUNNER_KEYS).toHaveLength(19);
     const routed = new Set(ROUTES.map(([, , key]) => key));
     expect([...routed].sort()).toEqual([...RUNNER_KEYS].sort());
   });
@@ -446,7 +448,9 @@ describe('config refusal', () => {
     'eval',
     'benchmark',
   ];
-  const REPORTING = ['config', 'doctor', 'skills', 'trust', 'update'];
+  // acp loads the config of each session's own folder, so a refused one here
+  // must not stop the process.
+  const REPORTING = ['acp', 'config', 'doctor', 'skills', 'trust', 'update'];
 
   it('pins gate membership: the gate is exactly the refused commands', () => {
     // A new command whose runner reads cliConfig.runtime must join the

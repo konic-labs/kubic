@@ -31,12 +31,16 @@ export type FauxStep =
   | (() => Promise<FauxMessage>)
   | ((context: { messages: readonly unknown[] }) => FauxMessage);
 
-export function fauxModels(steps: FauxStep[]): {
+export function fauxModels(
+  steps: FauxStep[],
+  // A pace makes the answer stream in pieces, and an abort can cut it.
+  pace: { tokensPerSecond?: number } = {},
+): {
   models: MutableModels;
   setResponses: (next: FauxStep[]) => void;
   calls: () => number;
 } {
-  const faux = fauxProvider();
+  const faux = fauxProvider(pace);
   const models = createModels();
   models.setProvider(faux.provider);
   const setResponses = (next: FauxStep[]): void => {

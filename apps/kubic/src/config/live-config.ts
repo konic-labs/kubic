@@ -24,6 +24,7 @@ export type LiveConfigOptions = Omit<
   LiveSessionOptions,
   | 'sessionsRoot'
   | 'env'
+  | 'modelsCwd'
   | 'models'
   | 'debug'
   | 'answer'

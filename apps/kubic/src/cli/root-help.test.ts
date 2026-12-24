@@ -35,7 +35,7 @@ describe('the root help', () => {
       '           kubic "<prompt>"            run one prompt, like kubic run -p',
       '           kubic <command> [options]',
       '',
-      'SESSION    run · tui · resume · attach · sessions                              work with the agent',
+      'SESSION    run · tui · resume · attach · sessions · acp                        work with the agent',
       'CHANGES    diff · undo · log · status · commit · git · journal                 review and revert what it did',
       'SETUP      setup · models · keys · config · trust · doctor · skills · update   providers, project, health',
       'ANALYSIS   cost · eval · benchmark · replay · export · policy · audit',

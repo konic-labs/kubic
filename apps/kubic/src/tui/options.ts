@@ -2,13 +2,16 @@
 // every boot gets, the boot options the config load projects, and the
 // command's deps.
 
-import type { ModelSelection } from '@kubic/agent/model-select';
 import type { ApprovalRequest, ApprovalVerdict } from '@kubic/host/approvals';
 import type { SpendCaps } from '@kubic/host/config';
 import type { ColorLevel } from '@kubic/tui/theme';
 import type { TuiWorkspace } from '@kubic/tui/tui-app';
 import type { Terminal } from '@kubic/tui/tui-boundary';
-import type { LiveSessionOptions } from '../session/live-options.js';
+import type {
+  LiveBootFlags,
+  LiveCommandOptions,
+  LiveSessionOptions,
+} from '../session/live-options.js';
 import type { LiveSession } from '../session/live-types.js';
 
 export interface TuiRunDeps {
@@ -34,7 +37,7 @@ export interface TuiRunDeps {
     ) => Promise<ApprovalVerdict | undefined>,
     // The parsed parity flags travel with the boot call —
     // the command shell owns parsing, the boot owner owns the defaults.
-    options?: TuiBootFlags,
+    options?: LiveBootFlags,
   ) => Promise<LiveSession>;
   // Observes a failed journal-panel read or apply (tests; the
   // loop itself swallows it — the journal is observed, never a gate).
@@ -97,27 +100,6 @@ export interface TuiProcessEvents {
   off(event: TuiProcessEvent, listener: (value: unknown) => void): unknown;
 }
 
-// The `kubic tui` parity flags: same names and semantics as
-// the `kubic run` counterparts.
-export interface TuiBootFlags {
-  role?: string;
-  noSkills?: boolean;
-  skillsList?: string[];
-  // `--dangerously-skip-approvals` for the booted session.
-  dangerouslySkipApprovals?: boolean;
-  // `--tools <a,b>` / `--no-tools`.
-  tools?: string[];
-  noTools?: boolean;
-  // Where a slow first walk of the workspace is reported: the main screen, so
-  // only the boot before the TUI's own screen opens has it.
-  onSlowStart?: (line: string) => void;
-  // `--model` is deliberately NOT a boot flag: dispatch
-  // pre-scans it from the raw argv into the ONE config load as the `cli`
-  // layer, so `TuiConfigProjection.model` already carries cli > env > file
-  // precedence and the enterprise freeze. A flag patched over that
-  // projection afterwards would bypass the freeze `kubic run` honours.
-}
-
 // The boot options plus what the screen reads of `[ui]`. They travel on the boot
 // options object because that is the one projection `tuiBootOptions` builds, and
 // `runTuiCommand` reads them from the deps before the alt-screen opens.
@@ -131,19 +113,6 @@ export interface TuiRunOptions extends LiveSessionOptions {
 // The parsed `kubic tui` invocation (commander owns the argv:
 // ./commands/session.ts). The parity flags carry the same names
 // and value rules as their `kubic run` counterparts.
-export interface TuiCommandOptions {
+export interface TuiCommandOptions extends LiveCommandOptions {
   readonly session?: string;
-  readonly role?: string;
-  readonly skills?: readonly string[];
-  readonly noSkills?: boolean;
-  // Session-scoped full access (bare `kubic` and `tui`).
-  readonly dangerouslySkipApprovals?: boolean;
-  // `--model <provider/id>`, parsed by the registrar for help and
-  // validation only — dispatch already fed it to the config load as the `cli`
-  // layer, so the boot reads it from the projected pin, never from here.
-  readonly model?: ModelSelection;
-  // `--tools <a,b>` narrows the booted
-  // lane's tool set; `--no-tools` is the empty set. Mutually exclusive.
-  readonly tools?: readonly string[];
-  readonly noTools?: boolean;
 }

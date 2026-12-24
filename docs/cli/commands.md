@@ -43,7 +43,7 @@ USAGE      kubic                       open the TUI (on a terminal)
            kubic "<prompt>"            run one prompt, like kubic run -p
            kubic <command> [options]
 
-SESSION    run · tui · resume · attach · sessions                              work with the agent
+SESSION    run · tui · resume · attach · sessions · acp                        work with the agent
 CHANGES    diff · undo · log · status · commit · git · journal                 review and revert what it did
 SETUP      setup · models · keys · config · trust · doctor · skills · update   providers, project, health
 ANALYSIS   cost · eval · benchmark · replay · export · policy · audit
@@ -95,6 +95,7 @@ isolation, no containment — approvals plus the journal are the controls.
 | [Running a task](run.md) | `kubic run`, `kubic attach`, `kubic resume` |
 | [The terminal UI](tui.md) | `kubic tui` ([keys](tui-keys.md), [approvals](approvals.md)) |
 | [Sessions](sessions.md) | `kubic sessions` |
+| [In an editor](acp.md) | `kubic acp` |
 | [Reviewing and reverting changes](journal.md) | `kubic diff`, `undo`, `log`, `status`, `git`, `commit`, `journal prune` |
 | [Models and providers](models.md) | `kubic models`, `kubic setup`, `kubic keys` |
 | [Configuration](configuration.md) | `kubic config` |

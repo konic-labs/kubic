@@ -78,7 +78,7 @@ where it came from. The store file, its concurrency and every message are on
 ### Command-line flags
 
 `--model <provider/id>` and `--thinking <level>`, accepted by `kubic run`,
-`kubic tui` and `kubic config`, are the session overrides: above the
+`kubic tui`, `kubic acp` and `kubic config`, are the session overrides: above the
 `KUBIC_MODEL` and `KUBIC_MODEL_THINKING` variables and every file layer, and
 still below a frozen `enterprise` key. Each flag is an input to the one config
 load, so `kubic config --model <provider/id>` shows the same `(cli)` source
@@ -91,7 +91,7 @@ default) and clamps the level to the model.
 
 A frozen enterprise `[model]` drops a `--model` or `KUBIC_MODEL` pin, but
 never silently: `kubic run` and `kubic tui` print one note per overridden pin
-on stderr when they start (`note: --model evil/other ignored: model pinned by
+on stderr when they start, and `kubic acp` when a session opens (`note: --model evil/other ignored: model pinned by
 enterprise policy (corp/approved)`, and `note: KUBIC_MODEL=evil/other ignored:
 …` for the environment pin), and `kubic config` lists the attempt under
 `overriddenAttempts`. The note is stderr only, so a `--json` envelope stays
@@ -174,6 +174,8 @@ reads the config refuses it the same way: `kubic run`, `kubic tui` (with
 benchmark` print one `error: <reason>` line on stderr, exit 1 and leave stdout
 empty, so a `--json` consumer never parses the refusal as data, and none of
 them proceeds on built-in defaults while you believe your file is in force.
+`kubic acp` serves several projects, so there only the session in that project
+is refused, with the reason in the editor.
 `kubic policy` refuses because it reports the posture a run would enforce:
 built-in defaults would be more permissive than what you configured.
 
@@ -294,15 +296,15 @@ The agent's id: journal entries are attributed to it. Unset ⇒ `root`, unchange
 
 ### `agent.systemPromptFile`
 
-Prompt augmentation: a path whose contents are read at load and appended to the assembled system prompt — ahead of the skills block — for `kubic run`, `kubic tui` and the live tiers of `kubic replay`. A leading `~/` expands to the home directory; a relative path resolves against the declaring config file's directory, so the shipped example's `SYSTEM.md` travels with `example.toml`. Global-layer paths are always allowed; a project-layer path applies only when the project is trusted (an untrusted project's file is refused pre-trust with the trust message, before it is read) and must resolve inside the project root — a trusted path outside it, or a symlink whose target lies outside it, is refused by name. A missing or unreadable file is a named `ConfigError`, never a silent skip. `kubic config` reports the effective (resolved) path; the contents never render.
+Prompt augmentation: a path whose contents are read at load and appended to the assembled system prompt — ahead of the skills block — for `kubic run`, `kubic tui`, `kubic acp` and the live tiers of `kubic replay`. A leading `~/` expands to the home directory; a relative path resolves against the declaring config file's directory, so the shipped example's `SYSTEM.md` travels with `example.toml`. Global-layer paths are always allowed; a project-layer path applies only when the project is trusted (an untrusted project's file is refused pre-trust with the trust message, before it is read) and must resolve inside the project root — a trusted path outside it, or a symlink whose target lies outside it, is refused by name. A missing or unreadable file is a named `ConfigError`, never a silent skip. `kubic config` reports the effective (resolved) path; the contents never render.
 
 ### `agent.projectInstructions`
 
-Project instructions: `kubic run` and `kubic tui` read one `AGENTS.md` per directory from the repository root down to the working directory (the working directory alone outside a repository) and append them to the system prompt, outermost first, after the `systemPromptFile` and ahead of the skills block. A file loads only when its directory is trusted (see [Project instructions](#project-instructions-agentsmd)); each one reaches the prompt up to 32 KiB, and a longer one is cut with a notice. `false` turns the search off; an enterprise `false` holds against every lower layer.
+Project instructions: `kubic run`, `kubic tui` and `kubic acp` read one `AGENTS.md` per directory from the repository root down to the working directory (the working directory alone outside a repository) and append them to the system prompt, outermost first, after the `systemPromptFile` and ahead of the skills block. A file loads only when its directory is trusted (see [Project instructions](#project-instructions-agentsmd)); each one reaches the prompt up to 32 KiB, and a longer one is cut with a notice. `false` turns the search off; an enterprise `false` holds against every lower layer.
 
 ### `model.provider`, `model.id`
 
-Selects the provider/model for `kubic run` and `kubic tui` (`selectModel`); `--model` and `KUBIC_MODEL` beat it as the `cli`/`env` layers of the config load, and a frozen enterprise `[model]` beats all of them (announced on stderr).
+Selects the provider/model for `kubic run`, `kubic tui` and `kubic acp` (`selectModel`); `--model` and `KUBIC_MODEL` beat it as the `cli`/`env` layers of the config load, and a frozen enterprise `[model]` beats all of them (announced on stderr).
 
 ### `model.escalate`, `model.maxEscalations`, `roles.<name>.escalate`
 
@@ -322,7 +324,7 @@ Request options for every model request (`settings.stream`): `timeoutMs` bounds 
 
 ### `approvals.route`
 
-Approval routing (`ask-user` | `deny`), installed by `kubic run`, `kubic tui`, `kubic replay` and reported by doctor's `policy:installed` line. `deny` refuses every challenged call with `denied by policy route` (exit 4) and never opens the TUI overlay — `autoApprove` entries never apply under it (they are denied too, and doctor fails `policy:approvals` for the combination). `KUBIC_APPROVALS_ROUTE` overrides it.
+Approval routing (`ask-user` | `deny`), installed by `kubic run`, `kubic tui`, `kubic acp`, `kubic replay` and reported by doctor's `policy:installed` line. `deny` refuses every challenged call with `denied by policy route` (exit 4) and never opens the TUI overlay — `autoApprove` entries never apply under it (they are denied too, and doctor fails `policy:approvals` for the combination). `KUBIC_APPROVALS_ROUTE` overrides it.
 
 ### `approvals.broker`, `brokerTokenEnv`, `preApprovalKey`
 
@@ -330,7 +332,7 @@ Headless approvals for `kubic run`: `broker` is an https URL (plain http only to
 
 ### `approvals.maxPendingMs`, `autoApprove`, `sessionScoped`, `requireJustification`
 
-Applied to `kubic run`, `kubic tui` and `kubic replay` from the same projection doctor prints, so `policy:approvals` and `policy:installed` always show the same route and bound (doctor fails `policy-mismatch` if they ever differ). `maxPendingMs` bounds the TUI overlay: an unanswered ask denies on timeout. `autoApprove` is explicit-only and applies headless too (the audit record says `approved by autoApprove`), except for an always-ask capability (`kubic-state-write`): naming it is accepted but ignored — it takes the normal ask path (the TUI seat, or the instant no-surface refusal headless, never a `maxPendingMs` stall), `kubic doctor`'s `policy:approvals` line warns by name and `kubic config` counts it as not auto-approved. `requireJustification = true` denies any approval that carries no justification (the TUI overlay and `autoApprove` supply none, so every challenged call is refused). `sessionScoped = false` is refused by the config load: decisions are always stored per session. Only real answers (user, route, autoApprove) persist to `approvals.json` — a timeout denies the call but stores nothing, so a later surface can still ask about the same operation.
+Applied to `kubic run`, `kubic tui`, `kubic acp` and `kubic replay` from the same projection doctor prints, so `policy:approvals` and `policy:installed` always show the same route and bound (doctor fails `policy-mismatch` if they ever differ). `maxPendingMs` bounds the TUI overlay and an editor's question: an unanswered ask denies on timeout. `autoApprove` is explicit-only and applies headless too (the audit record says `approved by autoApprove`), except for an always-ask capability (`kubic-state-write`): naming it is accepted but ignored — it takes the normal ask path (the TUI seat, or the instant no-surface refusal headless, never a `maxPendingMs` stall), `kubic doctor`'s `policy:approvals` line warns by name and `kubic config` counts it as not auto-approved. `requireJustification = true` denies any approval that carries no justification (the TUI overlay and `autoApprove` supply none, so every challenged call is refused). `sessionScoped = false` is refused by the config load: decisions are always stored per session. Only real answers (user, route, autoApprove) persist to `approvals.json` — a timeout denies the call but stores nothing, so a later surface can still ask about the same operation.
 
 ### `permissions.*`
 
@@ -386,7 +388,7 @@ Default keep-window (days) for `kubic sessions prune`: `--keep-days` overrides i
 
 ### `session.autoCompact`
 
-Threshold compaction in `kubic run` and `kubic tui`: `false` disables it, `true` (and unset) keeps the automatic default. A non-boolean is refused by name.
+Threshold compaction in `kubic run`, `kubic tui` and `kubic acp`: `false` disables it, `true` (and unset) keeps the automatic default. A non-boolean is refused by name.
 
 ### `session.reserveTokens`
 
@@ -418,7 +420,7 @@ Turn bound for a headless `kubic run`: a positive integer (no bound by default).
 
 ### `telemetry.enabled`, `telemetry.endpoint`, `telemetry.content`
 
-OpenTelemetry export, off by default. With `enabled = true`, every `kubic run` and every settled `kubic tui` turn is sent to an OTLP/HTTP collector: the spans (`kubic.agent.run`, the phases of the run, `pi.tool.execute` per tool call) with the GenAI attributes — model, input and output tokens, cost — and the metrics `gen_ai.client.token.usage`, `kubic.cost`, `kubic.tool.errors` and `kubic.approvals`. The standard variables apply: `OTEL_EXPORTER_OTLP_ENDPOINT` (when `endpoint` is unset), `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` and `OTEL_SDK_DISABLED`. No prompt, argument or output leaves unless `content = true`. See [OpenTelemetry](enterprise.md#opentelemetry).
+OpenTelemetry export, off by default. With `enabled = true`, every `kubic run` and every settled turn of `kubic tui` and `kubic acp` is sent to an OTLP/HTTP collector: the spans (`kubic.agent.run`, the phases of the run, `pi.tool.execute` per tool call) with the GenAI attributes — model, input and output tokens, cost — and the metrics `gen_ai.client.token.usage`, `kubic.cost`, `kubic.tool.errors` and `kubic.approvals`. The standard variables apply: `OTEL_EXPORTER_OTLP_ENDPOINT` (when `endpoint` is unset), `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME` and `OTEL_SDK_DISABLED`. No prompt, argument or output leaves unless `content = true`. See [OpenTelemetry](enterprise.md#opentelemetry).
 
 ### `cost.team`
 
@@ -450,7 +452,7 @@ The organization's remote policy: a TOML config served at `url` (https, or plain
 
 ### `policy.allowed_models`
 
-The model gate: `provider/id`, `provider/*` (or `*` glob) patterns and bare model ids. The part before the first slash is the provider, so a gateway model is written whole: `openrouter/deepseek/deepseek-v4-flash`. A selection outside the list — `--model`, `[model]`, `KUBIC_MODEL`, a role pin, or the implicit first-available pick — exits 6 with a named policy refusal before any provider call; the implicit pick skips disallowed providers. It gates `kubic run`, `kubic tui` (boot and `/model` switches — a refused switch leaves the live model untouched) and the re-executing tiers of `kubic replay`.
+The model gate: `provider/id`, `provider/*` (or `*` glob) patterns and bare model ids. The part before the first slash is the provider, so a gateway model is written whole: `openrouter/deepseek/deepseek-v4-flash`. A selection outside the list — `--model`, `[model]`, `KUBIC_MODEL`, a role pin, or the implicit first-available pick — exits 6 with a named policy refusal before any provider call; the implicit pick skips disallowed providers. It gates `kubic run`, `kubic acp` (boot and the model menu), `kubic tui` (boot and `/model` switches — a refused switch leaves the live model untouched) and the re-executing tiers of `kubic replay`.
 
 ### `policy.allowed_regions`
 
@@ -462,11 +464,11 @@ The provider gate, applied with `allowed_models`: both lists intersect, so a pro
 
 ### `policy.allowed_tools`, `policy.denied_tools`
 
-The tool intersection: `kubic run`/`kubic tui` (and the re-executing tiers of `kubic replay`) activate only tools that survive it, and the system prompt's `tools:` line names exactly that set. A deny holds against every lower layer, a role document and the model — a role that declares a denied tool is refused by name, while a role that declares none of them is unaffected by a deny-only policy. With no allow list, only the deny list narrows; with one, anything outside it is refused.
+The tool intersection: `kubic run`/`kubic tui`/`kubic acp` (and the re-executing tiers of `kubic replay`) activate only tools that survive it, and the system prompt's `tools:` line names exactly that set. A deny holds against every lower layer, a role document and the model — a role that declares a denied tool is refused by name, while a role that declares none of them is unaffected by a deny-only policy. With no allow list, only the deny list narrows; with one, anything outside it is refused.
 
 ### `policy.network_policy`, `policy.allowed_domains`
 
-`"proxy"` (the engine's allowlist mode) with `allowed_domains` starts the egress proxy each `kubic run` and `kubic tui` boot: the bash tool's environment points at it, a host off the list is refused (403), and every connection is a `network:egress` audit row with its host, port, decision and bytes; under `[sandbox]` on macOS it is the only connection a command can open. Entries are domains (`github.com` covers its subdomains, `*.github.com` only the subdomains) or IPs. Any other configured value is parsed and reported, not enforced, and `kubic doctor` fails `policy:enterprise-network` for it. The engine mode names (`none`, `allowlist`, `full`) are accepted too. See [The egress proxy](enterprise.md#the-egress-proxy).
+`"proxy"` (the engine's allowlist mode) with `allowed_domains` starts an egress proxy for each `kubic run`, `kubic tui` and editor session: the bash tool's environment points at it, a host off the list is refused (403), and every connection is a `network:egress` audit row with its host, port, decision and bytes; under `[sandbox]` on macOS it is the only connection a command can open. Entries are domains (`github.com` covers its subdomains, `*.github.com` only the subdomains) or IPs. Any other configured value is parsed and reported, not enforced, and `kubic doctor` fails `policy:enterprise-network` for it. The engine mode names (`none`, `allowlist`, `full`) are accepted too. See [The egress proxy](enterprise.md#the-egress-proxy).
 
 ### `policy.filesystem_policy`
 
@@ -474,7 +476,7 @@ Parsed and resolved (`workspace-only` is the engine's `workspace-write`; the eng
 
 ### `policy.max_run_cost_usd`, `policy.max_daily_cost_usd`
 
-Spend caps in US dollars, from the cost the providers report. `max_run_cost_usd` stops a `kubic run` once its own spend reaches the cap (a `kubic tui` process counts its spend since it started); `max_daily_cost_usd` refuses a run when this machine's spend for the UTC day has reached the cap, and stops one that reaches it. Unlike other policy keys, every layer may set a cap and the **lowest** wins, so a user can tighten an organization's cap but never loosen it. A run stopped by a cap exits 3 with status `spend_limit`; the check runs after each model response, so one response can overshoot the cap by its own cost. See [Spend caps](enterprise.md#spend-caps).
+Spend caps in US dollars, from the cost the providers report. `max_run_cost_usd` stops a `kubic run` once its own spend reaches the cap (a `kubic tui` process counts its spend since it started, an editor session since it was opened); `max_daily_cost_usd` refuses a run when this machine's spend for the UTC day has reached the cap, and stops one that reaches it. Unlike other policy keys, every layer may set a cap and the **lowest** wins, so a user can tighten an organization's cap but never loosen it. A run stopped by a cap exits 3 with status `spend_limit`; the check runs after each model response, so one response can overshoot the cap by its own cost. See [Spend caps](enterprise.md#spend-caps).
 
 ### `policy.project_policy`
 
@@ -498,7 +500,7 @@ Sink tables (`sink` = `syslog` | `https` | `otlp` | `file` | `memory`, `level` =
 
 ### `skills`
 
-Settings skills: files or directories loaded with source `settings` in every session a command starts — `kubic run`, `kubic tui`, the suite runs of `kubic eval`/`kubic benchmark` and the re-executing tiers of `kubic replay` (see [Settings skills](#settings-skills)). Project-layer entries apply only for a trusted project; a non-string or blank entry is refused by name at load.
+Settings skills: files or directories loaded with source `settings` in every session a command starts — `kubic run`, `kubic tui`, `kubic acp`, the suite runs of `kubic eval`/`kubic benchmark` and the re-executing tiers of `kubic replay` (see [Settings skills](#settings-skills)). Project-layer entries apply only for a trusted project; a non-string or blank entry is refused by name at load.
 <!-- /generated:config-keys -->
 
 ## Skills, instructions and gates
@@ -511,8 +513,8 @@ skills = ["./team", "/opt/shared/skills"]
 
 A top-level array of skill files or directories. Each entry loads with source
 `settings` (like an explicit `--skill`, it applies even under `--no-skills`)
-in every session a command starts: `kubic run`, `kubic tui`, the suite runs
-of `kubic eval` and `kubic benchmark`, and the re-executing tiers of `kubic
+in every session a command starts: `kubic run`, `kubic tui`, `kubic acp`, the
+suite runs of `kubic eval` and `kubic benchmark`, and the re-executing tiers of `kubic
 replay`, which discover skills at the pinned worktree. A relative entry
 resolves against the directory of the config file that declared it, never
 the working directory, so a project config's `"../shared"` names the
@@ -529,8 +531,8 @@ so it wins a same-name conflict with a Pi-carried skill.
 
 ### Project instructions (`AGENTS.md`)
 
-Kubic follows the cross-agent `AGENTS.md` convention. `kubic run` and
-`kubic tui` read one `AGENTS.md` per directory, from the repository root
+Kubic follows the cross-agent `AGENTS.md` convention. `kubic run`,
+`kubic tui` and `kubic acp` read one `AGENTS.md` per directory, from the repository root
 (the nearest ancestor holding `.git`) down to the working directory — the
 working directory alone outside a repository — and append them to the system
 prompt as one `<project_instructions>` section, outermost first, so the file
@@ -615,8 +617,8 @@ not.
 - **Runtime state (never committed)**: `.kubic/audit/`, the approval audit
   ledger. Sessions and their journals live outside the workspace, under the
   sessions root (`~/.kubic/sessions`).
-- **How a repository gets the rules**: every `kubic run` and `kubic tui`
-  invocation, before it creates any state, writes that runtime prefix into the
+- **How a repository gets the rules**: every `kubic run`, `kubic tui`
+  and editor session, before it creates any state, writes that runtime prefix into the
   repository's **local, uncommitted** exclude file (`.git/info/exclude`), in a
   marked block it rewrites in place on later runs. So nothing of Kubic's own
   appears in `git status`, and your committed `.gitignore` is never touched.
@@ -685,7 +687,7 @@ compaction reserve (`[session] reserveTokens`, default 16384) is clamped to a
 quarter of the model's window (an 8192-token model reserves 2048), and the
 kept window (`[session] keepRecentTokens`, default 20000) to a quarter of the
 room below that reserve, so a small-window model compacts only near its limit.
-`kubic run` and `kubic tui` use the same three `[session]` keys
+`kubic run`, `kubic tui` and `kubic acp` use the same three `[session]` keys
 (`autoCompact`, `reserveTokens`, `keepRecentTokens`), and `kubic config` and
 `kubic doctor` print the reserve in effect after the clamp.
 

@@ -478,9 +478,9 @@ before it (`chain`, which `kubic audit` itself leaves out of what it
 prints); a new ledger is created `0600` in a `0700` directory, and
 `kubic doctor`'s `state:permissions` check names a looser one.
 
-- `kubic run` and `kubic tui` append one record per resolved approval ask,
-  approved or denied, with `posture` `approvals` or `full-access`. An
-  untriggered call raises no ask and writes nothing; a call that runs
+- `kubic run`, `kubic tui` and `kubic acp` append one record per resolved
+  approval ask, approved or denied, with `posture` `approvals` or
+  `full-access`. An untriggered call raises no ask and writes nothing; a call that runs
   unasked because approvals are off is recorded once per capability it raised
   (`trigger:<capability>`, posture `full-access`), so the trail names what
   ran unapproved instead of one opaque `trigger:full-access` row per tool

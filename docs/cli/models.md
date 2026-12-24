@@ -47,7 +47,7 @@ Every registered provider, usable or not, as one pretty-printed JSON document: `
 
 ### The default model
 
-`kubic run`/`kubic tui` with no `--model`, `[model]`,
+`kubic run`, `kubic tui` and `kubic acp` with no `--model`, `[model]`,
 `KUBIC_MODEL` or role pin take the default model of the first usable
 provider. Providers are tried in this order: `models.json` customs, then
 built-ins whose auth is configured — `anthropic`, `openai`, `google` and

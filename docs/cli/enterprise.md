@@ -40,10 +40,10 @@ them:
 
 - `allowed_models` — `provider/id`, `provider/*`, `*` globs and bare model
   ids. `allowed_providers` intersects with it. Both gate `kubic run`,
-  `kubic tui` (at boot and on every `/model` switch) and the re-executing
-  tiers of `kubic replay` (the explicit `--model` pin, `[model]`,
-  `KUBIC_MODEL`, a role pin, and the implicit first-available pick) before
-  any provider call.
+  `kubic tui` (at boot and on every `/model` switch), `kubic acp` (at boot and in
+  the editor's model menu) and the re-executing tiers of `kubic replay` (the
+  explicit `--model` pin, `[model]`, `KUBIC_MODEL`, a role pin, and the
+  implicit first-available pick) before any provider call.
 - `allowed_tools` / `denied_tools` — the tool intersection. The
   system prompt's `tools:` line and the active tool set are the same set;
   a tool named in `denied_tools` cannot be re-enabled by a project config,
@@ -181,8 +181,8 @@ endpoint = "https://otel.example.com:4318"
 ```
 
 With `enabled = true`, Kubic sends every `kubic run` — and every settled
-`kubic tui` turn — to an OpenTelemetry collector over OTLP/HTTP (JSON), once,
-when it settles:
+turn of `kubic tui` and `kubic acp` — to an OpenTelemetry collector over
+OTLP/HTTP (JSON), once, when it settles:
 
 - **Traces.** One trace per run: the `kubic.agent.run` span, the phases of the run
   under it (`kubic.lane.accept`, `kubic.lane.drive`) and one
@@ -268,10 +268,12 @@ model response:
 
 - `max_run_cost_usd` stops a `kubic run` once its own spend reaches the cap.
   `kubic tui` counts its spend since the process started: the turn that
-  reaches the cap is cancelled and no prompt is sent again.
+  reaches the cap is cancelled and no prompt is sent again. `kubic acp` does the
+  same for each editor session, counted since it was opened.
 - `max_daily_cost_usd` bounds this machine's spend for the UTC day, read from
   the session store when the run starts: a run on a day already spent is
-  refused before a session exists, and a run that reaches the cap stops.
+  refused before a session exists, and a run that reaches the cap stops. In an
+  editor the session opens, and its prompts are refused with the reason.
 
 A stopped `kubic run` exits 3 with status `spend_limit` and names the spend,
 the cap and the layer that set it (`spend limit reached: this run cost
@@ -336,10 +338,10 @@ network_policy = "proxy"
 allowed_domains = ["github.com", "registry.npmjs.org", "*.pythonhosted.org"]
 ```
 
-With `network_policy = "proxy"` and `allowed_domains`, each `kubic run` and
-`kubic tui` boot starts a local HTTP proxy on `127.0.0.1` and points the bash
-tool's environment at it (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and their
-lowercase forms). A request to a host off the list — a CONNECT tunnel or a
+With `network_policy = "proxy"` and `allowed_domains`, each `kubic run`,
+`kubic tui` and editor session starts a local HTTP proxy on `127.0.0.1` and
+points the bash tool's environment at it (`HTTPS_PROXY`, `HTTP_PROXY`,
+`ALL_PROXY` and their lowercase forms). A request to a host off the list — a CONNECT tunnel or a
 plain HTTP request — is refused with 403; an allowed one goes through, never
 decrypted. Every connection is a `network:egress` row in the audit ledger
 with the host, the port, the decision and the bytes it carried. An entry
@@ -369,7 +371,7 @@ writable = ["~/.npm", "~/.cache"]
 With `mode = "auto"`, each command the bash tool runs is wrapped in the
 operating system's sandbox when the machine has one: Seatbelt
 (`sandbox-exec`) on macOS, bubblewrap (`bwrap`) on Linux. `"required"`
-refuses to start `kubic run` or `kubic tui` without one; `"off"`, the
+refuses to start a session without one; `"off"`, the
 default, runs bash commands as your user. The strictest mode any layer sets
 wins, so a repository can tighten it but never loosen it. Inside the
 sandbox a command:
@@ -440,8 +442,8 @@ layer is refused by name, and a server that reports another version, cannot
 start or does not answer is left out with a stderr line naming why; the run
 goes on without it.
 
-`kubic run` and `kubic tui` connect each allowlisted server at boot and offer
-its tools beside the built-ins as `mcp__<name>__<tool>` — only the ones
+`kubic run`, `kubic tui` and `kubic acp` connect each allowlisted server at boot
+and offer its tools beside the built-ins as `mcp__<name>__<tool>` — only the ones
 `tools` lists, when it lists any. The enterprise tool gate
 (`allowed_tools`, `denied_tools`) and a role's or `--tools` set narrow them
 like any tool. Every call goes through the same pipeline as a built-in: the

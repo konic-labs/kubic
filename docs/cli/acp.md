@@ -145,6 +145,18 @@ Dismissing a question refuses that one call and remembers nothing. A question
 nobody answers is denied after 10 minutes; `[approvals] maxPendingMs` sets
 another time (see [configuration](configuration.md)).
 
+## Team rules
+
+What your organization sets holds in the editor as it does in the terminal:
+
+- [allowed models and tools](enterprise.md), and the project's own policy;
+- the [spend caps](enterprise.md#spend-caps): `max_run_cost_usd` counts each
+  session from when it was opened;
+- the [bash sandbox](enterprise.md#the-bash-sandbox) and the
+  [network proxy](enterprise.md#the-egress-proxy);
+- the [audit ledger](enterprise.md#a-tamper-evident-ledger) of the project, and
+  [telemetry](enterprise.md#opentelemetry), sent after each turn.
+
 ## What it does not do
 
 - **Unsaved changes.** Kubic's tools read and write the files on disk. Save a
